@@ -15,6 +15,8 @@ export const MULTI_MONTH_DISCOUNT_PCT: Record<BillingCycleMonths, number> = {
 
 export const FIRST_TIME_ONE_MONTH_DISCOUNT_PCT = 30;
 export const EXPIRY_WARNING_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours (1 day)
+export const EARLY_RENEWAL_BONUS_DAYS = 3; // +3 free days when renewing within 24h warning window
+export const MIN_VIETQR_TRANSFER_VND = 2000; // Minimum payable bank transfer amount after prorated credit
 
 export interface PlanDefinition {
   code: PlanTier;
@@ -103,6 +105,14 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
   },
 };
 
+export interface ActiveProProrationContext {
+  currentTier: PlanTier;
+  paidAmountVnd: number;
+  startsAt: string | null | undefined;
+  expiresAt: string | null | undefined;
+  now?: Date;
+}
+
 export interface CyclePriceQuote {
   planCode: PaidPlanCode;
   billingMonths: BillingCycleMonths;
@@ -110,6 +120,9 @@ export interface CyclePriceQuote {
   originalTotalVnd: number;
   discountPct: number;
   discountAmountVnd: number;
+  subtotalAfterDiscountVnd: number;
+  /** Số tiền thừa gói Pro còn lại được bù trừ khi nâng cấp lên Agency */
+  proratedCreditVnd: number;
   finalTotalVnd: number;
   effectiveMonthlyVnd: number;
   isFirstMonthPromo: boolean;
@@ -117,14 +130,45 @@ export interface CyclePriceQuote {
 }
 
 /**
- * Deterministic pricing calculator for 1 / 3 / 6 / 12 month cycles:
- * - 1 month: -30% ONLY if eligibleForFirstMonthPromo === true (never registered any paid plan before); otherwise 0% (base price).
- * - 3 / 6 / 12 months: ALWAYS -15% / -20% / -25% off base price regardless of how many times user has subscribed!
+ * Calculates unused cash value of an active paid Pro subscription when upgrading mid-cycle to Agency.
+ * Strictly bounded to [0, paidAmountVnd] and only applies to real paid Pro subscriptions with remaining time > 0.
+ */
+export function computeProUnusedCreditVnd(
+  ctx?: ActiveProProrationContext | null
+): number {
+  if (!ctx || ctx.currentTier !== "pro" || ctx.paidAmountVnd <= 0) {
+    return 0;
+  }
+  if (!ctx.startsAt || !ctx.expiresAt) return 0;
+
+  const nowMs = (ctx.now ?? new Date()).getTime();
+  const startMs = new Date(ctx.startsAt).getTime();
+  const endMs = new Date(ctx.expiresAt).getTime();
+
+  if (
+    Number.isNaN(startMs) ||
+    Number.isNaN(endMs) ||
+    endMs <= startMs ||
+    endMs <= nowMs
+  ) {
+    return 0;
+  }
+
+  const ratio = Math.min(1, Math.max(0, (endMs - nowMs) / (endMs - startMs)));
+  return Math.floor(ctx.paidAmountVnd * ratio);
+}
+
+/**
+ * Deterministic pricing calculator for 1 / 3 / 6 / 12 month cycles + optional Pro->Agency Prorated Credit:
+ * - 1 month: -30% ONLY if eligibleForFirstMonthPromo === true; otherwise 0% (base price).
+ * - 3 / 6 / 12 months: ALWAYS -15% / -20% / -25% off base price unlimited times!
+ * - Upgrade Pro -> Agency mid-cycle: deducts unused paid Pro value (keeping payable >= 2.000đ for VietQR).
  */
 export function calculateCyclePrice(
   planCode: PaidPlanCode,
   billingMonths: BillingCycleMonths,
-  eligibleForFirstMonthPromo: boolean
+  eligibleForFirstMonthPromo: boolean,
+  prorationCtx?: ActiveProProrationContext | null
 ): CyclePriceQuote {
   const baseMonthlyVnd = PLANS[planCode].priceVnd;
   const originalTotalVnd = baseMonthlyVnd * billingMonths;
@@ -138,10 +182,6 @@ export function calculateCyclePrice(
       discountPct = FIRST_TIME_ONE_MONTH_DISCOUNT_PCT;
       isFirstMonthPromo = true;
       promoLabel = "Sale -30% lần đăng ký đầu tiên";
-    } else {
-      discountPct = 0;
-      isFirstMonthPromo = false;
-      promoLabel = null;
     }
   } else {
     discountPct = MULTI_MONTH_DISCOUNT_PCT[billingMonths];
@@ -149,10 +189,23 @@ export function calculateCyclePrice(
     promoLabel = `Tiết kiệm ${discountPct}% gói ${billingMonths} tháng`;
   }
 
-  const finalTotalVnd = Math.round(
+  const subtotalAfterDiscountVnd = Math.round(
     (originalTotalVnd * (100 - discountPct)) / 100
   );
-  const discountAmountVnd = originalTotalVnd - finalTotalVnd;
+  const discountAmountVnd = originalTotalVnd - subtotalAfterDiscountVnd;
+
+  // Apply Pro -> Agency prorated credit ONLY when upgrading to Agency
+  let proratedCreditVnd = 0;
+  if (planCode === "agency" && prorationCtx) {
+    const rawCredit = computeProUnusedCreditVnd(prorationCtx);
+    const maxDeductible = Math.max(
+      0,
+      subtotalAfterDiscountVnd - MIN_VIETQR_TRANSFER_VND
+    );
+    proratedCreditVnd = Math.min(rawCredit, maxDeductible);
+  }
+
+  const finalTotalVnd = subtotalAfterDiscountVnd - proratedCreditVnd;
   const effectiveMonthlyVnd = Math.round(finalTotalVnd / billingMonths);
 
   return {
@@ -162,6 +215,8 @@ export function calculateCyclePrice(
     originalTotalVnd,
     discountPct,
     discountAmountVnd,
+    subtotalAfterDiscountVnd,
+    proratedCreditVnd,
     finalTotalVnd,
     effectiveMonthlyVnd,
     isFirstMonthPromo,
@@ -186,7 +241,6 @@ export function addExactMonths(anchor: Date, months: number): Date {
   const targetYear = y + Math.floor(targetMonthIndex / 12);
   const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
 
-  // Days in target month
   const maxDayInTargetMonth = new Date(
     Date.UTC(targetYear, normalizedMonth + 1, 0)
   ).getUTCDate();
@@ -197,11 +251,15 @@ export function addExactMonths(anchor: Date, months: number): Date {
   );
 }
 
+export function addExactDays(anchor: Date, days: number): Date {
+  return new Date(anchor.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
 /**
- * Computes exact registration & expiration timestamps.
- * - If user is renewing the SAME active tier before expiration, stacks new months onto currentExpiresAt
- *   so the user never loses remaining hours/days!
- * - If user is upgrading (Free -> Pro/Agency, or Pro -> Agency) or already expired, starts immediately at `now`.
+ * Computes exact registration & expiration timestamps:
+ * 1. Renewal Stacking: If renewing the SAME active tier before expiration, stacks new months onto currentExpiresAt.
+ * 2. Early-Renewal +3 Days Bonus: If the user is currently on an active paid plan inside the <= 24h warning window
+ *    and renews/upgrades before expiration, awards +3 bonus days automatically!
  */
 export function computeSubscriptionWindow(params: {
   now: Date;
@@ -210,7 +268,12 @@ export function computeSubscriptionWindow(params: {
   currentExpiresAt: string | null | undefined;
   incomingTier: PaidPlanCode;
   billingMonths: BillingCycleMonths;
-}): { startsAt: Date; endsAt: Date; stackedRenewal: boolean } {
+}): {
+  startsAt: Date;
+  endsAt: Date;
+  stackedRenewal: boolean;
+  bonusDaysAdded: number;
+} {
   const {
     now,
     currentTier,
@@ -222,27 +285,43 @@ export function computeSubscriptionWindow(params: {
 
   const existingEnd = currentExpiresAt ? new Date(currentExpiresAt) : null;
   const existingStart = currentStartedAt ? new Date(currentStartedAt) : null;
-  const isCurrentlyActive =
-    existingEnd !== null &&
-    !Number.isNaN(existingEnd.getTime()) &&
-    existingEnd.getTime() > now.getTime();
+  const msRemaining =
+    existingEnd && !Number.isNaN(existingEnd.getTime())
+      ? existingEnd.getTime() - now.getTime()
+      : -1;
 
-  // Stack onto current expiry if renewing the same active tier
-  if (isCurrentlyActive && currentTier === incomingTier && existingEnd) {
+  const isCurrentlyActivePaid =
+    (currentTier === "pro" || currentTier === "agency") && msRemaining > 0;
+
+  // Qualifies for +3 free days ONLY if renewing/upgrading within (0, 24h] pre-expiry window!
+  const qualifiesForEarlyBonus =
+    isCurrentlyActivePaid && msRemaining <= EXPIRY_WARNING_THRESHOLD_MS;
+  const bonusDaysAdded = qualifiesForEarlyBonus ? EARLY_RENEWAL_BONUS_DAYS : 0;
+
+  if (isCurrentlyActivePaid && currentTier === incomingTier && existingEnd) {
+    const baseEnd = addExactMonths(existingEnd, billingMonths);
+    const finalEnd =
+      bonusDaysAdded > 0 ? addExactDays(baseEnd, bonusDaysAdded) : baseEnd;
     return {
       startsAt:
         existingStart && !Number.isNaN(existingStart.getTime())
           ? existingStart
           : now,
-      endsAt: addExactMonths(existingEnd, billingMonths),
+      endsAt: finalEnd,
       stackedRenewal: true,
+      bonusDaysAdded,
     };
   }
 
+  const baseEnd = addExactMonths(now, billingMonths);
+  const finalEnd =
+    bonusDaysAdded > 0 ? addExactDays(baseEnd, bonusDaysAdded) : baseEnd;
+
   return {
     startsAt: now,
-    endsAt: addExactMonths(now, billingMonths),
+    endsAt: finalEnd,
     stackedRenewal: false,
+    bonusDaysAdded,
   };
 }
 
@@ -261,13 +340,6 @@ export interface PlanExpiryEvaluation {
   isExpired: boolean;
 }
 
-/**
- * Evaluates exact to-the-millisecond subscription state:
- * - Superadmin: never expires ("unlimited")
- * - Paid user with planExpiresAt === null (legacy/manual permanent): "active"
- * - Paid user with 0 < remaining <= 24h: "expiring_soon" (triggers 1-day warning popup!)
- * - Paid user with remaining <= 0: "expired" (effectiveTier immediately drops to "free"!)
- */
 export function evaluatePlanExpiry(params: {
   planTier: PlanTier | null | undefined;
   role: "user" | "superadmin" | null | undefined;
@@ -404,10 +476,6 @@ export function shouldUpgradePlanTier(
   return nextRank >= curRank;
 }
 
-/**
- * Generates a unique, bank-transfer-safe reference string (alphanumeric uppercase).
- * Example: SOISANPRO7K9M2A
- */
 export function generatePaymentRef(planCode: PaidPlanCode): string {
   const prefix = planCode === "agency" ? "SOISANAG" : "SOISANPRO";
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

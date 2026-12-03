@@ -97,6 +97,8 @@ export default function AdminDashboardPage() {
     payload: {
       planTier?: PlanTier;
       billingMonths?: BillingCycleMonths;
+      testExpireMinutes?: number;
+      resetFirstMonthPromo?: boolean;
       isBanned?: boolean;
       role?: UserRole;
     },
@@ -400,6 +402,18 @@ export default function AdminDashboardPage() {
                                     { planTier: "free" },
                                     `Đã chuyển ${u.email} về gói FREE.`
                                   );
+                                } else if (raw === "pro:warn12h") {
+                                  void handlePatchUser(
+                                    u.id,
+                                    { planTier: "pro", testExpireMinutes: 720 },
+                                    `Đã đặt ${u.email} còn 12 giờ hạn PRO (để test Popup cảnh báo 24h & thưởng +3 ngày).`
+                                  );
+                                } else if (raw === "pro:exp1m") {
+                                  void handlePatchUser(
+                                    u.id,
+                                    { planTier: "pro", testExpireMinutes: 1 },
+                                    `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
+                                  );
                                 } else {
                                   const [nextPlan, monthsStr] = raw.split(":");
                                   const months = (Number(monthsStr) ||
@@ -431,6 +445,12 @@ export default function AdminDashboardPage() {
                               <option value="agency:3">+ Cấp AGENCY 3 tháng</option>
                               <option value="agency:6">+ Cấp AGENCY 6 tháng</option>
                               <option value="agency:12">+ Cấp AGENCY 12 tháng</option>
+                              <option value="pro:warn12h">
+                                [QA] Đặt PRO còn 12h (Test Popup 24h)
+                              </option>
+                              <option value="pro:exp1m">
+                                [QA] Đặt PRO còn 1 phút (Test hết hạn)
+                              </option>
                             </select>
                             <div className="mt-1 text-[10px] text-slate-500">
                               {u.planExpiresAt

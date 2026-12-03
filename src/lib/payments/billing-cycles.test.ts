@@ -161,9 +161,10 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     });
 
     expect(win.stackedRenewal).toBe(true);
+    expect(win.bonusDaysAdded).toBe(3);
     expect(win.startsAt.toISOString()).toBe(originalStart);
-    // Preserves the remaining 14 hours + adds 3 months -> April 4 08:00:00.000Z!
-    expect(win.endsAt.toISOString()).toBe("2027-04-04T08:00:00.000Z");
+    // Preserves the remaining 14 hours + adds 3 months + 3 early-renewal bonus days -> April 7 08:00:00.000Z!
+    expect(win.endsAt.toISOString()).toBe("2027-04-07T08:00:00.000Z");
   });
 
   it("triggers 24h warning popup ONLY within (0, 24h] and auto-downgrades at exact 0ms expiry", () => {

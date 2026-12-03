@@ -37,6 +37,7 @@ import type {
 import { parseSkuCogsFile } from "@/lib/parsers/common";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
+import { downloadSampleSkuCogsExcel } from "@/lib/samples/generator";
 
 type ShopTab = "skus" | "history";
 
@@ -114,26 +115,36 @@ export default function ShopDetailPage() {
     productName: string,
     nextCost: number
   ) => {
+    if (!canSaveShopSkus) return;
     setSkuRows((prev) =>
       prev.map((r) =>
         r.skuCode === skuCode ? { ...r, costPrice: nextCost } : r
       )
     );
-    await upsertShopSkuCosts(
-      shopId,
-      { [skuCode]: nextCost },
-      { [skuCode]: productName }
-    );
+    try {
+      await upsertShopSkuCosts(
+        shopId,
+        { [skuCode]: nextCost },
+        { [skuCode]: productName }
+      );
+    } catch {
+      await loadData();
+    }
   };
 
   const handleDeleteSku = async (skuCode: string) => {
-    await deleteShopSkuCost(shopId, skuCode);
-    setSkuRows((prev) => prev.filter((r) => r.skuCode !== skuCode));
+    if (!canSaveShopSkus) return;
+    try {
+      await deleteShopSkuCost(shopId, skuCode);
+      setSkuRows((prev) => prev.filter((r) => r.skuCode !== skuCode));
+    } catch {
+      await loadData();
+    }
   };
 
   const handleImportCogsFile = async (file: File) => {
     const buffer = await file.arrayBuffer();
-    const parsed = parseSkuCogsFile(buffer);
+    const parsed = parseSkuCogsFile(buffer, file.name);
     const count = Object.keys(parsed).length;
     if (count > 0) {
       await upsertShopSkuCosts(shopId, parsed);
@@ -317,7 +328,7 @@ export default function ShopDetailPage() {
                         Nhập 1 lần duy nhất — mọi kỳ đối soát sau của shop này sẽ tự động áp đúng giá vốn này để tính lãi/lỗ thật.
                       </p>
                     </div>
-                    <div>
+                    <div className="flex flex-wrap gap-2">
                       <input
                         ref={importInputRef}
                         type="file"
@@ -329,6 +340,13 @@ export default function ShopDetailPage() {
                           e.target.value = "";
                         }}
                       />
+                      <button
+                        type="button"
+                        onClick={() => downloadSampleSkuCogsExcel()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Tải mẫu (.xlsx)
+                      </button>
                       <button
                         type="button"
                         onClick={() => importInputRef.current?.click()}
@@ -420,6 +438,7 @@ export default function ShopDetailPage() {
                                   type="number"
                                   min={0}
                                   step={1000}
+                                  disabled={!canSaveShopSkus}
                                   value={row.costPrice}
                                   onChange={(e) =>
                                     void handleInlineCostChange(
@@ -428,17 +447,23 @@ export default function ShopDetailPage() {
                                       Math.max(0, Number(e.target.value) || 0)
                                     )
                                   }
-                                  className="w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none"
+                                  className="w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                                 />
                               </td>
                               <td className="px-4 py-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteSku(row.skuCode)}
-                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                {canSaveShopSkus ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDeleteSku(row.skuCode)
+                                    }
+                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                ) : (
+                                  <Lock className="ml-auto h-3.5 w-3.5 text-slate-300" />
+                                )}
                               </td>
                             </tr>
                           ))}

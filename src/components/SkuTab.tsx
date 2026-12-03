@@ -1,9 +1,16 @@
 "use client";
 
 import React, { useRef } from "react";
-import { Upload, AlertCircle, TrendingDown, CheckCircle2 } from "lucide-react";
+import {
+  Upload,
+  Download,
+  AlertCircle,
+  TrendingDown,
+  CheckCircle2,
+} from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { parseSkuCogsFile } from "@/lib/parsers/common";
+import { downloadSampleSkuCogsExcel } from "@/lib/samples/generator";
 import type { SkuSummary } from "@/lib/reconcile/types";
 
 interface SkuTabProps {
@@ -26,7 +33,7 @@ export function SkuTab({
 
   const handleCogsUpload = async (file: File) => {
     const buffer = await file.arrayBuffer();
-    const parsed = parseSkuCogsFile(buffer);
+    const parsed = parseSkuCogsFile(buffer, file.name);
     if (Object.keys(parsed).length > 0) {
       onBulkMergeSkuCosts({ ...skuCosts, ...parsed });
     }
@@ -56,14 +63,24 @@ export function SkuTab({
               e.target.value = "";
             }}
           />
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            <Upload className="h-4 w-4" />
-            Import file Giá vốn (.xlsx / .csv)
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => downloadSampleSkuCogsExcel()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Tải mẫu Giá vốn (.xlsx)
+            </button>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              <Upload className="h-4 w-4" />
+              Import file Giá vốn (.xlsx / .csv)
+            </button>
+          </div>
         </div>
       </div>
 

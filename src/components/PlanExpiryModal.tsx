@@ -90,7 +90,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
               href="/pricing"
               className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
             >
-              Gia hạn ngay (Cộng dồn giờ)
+              Gia hạn ngay (+Tặng 3 ngày miễn phí)
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
@@ -140,8 +140,10 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
                 </div>
               </div>
 
-              <p className="rounded-lg bg-emerald-50 p-3 text-[11px] font-medium text-emerald-800">
-                Mẹo: Gia hạn ngay hôm nay sẽ được <strong>cộng dồn nối tiếp</strong> vào thời điểm hết hạn trên — bạn không bị mất bất kỳ giờ sử dụng còn lại nào (giảm tới <strong>25%</strong> khi chọn gói 3 / 6 / 12 tháng)!
+              <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[11px] font-medium text-emerald-900">
+                🎁 <strong>Quà thưởng gia hạn đúng hạn:</strong> Gia hạn ngay trong khung 24h trước khi hết giờ bạn sẽ được{" "}
+                <strong className="text-emerald-700">TẶNG THÊM +3 NGÀY SỬ DỤNG MIỄN PHÍ</strong>{" "}
+                (cộng dồn nối tiếp vào giờ hết hạn hiện tại, không mất bất kỳ phút nào + giảm thêm tới <strong>25%</strong> gói 3/6/12 tháng)!
               </p>
 
               <div className="flex items-center justify-end gap-2 pt-1">

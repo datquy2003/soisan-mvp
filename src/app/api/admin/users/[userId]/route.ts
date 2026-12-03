@@ -6,6 +6,8 @@ import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 interface AdminUpdateUserPayload {
   planTier?: PlanTier;
   billingMonths?: BillingCycleMonths;
+  testExpireMinutes?: number;
+  resetFirstMonthPromo?: boolean;
   isBanned?: boolean;
   role?: UserRole;
 }
@@ -48,6 +50,16 @@ export async function PATCH(
     if (body.planTier === "free") {
       updateFields.plan_started_at = null;
       updateFields.plan_expires_at = null;
+    } else if (
+      typeof body.testExpireMinutes === "number" &&
+      body.testExpireMinutes > 0
+    ) {
+      const now = new Date();
+      updateFields.plan_started_at = now.toISOString();
+      updateFields.plan_expires_at = new Date(
+        now.getTime() + body.testExpireMinutes * 60 * 1000
+      ).toISOString();
+      updateFields.has_used_first_month_promo = true;
     } else {
       const months: BillingCycleMonths =
         body.billingMonths && BILLING_CYCLES.includes(body.billingMonths)
@@ -58,6 +70,10 @@ export async function PATCH(
       updateFields.plan_expires_at = addExactMonths(now, months).toISOString();
       updateFields.has_used_first_month_promo = true;
     }
+  }
+
+  if (typeof body.resetFirstMonthPromo === "boolean") {
+    updateFields.has_used_first_month_promo = !body.resetFirstMonthPromo;
   }
 
   if (typeof body.isBanned === "boolean") {

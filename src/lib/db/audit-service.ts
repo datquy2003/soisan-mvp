@@ -16,6 +16,7 @@ import type {
   ReconciliationResult,
 } from "@/lib/reconcile/types";
 import {
+  type ActiveProProrationContext,
   calculateCyclePrice,
   canAccessPlanFeature,
   computeSubscriptionWindow,
@@ -378,6 +379,19 @@ export async function deleteShopSkuCost(
   shopId: string,
   skuCode: string
 ): Promise<void> {
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canSaveShopSkuCogs"
+    )
+  ) {
+    throw new Error(
+      "Quản lý Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
+    );
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const map = safeReadJson<Record<string, number>>(
@@ -862,11 +876,26 @@ export async function updateOrderTicketStatus(
     .eq("id", orderRowId);
 }
 
-export async function fetchFirstMonthPromoEligibility(): Promise<boolean> {
+export async function fetchBillingPricingContext(): Promise<{
+  eligibleForFirstMonthPromo: boolean;
+  prorationCtx: ActiveProProrationContext | null;
+}> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const prof = await getCurrentProfile();
-    return !prof?.hasUsedFirstMonthPromo;
+    const prorationCtx: ActiveProProrationContext | null =
+      prof?.planTier === "pro" && prof.planStartedAt && prof.planExpiresAt
+        ? {
+            currentTier: "pro",
+            paidAmountVnd: PLANS.pro.priceVnd,
+            startsAt: prof.planStartedAt,
+            expiresAt: prof.planExpiresAt,
+          }
+        : null;
+    return {
+      eligibleForFirstMonthPromo: !prof?.hasUsedFirstMonthPromo,
+      prorationCtx,
+    };
   }
 
   try {
@@ -876,11 +905,20 @@ export async function fetchFirstMonthPromoEligibility(): Promise<boolean> {
     const data = (await res.json()) as {
       ok: boolean;
       eligibleForFirstMonthPromo?: boolean;
+      prorationCtx?: ActiveProProrationContext | null;
     };
-    return data.eligibleForFirstMonthPromo ?? false;
+    return {
+      eligibleForFirstMonthPromo: data.eligibleForFirstMonthPromo ?? false,
+      prorationCtx: data.prorationCtx ?? null,
+    };
   } catch {
-    return false;
+    return { eligibleForFirstMonthPromo: false, prorationCtx: null };
   }
+}
+
+export async function fetchFirstMonthPromoEligibility(): Promise<boolean> {
+  const ctx = await fetchBillingPricingContext();
+  return ctx.eligibleForFirstMonthPromo;
 }
 
 export async function createPendingSubscription(

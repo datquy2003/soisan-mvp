@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  type ActiveProProrationContext,
   BILLING_CYCLES,
   calculateCyclePrice,
   evaluatePlanExpiry,
@@ -14,19 +15,20 @@ import type {
   PlanTier,
 } from "@/lib/db/types";
 
-async function checkFirstMonthEligibility(
+async function getUserBillingContext(
   admin: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
   userId: string
 ): Promise<{
   eligible: boolean;
   currentEffectiveTier: PlanTier;
   isBanned: boolean;
+  prorationCtx: ActiveProProrationContext | null;
 }> {
-  const [profileRes, pastSubsRes] = await Promise.all([
+  const [profileRes, pastSubsRes, latestActiveProRes] = await Promise.all([
     admin
       .from("profiles")
       .select(
-        "plan_tier, role, is_banned, plan_expires_at, has_used_first_month_promo"
+        "plan_tier, role, is_banned, plan_started_at, plan_expires_at, has_used_first_month_promo"
       )
       .eq("id", userId)
       .single(),
@@ -35,6 +37,15 @@ async function checkFirstMonthEligibility(
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
       .in("status", ["active", "expired"]),
+    admin
+      .from("subscriptions")
+      .select("amount_vnd, starts_at, ends_at")
+      .eq("user_id", userId)
+      .eq("plan_code", "pro")
+      .eq("status", "active")
+      .order("ends_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   const prof = profileRes.data;
@@ -47,10 +58,21 @@ async function checkFirstMonthEligibility(
     planExpiresAt: prof?.plan_expires_at,
   });
 
+  let prorationCtx: ActiveProProrationContext | null = null;
+  if (evalState.effectiveTier === "pro" && latestActiveProRes.data) {
+    prorationCtx = {
+      currentTier: "pro",
+      paidAmountVnd: Number(latestActiveProRes.data.amount_vnd ?? 0),
+      startsAt: latestActiveProRes.data.starts_at ?? prof?.plan_started_at,
+      expiresAt: latestActiveProRes.data.ends_at ?? prof?.plan_expires_at,
+    };
+  }
+
   return {
     eligible: !hasUsedFlag && pastCount === 0,
     currentEffectiveTier: evalState.effectiveTier,
     isBanned: Boolean(prof?.is_banned),
+    prorationCtx,
   };
 }
 
@@ -62,6 +84,7 @@ export async function GET() {
       ok: true,
       authenticated: false,
       eligibleForFirstMonthPromo: true,
+      prorationCtx: null,
     });
   }
 
@@ -73,15 +96,17 @@ export async function GET() {
       ok: true,
       authenticated: false,
       eligibleForFirstMonthPromo: true,
+      prorationCtx: null,
     });
   }
 
-  const check = await checkFirstMonthEligibility(admin, user.id);
+  const ctx = await getUserBillingContext(admin, user.id);
   return NextResponse.json({
     ok: true,
     authenticated: true,
-    eligibleForFirstMonthPromo: check.eligible,
-    currentEffectiveTier: check.currentEffectiveTier,
+    eligibleForFirstMonthPromo: ctx.eligible,
+    currentEffectiveTier: ctx.currentEffectiveTier,
+    prorationCtx: ctx.prorationCtx,
   });
 }
 
@@ -135,8 +160,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const eligibility = await checkFirstMonthEligibility(admin, user.id);
-  if (eligibility.isBanned) {
+  const ctx = await getUserBillingContext(admin, user.id);
+  if (ctx.isBanned) {
     return NextResponse.json(
       {
         ok: false,
@@ -147,10 +172,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // Prevent active Agency user from accidentally buying lower Pro tier
-  if (
-    PLANS[eligibility.currentEffectiveTier].rank > PLANS[planCode].rank
-  ) {
+  if (PLANS[ctx.currentEffectiveTier].rank > PLANS[planCode].rank) {
     return NextResponse.json(
       {
         ok: false,
@@ -161,11 +183,11 @@ export async function POST(request: Request) {
     );
   }
 
-  // Compute authoritative price on server (client CANNOT tamper with price or promo flag!)
   const quote = calculateCyclePrice(
     planCode,
     billingMonths,
-    eligibility.eligible
+    ctx.eligible,
+    ctx.prorationCtx
   );
   const paymentRef = generatePaymentRef(planCode);
 
@@ -215,6 +237,7 @@ export async function POST(request: Request) {
         inserted.original_amount_vnd ?? quote.originalTotalVnd
       ),
       discountPct: Number(inserted.discount_pct ?? quote.discountPct),
+      proratedCreditVnd: quote.proratedCreditVnd,
       isFirstMonthPromo: Boolean(inserted.is_first_month_promo),
       status: inserted.status,
       amountVnd: Number(inserted.amount_vnd),

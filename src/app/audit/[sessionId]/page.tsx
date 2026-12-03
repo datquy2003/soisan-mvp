@@ -126,10 +126,15 @@ export default function SavedAuditDetailPage() {
     const rowId = orderRowIdByOrderId[orderId];
     if (!rowId || !session) return;
 
+    const prevOrders = savedOrders;
     setSavedOrders((prev) =>
       prev.map((o) => (o.id === rowId ? { ...o, ticketStatus: status } : o))
     );
-    await updateOrderTicketStatus(session.id, rowId, status);
+    try {
+      await updateOrderTicketStatus(session.id, rowId, status);
+    } catch {
+      setSavedOrders(prevOrders);
+    }
   };
 
   const handleUpdateSkuCost = (skuCode: string, cost: number | null) => {

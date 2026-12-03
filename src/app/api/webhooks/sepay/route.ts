@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  type ActiveProProrationContext,
   calculateCyclePrice,
   computeSubscriptionWindow,
   evaluatePlanExpiry,
@@ -101,9 +102,9 @@ export async function POST(request: Request) {
 
   const planCode = sub.plan_code as PaidPlanCode;
   const billingMonths = (Number(sub.billing_months) || 1) as BillingCycleMonths;
+  const now = new Date();
 
-  // Fetch user's current profile & past activated subscriptions for strict 1st-month promo anti-abuse check
-  const [profileRes, pastSubsRes] = await Promise.all([
+  const [profileRes, pastSubsRes, latestActiveProRes] = await Promise.all([
     admin
       .from("profiles")
       .select(
@@ -116,24 +117,57 @@ export async function POST(request: Request) {
       .select("id", { count: "exact", head: true })
       .eq("user_id", sub.user_id)
       .in("status", ["active", "expired"]),
+    admin
+      .from("subscriptions")
+      .select("id, amount_vnd, starts_at, ends_at")
+      .eq("user_id", sub.user_id)
+      .eq("plan_code", "pro")
+      .eq("status", "active")
+      .order("ends_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   const existingProfile = profileRes.data;
+  const evalCurrent = evaluatePlanExpiry({
+    planTier: (existingProfile?.plan_tier as PlanTier | undefined) ?? "free",
+    role:
+      (existingProfile?.role as "user" | "superadmin" | undefined) ?? "user",
+    planExpiresAt: existingProfile?.plan_expires_at,
+    now,
+  });
+
   const alreadyUsedPromo =
     Boolean(existingProfile?.has_used_first_month_promo) ||
     (pastSubsRes.count ?? 0) > 0;
 
-  // Authoritative minimum expected amount recalculated independently on server:
-  // Protects against both promo reuse AND any tampered subscription row
+  // Compute prorated context at subscription creation moment (sub.created_at) so user isn't penalized by seconds of bank transfer delay!
+  const quoteRefMoment = sub.created_at ? new Date(sub.created_at) : now;
+  const prorationCtx: ActiveProProrationContext | null =
+    evalCurrent.effectiveTier === "pro" && latestActiveProRes.data
+      ? {
+          currentTier: "pro",
+          paidAmountVnd: Number(latestActiveProRes.data.amount_vnd ?? 0),
+          startsAt:
+            latestActiveProRes.data.starts_at ?? existingProfile?.plan_started_at,
+          expiresAt:
+            latestActiveProRes.data.ends_at ?? existingProfile?.plan_expires_at,
+          now: quoteRefMoment,
+        }
+      : null;
+
   const authoritativeQuote = calculateCyclePrice(
     planCode,
     billingMonths,
-    !alreadyUsedPromo
+    !alreadyUsedPromo,
+    prorationCtx
   );
-  const expectedAmount = Math.max(
-    Number(sub.amount_vnd),
-    authoritativeQuote.finalTotalVnd
-  );
+
+  // Enforce whichever is higher if promo was abused; allow exact server-recorded sub.amount_vnd when valid
+  const expectedAmount =
+    sub.is_first_month_promo && alreadyUsedPromo
+      ? authoritativeQuote.finalTotalVnd
+      : Math.max(Number(sub.amount_vnd), authoritativeQuote.finalTotalVnd);
 
   if (transferAmount < expectedAmount) {
     return NextResponse.json(
@@ -147,15 +181,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const now = new Date();
-  const evalCurrent = evaluatePlanExpiry({
-    planTier: (existingProfile?.plan_tier as PlanTier | undefined) ?? "free",
-    role:
-      (existingProfile?.role as "user" | "superadmin" | undefined) ?? "user",
-    planExpiresAt: existingProfile?.plan_expires_at,
-    now,
-  });
-
   const window = computeSubscriptionWindow({
     now,
     currentTier: evalCurrent.effectiveTier,
@@ -164,6 +189,18 @@ export async function POST(request: Request) {
     incomingTier: planCode,
     billingMonths,
   });
+
+  // If upgrading from Pro -> Agency, mark old active Pro subscription as superseded ('expired') so its credit cannot be reused twice!
+  if (
+    planCode === "agency" &&
+    evalCurrent.effectiveTier === "pro" &&
+    latestActiveProRes.data?.id
+  ) {
+    await admin
+      .from("subscriptions")
+      .update({ status: "expired" })
+      .eq("id", latestActiveProRes.data.id);
+  }
 
   const { error: subUpdateErr } = await admin
     .from("subscriptions")
@@ -182,7 +219,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Never downgrade an active Agency user to Pro; always mark has_used_first_month_promo = true!
   const nextTier = shouldUpgradePlanTier(evalCurrent.effectiveTier, planCode)
     ? planCode
     : evalCurrent.effectiveTier;
@@ -213,6 +249,7 @@ export async function POST(request: Request) {
     planCode: nextTier,
     billingMonths,
     stackedRenewal: window.stackedRenewal,
+    bonusDaysAdded: window.bonusDaysAdded,
     startsAt: window.startsAt.toISOString(),
     endsAt: window.endsAt.toISOString(),
   });

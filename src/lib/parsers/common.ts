@@ -214,7 +214,12 @@ export function parseExcelWorkbook(
   preferredPlatform?: Platform,
   explicitSheetName?: string
 ): ParsedSheetPreview {
-  const workbook = XLSX.read(data, { type: "array" });
+  const isCsv = fileName.trim().toLowerCase().endsWith(".csv");
+  const workbook = XLSX.read(data, {
+    type: "array",
+    codepage: 65001,
+    raw: isCsv,
+  });
   const sheetName =
     explicitSheetName && workbook.SheetNames.includes(explicitSheetName)
       ? explicitSheetName
@@ -419,9 +424,15 @@ export function extractNormalizedOrders(
  * Parse a 2-column SKU COGS Excel/CSV file (Mã SKU, Giá vốn).
  */
 export function parseSkuCogsFile(
-  data: ArrayBuffer | Uint8Array
+  data: ArrayBuffer | Uint8Array,
+  fileName = ""
 ): Record<string, number> {
-  const workbook = XLSX.read(data, { type: "array" });
+  const isCsv = fileName.trim().toLowerCase().endsWith(".csv");
+  const workbook = XLSX.read(data, {
+    type: "array",
+    codepage: 65001,
+    raw: isCsv,
+  });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
     defval: "",

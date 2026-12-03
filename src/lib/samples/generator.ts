@@ -142,3 +142,36 @@ export function downloadSampleExcel(platform: Platform): void {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Generates a 2-column SKU COGS sample Excel file (Mã SKU, Giá vốn) for testing COGS bulk import.
+ */
+export function generateSampleSkuCogsWorkbookBytes(): Uint8Array {
+  const rows = [
+    ["Mã SKU", "Giá vốn"],
+    ["AO-POLO-DEN-L", 115000],
+    ["QUAN-KAKI-BE-32", 165000],
+    ["TUI-TOTE-CANVAS", 58000],
+    ["MU-LUOI-TRAI-NV", 45000],
+    ["SET-THE-THAO-NAM", 235000],
+    ["TAT-CO-NGAN-5DOI", 32000],
+  ];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{ wch: 24 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, ws, "Gia_Von_SKU");
+  return new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+}
+
+export function downloadSampleSkuCogsExcel(): void {
+  const bytes = generateSampleSkuCogsWorkbookBytes();
+  const blob = new Blob([bytes.slice().buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Mau_Bang_Gia_Von_SKU.xlsx";
+  a.click();
+  URL.revokeObjectURL(url);
+}

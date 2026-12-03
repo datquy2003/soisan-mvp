@@ -13,12 +13,13 @@ import {
   ShieldCheck,
   Sparkles,
   Clock,
+  Gift,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import {
   checkSubscriptionStatus,
   createPendingSubscription,
-  fetchFirstMonthPromoEligibility,
+  fetchBillingPricingContext,
   getCurrentProfile,
   getStorageMode,
   simulateLocalProUpgrade,
@@ -30,9 +31,11 @@ import type {
   UserProfile,
 } from "@/lib/db/types";
 import {
+  type ActiveProProrationContext,
   BILLING_CYCLES,
   buildVietQrImageUrl,
   calculateCyclePrice,
+  EARLY_RENEWAL_BONUS_DAYS,
   evaluatePlanExpiry,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
@@ -47,6 +50,8 @@ export default function PricingPage() {
   const [selectedMonths, setSelectedMonths] = useState<BillingCycleMonths>(1);
   const [eligibleFirstMonthPromo, setEligibleFirstMonthPromo] =
     useState<boolean>(true);
+  const [prorationCtx, setProrationCtx] =
+    useState<ActiveProProrationContext | null>(null);
 
   const [activeCheckout, setActiveCheckout] =
     useState<SubscriptionRecord | null>(null);
@@ -58,12 +63,13 @@ export default function PricingPage() {
   const qrCfg = getVietQrConfig();
 
   const refreshState = useCallback(async () => {
-    const [p, eligible] = await Promise.all([
+    const [p, billingCtx] = await Promise.all([
       getCurrentProfile(),
-      fetchFirstMonthPromoEligibility(),
+      fetchBillingPricingContext(),
     ]);
     setProfile(p);
-    setEligibleFirstMonthPromo(eligible);
+    setEligibleFirstMonthPromo(billingCtx.eligibleForFirstMonthPromo);
+    setProrationCtx(billingCtx.prorationCtx);
   }, []);
 
   useEffect(() => {
@@ -148,6 +154,24 @@ export default function PricingPage() {
           </p>
         </div>
 
+        {/* +3 Days Early Renewal Bonus Banner (Active ONLY inside <= 24h warning window!) */}
+        {expiryEval?.shouldShow24hWarning && (
+          <div className="mx-auto mb-5 max-w-4xl rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <Gift className="h-5 w-5 shrink-0 text-rose-600" />
+              <div>
+                <div className="font-extrabold text-slate-900">
+                  Ưu đãi đặc biệt trong khung 24h trước hạn: TẶNG THÊM +{EARLY_RENEWAL_BONUS_DAYS} NGÀY MIỄN PHÍ!
+                </div>
+                <p className="mt-0.5 text-amber-900">
+                  Khi thanh toán gia hạn hoặc nâng cấp ngay hôm nay, bạn vừa giữ nguyên thời gian còn lại vừa được cộng thưởng tự động thêm{" "}
+                  <strong>{EARLY_RENEWAL_BONUS_DAYS} ngày sử dụng miễn phí</strong> vào ngày hết hạn!
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Active Subscription Exact Timestamp Banner */}
         {profile && currentTier !== "free" && (
           <div className="mx-auto mb-7 max-w-4xl rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950 shadow-xs">
@@ -177,7 +201,9 @@ export default function PricingPage() {
                 </div>
               </div>
               <span className="text-[11px] font-semibold text-emerald-700">
-                Gia hạn thêm sẽ tự cộng dồn nối tiếp vào giờ hết hạn!
+                {currentTier === "pro"
+                  ? "Nâng cấp lên Agency được tự động khấu trừ tiền thừa gói Pro!"
+                  : "Gia hạn thêm sẽ tự cộng dồn nối tiếp vào giờ hết hạn!"}
               </span>
             </div>
           </div>
@@ -295,7 +321,8 @@ export default function PricingPage() {
             const quote = calculateCyclePrice(
               code,
               selectedMonths,
-              eligibleFirstMonthPromo
+              eligibleFirstMonthPromo,
+              prorationCtx
             );
             const isCurrent = Boolean(profile) && currentTier === code;
             const isIncludedInHigherPlan =
@@ -340,17 +367,26 @@ export default function PricingPage() {
 
                 {/* Price Display */}
                 <div className="mb-5 rounded-xl bg-slate-50 p-3.5">
-                  {quote.discountPct > 0 && (
-                    <div className="flex items-center gap-2 text-xs">
+                  {(quote.discountPct > 0 || quote.proratedCreditVnd > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="text-slate-400 line-through tabular-nums">
                         {formatVnd(quote.originalTotalVnd)}
                       </span>
-                      <span className="font-bold text-rose-600">
-                        Tiết kiệm {formatVnd(quote.discountAmountVnd)}
-                      </span>
+                      {quote.discountAmountVnd > 0 && (
+                        <span className="font-bold text-rose-600">
+                          Giảm chu kỳ -{formatVnd(quote.discountAmountVnd)}
+                        </span>
+                      )}
                     </div>
                   )}
-                  <div className="mt-0.5 flex items-baseline gap-1.5">
+
+                  {quote.proratedCreditVnd > 0 && (
+                    <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                      Bù trừ gói Pro còn lại: -{formatVnd(quote.proratedCreditVnd)}
+                    </div>
+                  )}
+
+                  <div className="mt-1 flex items-baseline gap-1.5">
                     <span className="text-3xl font-black text-slate-900 tabular-nums">
                       {formatVnd(quote.finalTotalVnd)}
                     </span>
@@ -393,7 +429,9 @@ export default function PricingPage() {
                       ? "Đang tạo mã QR..."
                       : isCurrent
                         ? `Gia hạn thêm ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`
-                        : `Đăng ký ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`}
+                        : quote.proratedCreditVnd > 0
+                          ? `Nâng cấp bù trừ ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`
+                          : `Đăng ký ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`}
                 </button>
               </div>
             );
@@ -538,7 +576,7 @@ export default function PricingPage() {
                   ) : (
                     <div className="mt-4 space-y-2">
                       <p className="text-[11px] text-amber-700">
-                        Chế độ Cục bộ: bấm nút dưới để test nâng cấp &amp; kiểm tra mất ưu đãi 30% từ lần 2:
+                        Chế độ Cục bộ: bấm nút dưới để test nâng cấp:
                       </p>
                       <button
                         type="button"
