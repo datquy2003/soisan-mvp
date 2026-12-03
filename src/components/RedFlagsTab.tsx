@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Copy,
@@ -8,6 +9,7 @@ import {
   FileWarning,
   ShieldAlert,
   CheckCircle2,
+  Lock,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { generateClaimTicket } from "@/lib/reconcile/ticket-templates";
@@ -23,6 +25,7 @@ interface RedFlagsTabProps {
   platform: Platform;
   flaggedOrders: ReconciledOrder[];
   ticketStatusByOrderId?: Record<string, TicketStatus>;
+  canTrackTicketStatus?: boolean;
   onUpdateTicketStatus?: (orderId: string, status: TicketStatus) => void;
 }
 
@@ -46,12 +49,13 @@ export function RedFlagsTab({
   platform,
   flaggedOrders,
   ticketStatusByOrderId,
+  canTrackTicketStatus = true,
   onUpdateTicketStatus,
 }: RedFlagsTabProps) {
   const [selectedFilter, setSelectedFilter] = useState<FlagCode | "ALL">("ALL");
   const [copied, setCopied] = useState(false);
 
-  const hasTicketTracking = Boolean(ticketStatusByOrderId && onUpdateTicketStatus);
+  const hasTicketTracking = Boolean(ticketStatusByOrderId);
 
   const visibleOrders = useMemo(() => {
     if (selectedFilter === "ALL") return flaggedOrders;
@@ -271,30 +275,40 @@ export function RedFlagsTab({
                           ))}
                       </div>
                     </td>
-                    {hasTicketTracking && onUpdateTicketStatus && (
+                    {hasTicketTracking && (
                       <td className="px-4 py-3">
-                        <select
-                          value={status}
-                          onChange={(e) =>
-                            onUpdateTicketStatus(
-                              order.orderId,
-                              e.target.value as TicketStatus
-                            )
-                          }
-                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none ${TICKET_STATUS_META[status].badgeClass}`}
-                        >
-                          {(
-                            Object.keys(TICKET_STATUS_META) as TicketStatus[]
-                          ).map((st) => (
-                            <option
-                              key={st}
-                              value={st}
-                              className="bg-white text-slate-900"
-                            >
-                              {TICKET_STATUS_META[st].label}
-                            </option>
-                          ))}
-                        </select>
+                        {canTrackTicketStatus && onUpdateTicketStatus ? (
+                          <select
+                            value={status}
+                            onChange={(e) =>
+                              onUpdateTicketStatus(
+                                order.orderId,
+                                e.target.value as TicketStatus
+                              )
+                            }
+                            className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none ${TICKET_STATUS_META[status].badgeClass}`}
+                          >
+                            {(
+                              Object.keys(TICKET_STATUS_META) as TicketStatus[]
+                            ).map((st) => (
+                              <option
+                                key={st}
+                                value={st}
+                                className="bg-white text-slate-900"
+                              >
+                                {TICKET_STATUS_META[st].label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Link
+                            href="/pricing"
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                          >
+                            <Lock className="h-3 w-3" />
+                            Mở khóa Pro
+                          </Link>
+                        )}
                       </td>
                     )}
                   </tr>

@@ -14,7 +14,11 @@ import type {
   Platform,
   ReconciliationResult,
 } from "@/lib/reconcile/types";
-import { generatePaymentRef, PLANS } from "@/lib/payments/vietqr";
+import {
+  canAccessPlanFeature,
+  generatePaymentRef,
+  PLANS,
+} from "@/lib/payments/vietqr";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
 const LOCAL_SESSIONS_KEY = "soisan_local_sessions_v1";
@@ -110,6 +114,19 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
 
 export async function updateAgencyBrandName(brandName: string): Promise<void> {
   const trimmed = brandName.trim();
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canWhiteLabelExport"
+    )
+  ) {
+    throw new Error(
+      "Tính năng White-label thương hiệu chỉ dành cho gói Kế toán / Agency."
+    );
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const cur = await getCurrentProfile();
@@ -365,6 +382,19 @@ export async function upsertShopSkuCosts(
   costs: Record<string, number>,
   productNames?: Record<string, string>
 ): Promise<void> {
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canSaveShopSkuCogs"
+    )
+  ) {
+    throw new Error(
+      "Lưu Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
+    );
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const existing = safeReadJson<Record<string, number>>(
@@ -757,6 +787,19 @@ export async function updateOrderTicketStatus(
   orderRowId: string,
   ticketStatus: TicketStatus
 ): Promise<void> {
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canTrackTicketStatus"
+    )
+  ) {
+    throw new Error(
+      "Theo dõi tiến độ Ticket hoàn tiền là tính năng của gói Pro / Agency."
+    );
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const orders = safeReadJson<SavedOrderRecord[]>(

@@ -1,17 +1,24 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Download, FileSpreadsheet, Search, Landmark } from "lucide-react";
+import Link from "next/link";
+import { Download, FileSpreadsheet, Search, Landmark, Lock } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { downloadAccountantExcel } from "@/lib/export/accountant-xlsx";
+import { PLANS } from "@/lib/payments/vietqr";
 import type { ReconciliationResult } from "@/lib/reconcile/types";
 
 interface TaxExportTabProps {
   result: ReconciliationResult;
+  canExportExcel?: boolean;
   whiteLabelBrand?: string;
 }
 
-export function TaxExportTab({ result, whiteLabelBrand }: TaxExportTabProps) {
+export function TaxExportTab({
+  result,
+  canExportExcel = false,
+  whiteLabelBrand,
+}: TaxExportTabProps) {
   const [query, setQuery] = useState("");
   const { summary, orders } = result;
 
@@ -53,20 +60,41 @@ export function TaxExportTab({ result, whiteLabelBrand }: TaxExportTabProps) {
             </p>
           </div>
           <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                downloadAccountantExcel(result, "BaoCao_DoiSoat", whiteLabelBrand)
-              }
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
-            >
-              <Download className="h-4 w-4" />
-              Tải Báo cáo Excel (.xlsx)
-            </button>
-            {whiteLabelBrand?.trim() && (
-              <span className="text-[11px] font-semibold text-purple-700">
-                White-label Agency: in tên &ldquo;{whiteLabelBrand.trim()}&rdquo;
-              </span>
+            {canExportExcel ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadAccountantExcel(
+                      result,
+                      "BaoCao_DoiSoat",
+                      whiteLabelBrand
+                    )
+                  }
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
+                >
+                  <Download className="h-4 w-4" />
+                  Tải Báo cáo Excel 4 Sheet (.xlsx)
+                </button>
+                {whiteLabelBrand?.trim() && (
+                  <span className="text-[11px] font-semibold text-purple-700">
+                    White-label Agency: in tên &ldquo;{whiteLabelBrand.trim()}&rdquo;
+                  </span>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-col items-end gap-1.5">
+                <Link
+                  href="/pricing"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
+                >
+                  <Lock className="h-4 w-4 text-amber-400" />
+                  Mở khóa gói Pro ({formatVnd(PLANS.pro.priceVnd)}) để tải Excel 4 Sheet
+                </Link>
+                <span className="text-[11px] text-slate-500">
+                  Gói Free chỉ xem trước trên web — nâng cấp Pro để xuất file gửi kế toán
+                </span>
+              </div>
             )}
           </div>
         </div>

@@ -27,6 +27,7 @@ import type {
   UserProfile,
 } from "@/lib/db/types";
 import { reconcileOrders } from "@/lib/reconcile/engine";
+import { canAccessPlanFeature } from "@/lib/payments/vietqr";
 import type { NormalizedOrder } from "@/lib/reconcile/types";
 
 type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
@@ -274,6 +275,11 @@ export default function SavedAuditDetailPage() {
                 platform={session.platform}
                 flaggedOrders={result.flaggedOrders}
                 ticketStatusByOrderId={ticketStatusByOrderId}
+                canTrackTicketStatus={canAccessPlanFeature(
+                  profile?.planTier,
+                  profile?.role,
+                  "canTrackTicketStatus"
+                )}
                 onUpdateTicketStatus={(orderId, status) =>
                   void handleUpdateTicketStatus(orderId, status)
                 }
@@ -290,8 +296,17 @@ export default function SavedAuditDetailPage() {
             {activeTab === "tax" && (
               <TaxExportTab
                 result={result}
+                canExportExcel={canAccessPlanFeature(
+                  profile?.planTier,
+                  profile?.role,
+                  "canExportAccountantExcel"
+                )}
                 whiteLabelBrand={
-                  profile?.role === "superadmin" || profile?.planTier === "agency"
+                  canAccessPlanFeature(
+                    profile?.planTier,
+                    profile?.role,
+                    "canWhiteLabelExport"
+                  )
                     ? profile?.agencyBrandName
                     : undefined
                 }

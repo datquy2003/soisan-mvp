@@ -2,11 +2,15 @@ import type { PaidPlanCode, PlanTier } from "@/lib/db/types";
 
 export interface PlanDefinition {
   code: PlanTier;
+  rank: number;
   name: string;
   priceVnd: number;
   monthlyOrderLimit: number;
   maxShops: number;
   maxSavedSessions: number;
+  canSaveShopSkuCogs: boolean;
+  canTrackTicketStatus: boolean;
+  canExportAccountantExcel: boolean;
   canConsolidatedExport: boolean;
   canWhiteLabelExport: boolean;
   tagline: string;
@@ -17,11 +21,15 @@ export interface PlanDefinition {
 export const PLANS: Record<PlanTier, PlanDefinition> = {
   free: {
     code: "free",
+    rank: 0,
     name: "Miễn phí (Free)",
     priceVnd: 0,
     monthlyOrderLimit: 100,
     maxShops: 1,
     maxSavedSessions: 2,
+    canSaveShopSkuCogs: false,
+    canTrackTicketStatus: false,
+    canExportAccountantExcel: false,
     canConsolidatedExport: false,
     canWhiteLabelExport: false,
     tagline: "Trải nghiệm soi lỗi nhanh cho shop mới bắt đầu",
@@ -34,11 +42,15 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
   },
   pro: {
     code: "pro",
+    rank: 1,
     name: "Chủ Shop (Pro)",
     priceVnd: 5000,
     monthlyOrderLimit: 999999,
     maxShops: 3,
     maxSavedSessions: 999999,
+    canSaveShopSkuCogs: true,
+    canTrackTicketStatus: true,
+    canExportAccountantExcel: true,
     canConsolidatedExport: false,
     canWhiteLabelExport: false,
     tagline: "Dành cho chủ shop Shopee & TikTok Shop bán đều hàng tháng",
@@ -53,11 +65,15 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
   },
   agency: {
     code: "agency",
+    rank: 2,
     name: "Kế toán / Agency",
     priceVnd: 10000,
     monthlyOrderLimit: 999999,
     maxShops: 15,
     maxSavedSessions: 999999,
+    canSaveShopSkuCogs: true,
+    canTrackTicketStatus: true,
+    canExportAccountantExcel: true,
     canConsolidatedExport: true,
     canWhiteLabelExport: true,
     tagline: "Dành cho kế toán dịch vụ TMĐT & đội vận hành nhiều gian hàng",
@@ -69,6 +85,30 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     ],
   },
 };
+
+export function canAccessPlanFeature(
+  planTier: PlanTier | undefined | null,
+  role: "user" | "superadmin" | undefined | null,
+  feature:
+    | "canSaveShopSkuCogs"
+    | "canTrackTicketStatus"
+    | "canExportAccountantExcel"
+    | "canConsolidatedExport"
+    | "canWhiteLabelExport"
+): boolean {
+  if (role === "superadmin") return true;
+  const tier = planTier ?? "free";
+  return PLANS[tier][feature];
+}
+
+export function shouldUpgradePlanTier(
+  currentTier: PlanTier | undefined | null,
+  incomingTier: PaidPlanCode
+): boolean {
+  const curRank = PLANS[currentTier ?? "free"].rank;
+  const nextRank = PLANS[incomingTier].rank;
+  return nextRank >= curRank;
+}
 
 /**
  * Generates a unique, bank-transfer-safe reference string (alphanumeric uppercase).

@@ -15,20 +15,28 @@ import {
   AlertOctagon,
   TrendingUp,
   CheckCircle2,
+  Lock,
+  Crown,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import {
   deleteAuditSession,
   deleteShopSkuCost,
+  getCurrentProfile,
   getShopById,
   listAuditSessions,
   listShopSkuCostRows,
   upsertShopSkuCosts,
   type ShopSkuCostRow,
 } from "@/lib/db/audit-service";
-import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
+import type {
+  AuditSessionRecord,
+  ShopRecord,
+  UserProfile,
+} from "@/lib/db/types";
 import { parseSkuCogsFile } from "@/lib/parsers/common";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 
 type ShopTab = "skus" | "history";
 
@@ -36,6 +44,7 @@ export default function ShopDetailPage() {
   const params = useParams<{ shopId: string }>();
   const shopId = params.shopId;
 
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [shop, setShop] = useState<ShopRecord | null>(null);
   const [skuRows, setSkuRows] = useState<ShopSkuCostRow[]>([]);
   const [sessions, setSessions] = useState<AuditSessionRecord[]>([]);
@@ -52,11 +61,13 @@ export default function ShopDetailPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [foundShop, costs, allSessions] = await Promise.all([
+      const [p, foundShop, costs, allSessions] = await Promise.all([
+        getCurrentProfile(),
         getShopById(shopId),
         listShopSkuCostRows(shopId),
         listAuditSessions(),
       ]);
+      setProfile(p);
       setShop(foundShop);
       setSkuRows(costs);
       setSessions(allSessions.filter((s) => s.shopId === shopId));
@@ -64,6 +75,12 @@ export default function ShopDetailPage() {
       setLoading(false);
     }
   }, [shopId]);
+
+  const canSaveShopSkus = canAccessPlanFeature(
+    profile?.planTier,
+    profile?.role,
+    "canSaveShopSkuCogs"
+  );
 
   useEffect(() => {
     void loadData();
@@ -270,8 +287,27 @@ export default function ShopDetailPage() {
 
             {activeTab === "skus" ? (
               <div className="space-y-4">
-                {/* Add SKU + Import Excel Bar */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                {!canSaveShopSkus ? (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center">
+                    <Lock className="mx-auto mb-2 h-8 w-8 text-amber-600" />
+                    <h2 className="text-sm font-extrabold text-slate-900">
+                      Lưu riêng Bảng giá vốn SKU theo từng gian hàng (Tính năng gói Pro)
+                    </h2>
+                    <p className="mx-auto mt-1 max-w-xl text-xs text-slate-600">
+                      Ở gói Miễn phí, bạn vẫn nhập giá vốn tạm trên màn hình soi file. Nâng cấp lên{" "}
+                      <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để lưu cố định bảng giá vốn Cloud &amp; import file Excel giá vốn riêng cho từng gian hàng.
+                    </p>
+                    <Link
+                      href="/pricing"
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                    >
+                      <Crown className="h-3.5 w-3.5 text-amber-400" />
+                      Mở khóa gói Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)
+                    </Link>
+                  </div>
+                ) : (
+                  /* Add SKU + Import Excel Bar */
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                   <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">
@@ -349,6 +385,7 @@ export default function ShopDetailPage() {
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* SKU List */}
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

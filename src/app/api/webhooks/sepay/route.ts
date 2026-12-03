@@ -3,8 +3,10 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   extractPaymentRefFromTransferContent,
   PLANS,
+  shouldUpgradePlanTier,
   verifySepayAuthHeader,
 } from "@/lib/payments/vietqr";
+import type { PlanTier } from "@/lib/db/types";
 
 interface SepayWebhookPayload {
   id?: string | number;
@@ -122,19 +124,29 @@ export async function POST(request: Request) {
     );
   }
 
-  const { error: profileErr } = await admin
+  // Never accidentally downgrade an active Agency user down to Pro
+  const { data: existingProfile } = await admin
     .from("profiles")
-    .update({
-      plan_tier: planCode,
-      monthly_order_limit: planMeta.monthlyOrderLimit,
-    })
-    .eq("id", sub.user_id);
+    .select("plan_tier")
+    .eq("id", sub.user_id)
+    .single();
 
-  if (profileErr) {
-    return NextResponse.json(
-      { ok: false, error: profileErr.message },
-      { status: 500 }
-    );
+  const currentTier = (existingProfile?.plan_tier as PlanTier | undefined) ?? "free";
+  if (shouldUpgradePlanTier(currentTier, planCode)) {
+    const { error: profileErr } = await admin
+      .from("profiles")
+      .update({
+        plan_tier: planCode,
+        monthly_order_limit: planMeta.monthlyOrderLimit,
+      })
+      .eq("id", sub.user_id);
+
+    if (profileErr) {
+      return NextResponse.json(
+        { ok: false, error: profileErr.message },
+        { status: 500 }
+      );
+    }
   }
 
   return NextResponse.json({

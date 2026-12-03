@@ -20,7 +20,7 @@ import {
   parseExcelWorkbook,
 } from "@/lib/parsers/common";
 import { formatVnd, reconcileOrders } from "@/lib/reconcile/engine";
-import { PLANS } from "@/lib/payments/vietqr";
+import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 import {
   SAMPLE_SKU_COSTS,
   generateShopeeSampleWorkbookBytes,
@@ -123,7 +123,14 @@ export function ReconciliationApp() {
     } catch {
       // Ignore storage errors
     }
-    if (selectedShopId) {
+    if (
+      selectedShopId &&
+      canAccessPlanFeature(
+        profile?.planTier,
+        profile?.role,
+        "canSaveShopSkuCogs"
+      )
+    ) {
       void upsertShopSkuCosts(selectedShopId, next);
     }
   };
@@ -255,8 +262,15 @@ export function ReconciliationApp() {
         fileName: preview.fileName,
         result,
       });
-      // Sync SKU costs & product names into the selected shop automatically
-      if (selectedShop) {
+      // Sync SKU costs & product names into the selected shop automatically (Pro/Agency)
+      if (
+        selectedShop &&
+        canAccessPlanFeature(
+          profile?.planTier,
+          profile?.role,
+          "canSaveShopSkuCogs"
+        )
+      ) {
         const shopCostsToSync: Record<string, number> = {};
         const productNamesToSync: Record<string, string> = {};
         for (const sku of result.skuSummaries) {
@@ -538,7 +552,15 @@ export function ReconciliationApp() {
             />
           )}
           {activeTab === "tax" && (
-            <TaxExportTab result={result} whiteLabelBrand={whiteLabelBrand} />
+            <TaxExportTab
+              result={result}
+              canExportExcel={canAccessPlanFeature(
+                profile?.planTier,
+                profile?.role,
+                "canExportAccountantExcel"
+              )}
+              whiteLabelBrand={whiteLabelBrand}
+            />
           )}
         </main>
       )}

@@ -125,7 +125,11 @@ export default function PricingPage() {
         {/* 3 Pricing Cards */}
         <div className="grid gap-6 lg:grid-cols-3">
           {planList.map((plan) => {
-            const isCurrent = profile?.planTier === plan.code;
+            const currentTier = profile?.planTier ?? "free";
+            const currentRank = PLANS[currentTier].rank;
+            const isCurrent = Boolean(profile) && currentTier === plan.code;
+            const isIncludedInHigherPlan =
+              Boolean(profile) && currentRank > plan.rank;
             return (
               <div
                 key={plan.code}
@@ -174,12 +178,16 @@ export default function PricingPage() {
                     href="/"
                     className="block w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-center text-xs font-bold text-slate-800 hover:bg-slate-100"
                   >
-                    {isCurrent ? "Đang dùng gói Miễn phí" : "Dùng thử ngay"}
+                    {isCurrent
+                      ? "Đang dùng gói Miễn phí"
+                      : isIncludedInHigherPlan
+                        ? "Đã bao gồm trong gói của bạn"
+                        : "Dùng thử ngay"}
                   </Link>
                 ) : (
                   <button
                     type="button"
-                    disabled={creating || isCurrent}
+                    disabled={creating || isCurrent || isIncludedInHigherPlan}
                     onClick={() => void handleSelectPaidPlan(plan.code as PaidPlanCode)}
                     className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                       plan.highlighted
@@ -190,9 +198,11 @@ export default function PricingPage() {
                     <QrCode className="h-4 w-4" />
                     {isCurrent
                       ? "Đang sử dụng gói này"
-                      : creating
-                        ? "Đang tạo mã QR..."
-                        : `Nâng cấp ${plan.name} qua VietQR`}
+                      : isIncludedInHigherPlan
+                        ? "Đã bao gồm trong gói Agency"
+                        : creating
+                          ? "Đang tạo mã QR..."
+                          : `Nâng cấp ${plan.name} qua VietQR`}
                   </button>
                 )}
               </div>

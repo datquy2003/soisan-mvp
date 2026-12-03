@@ -41,6 +41,7 @@ interface AdminStats {
   totalSessions: number;
   totalGmv: number;
   totalLeakCaught: number;
+  totalRevenueVnd: number;
 }
 
 export default function AdminDashboardPage() {
@@ -220,8 +221,8 @@ export default function AdminDashboardPage() {
                 {stats.proUsers + stats.agencyUsers}
               </div>
               <div className="mt-1 text-xs text-amber-800">
-                {stats.proUsers} Pro ({formatVnd(PLANS.pro.priceVnd)}) •{" "}
-                {stats.agencyUsers} Agency ({formatVnd(PLANS.agency.priceVnd)})
+                {stats.proUsers} Pro • {stats.agencyUsers} Agency • Đã thu VietQR:{" "}
+                <strong>{formatVnd(stats.totalRevenueVnd ?? 0)}</strong>
               </div>
             </div>
 
@@ -408,7 +409,31 @@ export default function AdminDashboardPage() {
                                 Tài khoản hiện tại
                               </span>
                             ) : (
-                              <div className="inline-flex items-center gap-2">
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    void handlePatchUser(
+                                      u.id,
+                                      {
+                                        role:
+                                          u.role === "superadmin"
+                                            ? "user"
+                                            : "superadmin",
+                                      },
+                                      u.role === "superadmin"
+                                        ? `Đã hạ quyền ${u.email} về User thường.`
+                                        : `Đã cấp quyền Superadmin cho ${u.email}.`
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                                >
+                                  <Shield className="h-3.5 w-3.5" />
+                                  {u.role === "superadmin"
+                                    ? "Gỡ Admin"
+                                    : "Cấp Admin"}
+                                </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}

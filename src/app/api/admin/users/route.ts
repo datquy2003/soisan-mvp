@@ -7,7 +7,7 @@ export async function GET() {
 
   const { admin, currentUserId } = guard;
 
-  const [profilesRes, shopsRes, sessionsRes] = await Promise.all([
+  const [profilesRes, shopsRes, sessionsRes, subsRes] = await Promise.all([
     admin
       .from("profiles")
       .select(
@@ -18,6 +18,10 @@ export async function GET() {
     admin
       .from("audit_sessions")
       .select("user_id, total_gmv, potential_leak_amount"),
+    admin
+      .from("subscriptions")
+      .select("amount_vnd, status")
+      .eq("status", "active"),
   ]);
 
   if (profilesRes.error) {
@@ -56,6 +60,11 @@ export async function GET() {
     isSelf: p.id === currentUserId,
   }));
 
+  const totalRevenueVnd = (subsRes.data ?? []).reduce(
+    (sum, s) => sum + Number(s.amount_vnd ?? 0),
+    0
+  );
+
   const stats = {
     totalUsers: users.length,
     proUsers: users.filter((u) => u.planTier === "pro").length,
@@ -64,6 +73,7 @@ export async function GET() {
     totalSessions: (sessionsRes.data ?? []).length,
     totalGmv,
     totalLeakCaught,
+    totalRevenueVnd,
   };
 
   return NextResponse.json({ ok: true, stats, users });
