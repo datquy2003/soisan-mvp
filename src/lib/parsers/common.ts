@@ -1,0 +1,461 @@
+import * as XLSX from "xlsx";
+import {
+  SHOPEE_COLUMN_ALIASES,
+  SHOPEE_PREFERRED_SHEETS,
+  normalizeShopeeStatus,
+} from "@/lib/parsers/shopee";
+import {
+  TIKTOK_COLUMN_ALIASES,
+  TIKTOK_PREFERRED_SHEETS,
+  normalizeTikTokStatus,
+} from "@/lib/parsers/tiktok";
+import type {
+  CanonicalField,
+  ColumnMapping,
+  NormalizedOrder,
+  ParsedSheetPreview,
+  Platform,
+} from "@/lib/reconcile/types";
+
+export function normalizeHeaderText(input: unknown): string {
+  return String(input ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9/\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Parse Vietnamese & international currency/numeric cells accurately into VND numbers.
+ * Handles: -15000, "-15,000", "1.250.000", "₫ 45,000", "(12,000)", "150000.00"
+ */
+export function parseVndNumber(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.round(value) : 0;
+  }
+  if (value === null || value === undefined) return 0;
+
+  let str = String(value).trim();
+  if (!str || str === "-" || str === "--" || str.toLowerCase() === "n/a") {
+    return 0;
+  }
+
+  let isNegative = false;
+  if (str.startsWith("(") && str.endsWith(")")) {
+    isNegative = true;
+    str = str.slice(1, -1).trim();
+  }
+  if (str.startsWith("-")) {
+    isNegative = !isNegative;
+    str = str.slice(1).trim();
+  }
+
+  // Strip currency symbols and spaces
+  str = str.replace(/[₫đvndVNĐ\s]/gi, "");
+
+  if (!str) return 0;
+
+  const dotCount = (str.match(/\./g) || []).length;
+  const commaCount = (str.match(/,/g) || []).length;
+
+  let cleaned = str;
+
+  if (dotCount > 0 && commaCount > 0) {
+    // Whichever separator appears last is decimal if followed by 1-2 digits
+    const lastDot = str.lastIndexOf(".");
+    const lastComma = str.lastIndexOf(",");
+    if (lastDot > lastComma && str.length - lastDot - 1 <= 2) {
+      cleaned = str.replace(/,/g, "");
+    } else if (lastComma > lastDot && str.length - lastComma - 1 <= 2) {
+      cleaned = str.replace(/\./g, "").replace(",", ".");
+    } else {
+      cleaned = str.replace(/[.,]/g, "");
+    }
+  } else if (dotCount > 1) {
+    // e.g. 1.250.000 -> thousands separators
+    cleaned = str.replace(/\./g, "");
+  } else if (commaCount > 1) {
+    // e.g. 1,250,000 -> thousands separators
+    cleaned = str.replace(/,/g, "");
+  } else if (dotCount === 1) {
+    const decimals = str.length - str.indexOf(".") - 1;
+    // In VND, .000 is thousands separator; .00 or .5 is decimal
+    cleaned = decimals === 3 ? str.replace(".", "") : str;
+  } else if (commaCount === 1) {
+    const decimals = str.length - str.indexOf(",") - 1;
+    cleaned = decimals === 3 ? str.replace(",", "") : str.replace(",", ".");
+  }
+
+  const parsed = Number.parseFloat(cleaned);
+  if (!Number.isFinite(parsed)) return 0;
+  const rounded = Math.round(parsed);
+  return isNegative ? -Math.abs(rounded) : rounded;
+}
+
+export function parseDateString(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "number" && value > 20000 && value < 70000) {
+    // Excel serial date
+    const date = XLSX.SSF.parse_date_code(value);
+    if (date) {
+      const m = String(date.m).padStart(2, "0");
+      const d = String(date.d).padStart(2, "0");
+      return `${date.y}-${m}-${d}`;
+    }
+  }
+  const str = String(value).trim();
+  // Match YYYY-MM-DD
+  const isoMatch = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+  }
+  // Match DD/MM/YYYY or DD-MM-YYYY
+  const vnMatch = str.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (vnMatch) {
+    return `${vnMatch[3]}-${vnMatch[2].padStart(2, "0")}-${vnMatch[1].padStart(2, "0")}`;
+  }
+  return str.slice(0, 10);
+}
+
+function scoreHeadersForPlatform(
+  headers: string[],
+  platform: Platform
+): { score: number; mapping: ColumnMapping } {
+  const aliases =
+    platform === "shopee" ? SHOPEE_COLUMN_ALIASES : TIKTOK_COLUMN_ALIASES;
+  const normalizedHeaders = headers.map((h) => ({
+    raw: h,
+    norm: normalizeHeaderText(h),
+  }));
+
+  const mapping: ColumnMapping = {
+    orderId: null,
+    skuCode: null,
+    productName: null,
+    quantity: null,
+    orderDate: null,
+    settlementDate: null,
+    orderStatus: null,
+    gmv: null,
+    sellerVoucher: null,
+    platformFeeFixed: null,
+    platformFeePayment: null,
+    platformFeeService: null,
+    platformFeeInfra: null,
+    affiliateFee: null,
+    shippingDiff: null,
+    taxWithheld: null,
+    netPayout: null,
+  };
+
+  let score = 0;
+  const usedHeaders = new Set<string>();
+
+  (Object.keys(aliases) as CanonicalField[]).forEach((field) => {
+    const fieldAliases = aliases[field];
+    // Exact normalized match first
+    for (const alias of fieldAliases) {
+      const exact = normalizedHeaders.find(
+        (h) => !usedHeaders.has(h.raw) && h.norm === alias
+      );
+      if (exact) {
+        mapping[field] = exact.raw;
+        usedHeaders.add(exact.raw);
+        score += 3;
+        return;
+      }
+    }
+    // Partial contains match second
+    for (const alias of fieldAliases) {
+      const partial = normalizedHeaders.find(
+        (h) =>
+          !usedHeaders.has(h.raw) &&
+          h.norm.length > 0 &&
+          (h.norm.includes(alias) || alias.includes(h.norm))
+      );
+      if (partial) {
+        mapping[field] = partial.raw;
+        usedHeaders.add(partial.raw);
+        score += 1;
+        return;
+      }
+    }
+  });
+
+  return { score, mapping };
+}
+
+function selectBestSheet(
+  sheetNames: string[],
+  preferredPlatform?: Platform
+): string {
+  const preferred =
+    preferredPlatform === "tiktok"
+      ? TIKTOK_PREFERRED_SHEETS
+      : preferredPlatform === "shopee"
+        ? SHOPEE_PREFERRED_SHEETS
+        : [...SHOPEE_PREFERRED_SHEETS, ...TIKTOK_PREFERRED_SHEETS];
+
+  for (const name of sheetNames) {
+    const norm = normalizeHeaderText(name);
+    if (preferred.some((p) => norm.includes(p))) {
+      return name;
+    }
+  }
+  return sheetNames[0];
+}
+
+export function parseExcelWorkbook(
+  data: ArrayBuffer | Uint8Array,
+  fileName: string,
+  preferredPlatform?: Platform,
+  explicitSheetName?: string
+): ParsedSheetPreview {
+  const workbook = XLSX.read(data, { type: "array" });
+  const sheetName =
+    explicitSheetName && workbook.SheetNames.includes(explicitSheetName)
+      ? explicitSheetName
+      : selectBestSheet(workbook.SheetNames, preferredPlatform);
+
+  const worksheet = workbook.Sheets[sheetName];
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+    header: 1,
+    defval: "",
+    blankrows: true,
+  });
+
+  // Scan up to 25 rows to locate the true header row (Shopee has 4-6 metadata rows on top)
+  let bestRowIdx = 0;
+  let bestScore = -1;
+  let bestPlatform: Platform = preferredPlatform ?? "shopee";
+  let bestMapping: ColumnMapping = scoreHeadersForPlatform([], bestPlatform).mapping;
+
+  const scanLimit = Math.min(25, matrix.length);
+  for (let i = 0; i < scanLimit; i++) {
+    const rowCells = (matrix[i] || []).map((c) => String(c ?? "").trim());
+    const nonEmpty = rowCells.filter(Boolean);
+    if (nonEmpty.length < 3) continue;
+
+    const shopeeEval = scoreHeadersForPlatform(rowCells, "shopee");
+    const tiktokEval = scoreHeadersForPlatform(rowCells, "tiktok");
+
+    const chosenPlatform: Platform =
+      preferredPlatform ??
+      (tiktokEval.score > shopeeEval.score ? "tiktok" : "shopee");
+    const chosenEval =
+      chosenPlatform === "tiktok" ? tiktokEval : shopeeEval;
+
+    if (chosenEval.score > bestScore) {
+      bestScore = chosenEval.score;
+      bestRowIdx = i;
+      bestPlatform = chosenPlatform;
+      bestMapping = chosenEval.mapping;
+    }
+  }
+
+  const headerRow = (matrix[bestRowIdx] || []).map((c, idx) => {
+    const text = String(c ?? "").trim();
+    return text || `Column_${idx + 1}`;
+  });
+
+  // Deduplicate identical header names safely
+  const seenCount: Record<string, number> = {};
+  const headers = headerRow.map((h) => {
+    seenCount[h] = (seenCount[h] || 0) + 1;
+    return seenCount[h] > 1 ? `${h} (${seenCount[h]})` : h;
+  });
+
+  const rawRows: Record<string, unknown>[] = [];
+  for (let r = bestRowIdx + 1; r < matrix.length; r++) {
+    const rowArr = matrix[r] || [];
+    const hasAnyValue = rowArr.some(
+      (cell) => cell !== null && cell !== undefined && String(cell).trim() !== ""
+    );
+    if (!hasAnyValue) continue;
+
+    const obj: Record<string, unknown> = {};
+    headers.forEach((h, idx) => {
+      obj[h] = rowArr[idx] ?? "";
+    });
+    rawRows.push(obj);
+  }
+
+  return {
+    fileName,
+    sheetName,
+    allSheetNames: workbook.SheetNames,
+    headerRowIndex: bestRowIdx,
+    headers,
+    rawRows,
+    suggestedMapping: bestMapping,
+    detectedPlatform: bestPlatform,
+  };
+}
+
+/**
+ * Determine if a fee column uses negative numbers for charges (common in Shopee & TikTok settlement files).
+ * If majority of non-zero values on completed orders are negative, flip sign so charged fees are positive (>= 0)
+ * and fee refunds on returned orders are negative (< 0).
+ */
+function detectNegativeFeeConvention(
+  rawRows: Record<string, unknown>[],
+  columnName: string | null
+): boolean {
+  if (!columnName) return false;
+  let negCount = 0;
+  let posCount = 0;
+  for (const row of rawRows) {
+    const val = parseVndNumber(row[columnName]);
+    if (val < 0) negCount++;
+    else if (val > 0) posCount++;
+  }
+  return negCount > posCount;
+}
+
+export function extractNormalizedOrders(
+  rawRows: Record<string, unknown>[],
+  mapping: ColumnMapping,
+  platform: Platform
+): NormalizedOrder[] {
+  const flipFixed = detectNegativeFeeConvention(rawRows, mapping.platformFeeFixed);
+  const flipPayment = detectNegativeFeeConvention(rawRows, mapping.platformFeePayment);
+  const flipService = detectNegativeFeeConvention(rawRows, mapping.platformFeeService);
+  const flipInfra = detectNegativeFeeConvention(rawRows, mapping.platformFeeInfra);
+  const flipAffiliate = detectNegativeFeeConvention(rawRows, mapping.affiliateFee);
+  const flipTax = detectNegativeFeeConvention(rawRows, mapping.taxWithheld);
+  const flipVoucher = detectNegativeFeeConvention(rawRows, mapping.sellerVoucher);
+
+  const normalizeCharge = (rawVal: unknown, shouldFlip: boolean): number => {
+    const num = parseVndNumber(rawVal);
+    return shouldFlip ? -num : num;
+  };
+
+  const orders: NormalizedOrder[] = [];
+
+  for (const row of rawRows) {
+    const orderIdRaw = mapping.orderId ? String(row[mapping.orderId] ?? "").trim() : "";
+    if (!orderIdRaw) continue;
+    // Skip summary/total footer rows
+    const normOrderId = normalizeHeaderText(orderIdRaw);
+    if (
+      normOrderId === "tong" ||
+      normOrderId === "tong cong" ||
+      normOrderId === "total" ||
+      normOrderId.startsWith("tong ")
+    ) {
+      continue;
+    }
+
+    const rawStatus = mapping.orderStatus
+      ? String(row[mapping.orderStatus] ?? "").trim()
+      : "";
+    const orderStatus =
+      platform === "tiktok"
+        ? normalizeTikTokStatus(rawStatus)
+        : normalizeShopeeStatus(rawStatus);
+
+    const skuCode =
+      (mapping.skuCode ? String(row[mapping.skuCode] ?? "").trim() : "") ||
+      "CHUA-CO-SKU";
+    const productName =
+      (mapping.productName ? String(row[mapping.productName] ?? "").trim() : "") ||
+      skuCode;
+    const quantityRaw = mapping.quantity ? parseVndNumber(row[mapping.quantity]) : 1;
+    const quantity = quantityRaw > 0 ? quantityRaw : 1;
+
+    orders.push({
+      orderId: orderIdRaw,
+      skuCode,
+      productName,
+      quantity,
+      orderDate: mapping.orderDate ? parseDateString(row[mapping.orderDate]) : "",
+      settlementDate: mapping.settlementDate
+        ? parseDateString(row[mapping.settlementDate])
+        : "",
+      orderStatus,
+      rawStatus: rawStatus || "Hoàn thành",
+      gmv: mapping.gmv ? Math.abs(parseVndNumber(row[mapping.gmv])) : 0,
+      sellerVoucher: Math.max(
+        0,
+        mapping.sellerVoucher
+          ? normalizeCharge(row[mapping.sellerVoucher], flipVoucher)
+          : 0
+      ),
+      platformFeeFixed: mapping.platformFeeFixed
+        ? normalizeCharge(row[mapping.platformFeeFixed], flipFixed)
+        : 0,
+      platformFeePayment: mapping.platformFeePayment
+        ? normalizeCharge(row[mapping.platformFeePayment], flipPayment)
+        : 0,
+      platformFeeService: mapping.platformFeeService
+        ? normalizeCharge(row[mapping.platformFeeService], flipService)
+        : 0,
+      platformFeeInfra: mapping.platformFeeInfra
+        ? normalizeCharge(row[mapping.platformFeeInfra], flipInfra)
+        : 0,
+      affiliateFee: mapping.affiliateFee
+        ? normalizeCharge(row[mapping.affiliateFee], flipAffiliate)
+        : 0,
+      shippingDiff: mapping.shippingDiff
+        ? parseVndNumber(row[mapping.shippingDiff])
+        : 0,
+      taxWithheld: Math.max(
+        0,
+        mapping.taxWithheld
+          ? normalizeCharge(row[mapping.taxWithheld], flipTax)
+          : 0
+      ),
+      netPayout: mapping.netPayout ? parseVndNumber(row[mapping.netPayout]) : 0,
+    });
+  }
+
+  return orders;
+}
+
+/**
+ * Parse a 2-column SKU COGS Excel/CSV file (Mã SKU, Giá vốn).
+ */
+export function parseSkuCogsFile(
+  data: ArrayBuffer | Uint8Array
+): Record<string, number> {
+  const workbook = XLSX.read(data, { type: "array" });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: "",
+  });
+
+  const result: Record<string, number> = {};
+  if (rows.length === 0) return result;
+
+  const keys = Object.keys(rows[0]);
+  const skuKey =
+    keys.find((k) => {
+      const n = normalizeHeaderText(k);
+      return n.includes("sku") || n.includes("ma hang") || n.includes("ma sp");
+    }) ?? keys[0];
+
+  const costKey =
+    keys.find((k) => {
+      const n = normalizeHeaderText(k);
+      return (
+        n.includes("gia von") ||
+        n.includes("cogs") ||
+        n.includes("cost") ||
+        n.includes("gia nhap")
+      );
+    }) ?? keys[1];
+
+  if (!skuKey || !costKey) return result;
+
+  for (const row of rows) {
+    const sku = String(row[skuKey] ?? "").trim();
+    const cost = Math.max(0, parseVndNumber(row[costKey]));
+    if (sku) {
+      result[sku] = cost;
+    }
+  }
+  return result;
+}

@@ -1,0 +1,121 @@
+import type {
+  ColumnMapping,
+  OrderFlag,
+  Platform,
+} from "@/lib/reconcile/types";
+
+export type PlanTier = "free" | "pro" | "agency";
+export type PaidPlanCode = "pro" | "agency";
+export type UserRole = "user" | "superadmin";
+export type TicketStatus = "open" | "submitted" | "refunded" | "ignored";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isBanned: boolean;
+  planTier: PlanTier;
+  monthlyOrderLimit: number;
+  agencyBrandName: string;
+  createdAt: string;
+}
+
+export interface ShopRecord {
+  id: string;
+  userId: string;
+  name: string;
+  platform: Platform;
+  customColumnMap: Partial<ColumnMapping>;
+  createdAt: string;
+}
+
+export interface AuditSessionRecord {
+  id: string;
+  shopId: string | null;
+  shopName?: string;
+  userId: string;
+  platform: Platform;
+  fileName: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  totalOrders: number;
+  completedOrders: number;
+  returnedOrders: number;
+  totalGmv: number;
+  totalSellerVoucher: number;
+  totalFees: number;
+  totalAffiliateFee: number;
+  totalShippingLoss: number;
+  totalTaxWithheld: number;
+  totalNetPayout: number;
+  totalCogs: number;
+  adSpend: number;
+  totalNetProfit: number;
+  flaggedOrdersCount: number;
+  potentialLeakAmount: number;
+  createdAt: string;
+}
+
+export interface SavedOrderRecord {
+  id: string;
+  sessionId: string;
+  orderId: string;
+  skuCode: string;
+  productName: string;
+  quantity: number;
+  orderStatus: "completed" | "returned" | "cancelled" | "adjustment";
+  rawStatus: string;
+  orderDate: string;
+  settlementDate: string;
+  gmv: number;
+  sellerVoucher: number;
+  platformFeeFixed: number;
+  platformFeePayment: number;
+  platformFeeService: number;
+  platformFeeInfra: number;
+  totalPlatformFees: number;
+  affiliateFee: number;
+  shippingDiff: number;
+  taxWithheld: number;
+  netPayout: number;
+  cogs: number;
+  netProfit: number;
+  flags: OrderFlag[];
+  estimatedLeakAmount: number;
+  ticketStatus: TicketStatus;
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  userId: string;
+  planCode: PaidPlanCode;
+  status: "pending" | "active" | "expired" | "cancelled";
+  amountVnd: number;
+  paymentRef: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+}
+
+export const TICKET_STATUS_META: Record<
+  TicketStatus,
+  { label: string; badgeClass: string }
+> = {
+  open: {
+    label: "Chưa gửi Ticket",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+  submitted: {
+    label: "Đã gửi sàn",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  refunded: {
+    label: "Đã được hoàn tiền",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  ignored: {
+    label: "Bỏ qua",
+    badgeClass: "bg-slate-100 text-slate-600 border-slate-200",
+  },
+};

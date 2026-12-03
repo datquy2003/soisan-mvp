@@ -1,0 +1,354 @@
+import type {
+  NormalizedOrder,
+  OrderFlag,
+  ReconciledOrder,
+  ReconcileOptions,
+  ReconciliationResult,
+  ReconciliationSummary,
+  SkuSummary,
+} from "@/lib/reconcile/types";
+
+export function formatVnd(amount: number): string {
+  const sign = amount < 0 ? "-" : "";
+  return `${sign}${Math.abs(Math.round(amount)).toLocaleString("vi-VN")}₫`;
+}
+
+/**
+ * Pure, deterministic reconciliation engine.
+ * Applies all 6 red-flag rules and aggregates cashflow, fees, taxes, and SKU profitability.
+ */
+export function reconcileOrders(
+  inputOrders: NormalizedOrder[],
+  options: ReconcileOptions
+): ReconciliationResult {
+  const threshold = options.highFeeRatioThreshold ?? 0.3;
+  const adSpend = Math.max(0, Math.round(options.adSpend ?? 0));
+  const skuCosts = options.skuCosts ?? {};
+  const guestLimit = options.guestRowLimit ?? null;
+
+  const originalRowCount = inputOrders.length;
+  const truncatedByGuestLimit =
+    guestLimit !== null && inputOrders.length > guestLimit;
+  const ordersToProcess = truncatedByGuestLimit
+    ? inputOrders.slice(0, guestLimit)
+    : inputOrders;
+
+  const reconciledOrders: ReconciledOrder[] = [];
+  const skuMap = new Map<
+    string,
+    {
+      skuCode: string;
+      productName: string;
+      orderCount: number;
+      unitsSold: number;
+      returnedOrders: number;
+      totalGmv: number;
+      totalFees: number;
+      totalTaxWithheld: number;
+      totalNetPayout: number;
+      cogsUnit: number | null;
+      totalCogs: number;
+      totalNetProfit: number;
+    }
+  >();
+
+  let completedOrders = 0;
+  let returnedOrders = 0;
+  let cancelledOrders = 0;
+  let totalGmv = 0;
+  let totalSellerVoucher = 0;
+  let totalPlatformFeeFixed = 0;
+  let totalPlatformFeePayment = 0;
+  let totalPlatformFeeService = 0;
+  let totalPlatformFeeInfra = 0;
+  let totalAffiliateFee = 0;
+  let totalShippingLoss = 0;
+  let totalTaxWithheld = 0;
+  let totalNetPayout = 0;
+  let totalCogs = 0;
+  let flaggedOrdersCount = 0;
+  let criticalFlagCount = 0;
+  let potentialLeakAmount = 0;
+
+  let periodStart = "";
+  let periodEnd = "";
+
+  for (const order of ordersToProcess) {
+    // Track period dates
+    const effectiveDate = order.settlementDate || order.orderDate;
+    if (effectiveDate) {
+      if (!periodStart || effectiveDate < periodStart) periodStart = effectiveDate;
+      if (!periodEnd || effectiveDate > periodEnd) periodEnd = effectiveDate;
+    }
+
+    if (order.orderStatus === "completed") completedOrders++;
+    else if (order.orderStatus === "returned") returnedOrders++;
+    else if (order.orderStatus === "cancelled") cancelledOrders++;
+
+    const totalPlatformFees =
+      order.platformFeeFixed +
+      order.platformFeePayment +
+      order.platformFeeService +
+      order.platformFeeInfra;
+
+    const totalFeesWithAffiliate = totalPlatformFees + order.affiliateFee;
+    const feeRatio =
+      order.gmv > 0 ? totalFeesWithAffiliate / order.gmv : 0;
+
+    const hasCogs =
+      Object.prototype.hasOwnProperty.call(skuCosts, order.skuCode) &&
+      typeof skuCosts[order.skuCode] === "number" &&
+      skuCosts[order.skuCode] >= 0;
+
+    const cogsUnit = hasCogs ? skuCosts[order.skuCode] : null;
+    // Returned or cancelled orders do not incur sold inventory COGS (merchandise returned/not shipped)
+    const orderTotalCogs =
+      order.orderStatus === "completed" && cogsUnit !== null
+        ? cogsUnit * order.quantity
+        : 0;
+
+    const netProfit = order.netPayout - orderTotalCogs;
+    const profitMargin = order.gmv > 0 ? netProfit / order.gmv : 0;
+
+    // Evaluate all 6 deterministic rules
+    const flags: OrderFlag[] = [];
+
+    // Rule 1: NEGATIVE_PAYOUT
+    if (order.netPayout < 0) {
+      const loss = Math.abs(order.netPayout);
+      flags.push({
+        code: "NEGATIVE_PAYOUT",
+        severity: "critical",
+        title: "Đơn âm tiền về ví",
+        detail: `Thực nhận ${formatVnd(order.netPayout)} (bị sàn cấn trừ ngược vào số dư ví).`,
+        estimatedLoss: loss,
+      });
+    }
+
+    // Rule 4: RETURN_FEE_LEAK (check early so critical return leaks are highlighted clearly)
+    if (
+      order.orderStatus === "returned" &&
+      (order.platformFeeFixed > 0 ||
+        order.platformFeeService > 0 ||
+        order.shippingDiff < 0)
+    ) {
+      const leakedFees =
+        Math.max(0, order.platformFeeFixed) +
+        Math.max(0, order.platformFeeService) +
+        Math.abs(Math.min(0, order.shippingDiff));
+      flags.push({
+        code: "RETURN_FEE_LEAK",
+        severity: "critical",
+        title: "Đơn hoàn nghi ngờ chưa hoàn phí / trừ cước hoàn",
+        detail: `Đơn hoàn nhưng vẫn phát sinh phí cố định (${formatVnd(order.platformFeeFixed)}), phí dịch vụ (${formatVnd(order.platformFeeService)}) hoặc cước hoàn (${formatVnd(order.shippingDiff)}).`,
+        estimatedLoss: leakedFees,
+      });
+    }
+
+    // Rule 2: NEGATIVE_PROFIT (for completed orders with COGS)
+    if (
+      order.orderStatus === "completed" &&
+      cogsUnit !== null &&
+      netProfit < 0
+    ) {
+      const loss = Math.abs(netProfit);
+      flags.push({
+        code: "NEGATIVE_PROFIT",
+        severity: "high",
+        title: "Đơn bán lỗ ròng sau giá vốn",
+        detail: `Thực nhận ${formatVnd(order.netPayout)} thấp hơn giá vốn ${formatVnd(orderTotalCogs)} (lỗ ${formatVnd(loss)}).`,
+        estimatedLoss: loss,
+      });
+    }
+
+    // Rule 3: HIGH_FEE_RATIO
+    if (
+      order.orderStatus === "completed" &&
+      order.gmv > 0 &&
+      feeRatio > threshold
+    ) {
+      const pct = (feeRatio * 100).toFixed(1);
+      const excess = Math.max(
+        0,
+        Math.round(totalFeesWithAffiliate - order.gmv * threshold)
+      );
+      flags.push({
+        code: "HIGH_FEE_RATIO",
+        severity: "medium",
+        title: `Phí sàn + Affiliate cao (${pct}%)`,
+        detail: `Tổng phí ${formatVnd(totalFeesWithAffiliate)} vượt ngưỡng ${(threshold * 100).toFixed(0)}% doanh thu đơn.`,
+        estimatedLoss: excess,
+      });
+    }
+
+    // Rule 5: SHIPPING_OVERCHARGE
+    if (order.shippingDiff < 0 && order.orderStatus !== "returned") {
+      const loss = Math.abs(order.shippingDiff);
+      flags.push({
+        code: "SHIPPING_OVERCHARGE",
+        severity: "medium",
+        title: "Chênh lệch cước vận chuyển",
+        detail: `Shop bị trừ thêm ${formatVnd(loss)} tiền ship (kiểm tra cân nặng/kích thước quy đổi SKU).`,
+        estimatedLoss: loss,
+      });
+    }
+
+    // Rule 6: MISSING_COGS
+    if (order.orderStatus === "completed" && cogsUnit === null) {
+      flags.push({
+        code: "MISSING_COGS",
+        severity: "info",
+        title: "Chưa nhập giá vốn SKU",
+        detail: `Mã ${order.skuCode} chưa có giá vốn -> lãi ròng đang tạm tính bằng tiền thực nhận.`,
+        estimatedLoss: 0,
+      });
+    }
+
+    // Compute per-order estimated leak without double-counting overlapping flags
+    const actionableFlags = flags.filter((f) => f.code !== "MISSING_COGS");
+    const hasActionableFlag = actionableFlags.length > 0;
+    const estimatedLeakAmount = actionableFlags.reduce(
+      (maxLoss, f) => Math.max(maxLoss, f.estimatedLoss),
+      0
+    );
+
+    if (hasActionableFlag) {
+      flaggedOrdersCount++;
+      potentialLeakAmount += estimatedLeakAmount;
+    }
+    if (flags.some((f) => f.severity === "critical")) {
+      criticalFlagCount++;
+    }
+
+    // Totals
+    totalGmv += order.gmv;
+    totalSellerVoucher += order.sellerVoucher;
+    totalPlatformFeeFixed += order.platformFeeFixed;
+    totalPlatformFeePayment += order.platformFeePayment;
+    totalPlatformFeeService += order.platformFeeService;
+    totalPlatformFeeInfra += order.platformFeeInfra;
+    totalAffiliateFee += order.affiliateFee;
+    if (order.shippingDiff < 0) {
+      totalShippingLoss += Math.abs(order.shippingDiff);
+    }
+    totalTaxWithheld += order.taxWithheld;
+    totalNetPayout += order.netPayout;
+    totalCogs += orderTotalCogs;
+
+    const reconciled: ReconciledOrder = {
+      ...order,
+      totalPlatformFees,
+      totalFeesWithAffiliate,
+      feeRatio,
+      cogsUnit,
+      totalCogs: orderTotalCogs,
+      netProfit,
+      profitMargin,
+      flags,
+      hasActionableFlag,
+      estimatedLeakAmount,
+    };
+    reconciledOrders.push(reconciled);
+
+    // Aggregate SKU
+    const existingSku = skuMap.get(order.skuCode);
+    if (existingSku) {
+      existingSku.orderCount += 1;
+      existingSku.unitsSold +=
+        order.orderStatus === "completed" ? order.quantity : 0;
+      existingSku.returnedOrders +=
+        order.orderStatus === "returned" ? 1 : 0;
+      existingSku.totalGmv += order.gmv;
+      existingSku.totalFees += totalFeesWithAffiliate;
+      existingSku.totalTaxWithheld += order.taxWithheld;
+      existingSku.totalNetPayout += order.netPayout;
+      existingSku.totalCogs += orderTotalCogs;
+      existingSku.totalNetProfit += netProfit;
+    } else {
+      skuMap.set(order.skuCode, {
+        skuCode: order.skuCode,
+        productName: order.productName,
+        orderCount: 1,
+        unitsSold: order.orderStatus === "completed" ? order.quantity : 0,
+        returnedOrders: order.orderStatus === "returned" ? 1 : 0,
+        totalGmv: order.gmv,
+        totalFees: totalFeesWithAffiliate,
+        totalTaxWithheld: order.taxWithheld,
+        totalNetPayout: order.netPayout,
+        cogsUnit,
+        totalCogs: orderTotalCogs,
+        totalNetProfit: netProfit,
+      });
+    }
+  }
+
+  const totalPlatformFees =
+    totalPlatformFeeFixed +
+    totalPlatformFeePayment +
+    totalPlatformFeeService +
+    totalPlatformFeeInfra;
+
+  const totalNetProfit = totalNetPayout - totalCogs - adSpend;
+  const netMargin = totalGmv > 0 ? totalNetProfit / totalGmv : 0;
+
+  const skuSummaries: SkuSummary[] = Array.from(skuMap.values())
+    .map((s) => {
+      const profitMargin = s.totalGmv > 0 ? s.totalNetProfit / s.totalGmv : 0;
+      const missingCogs = s.cogsUnit === null;
+      return {
+        ...s,
+        profitMargin,
+        isLosingMoney: !missingCogs && s.totalNetProfit < 0,
+        missingCogs,
+      };
+    })
+    // Sort losing SKUs first, then by net profit ascending so problems jump out immediately
+    .sort((a, b) => {
+      if (a.isLosingMoney !== b.isLosingMoney) return a.isLosingMoney ? -1 : 1;
+      return a.totalNetProfit - b.totalNetProfit;
+    });
+
+  const missingCogsSkuCount = skuSummaries.filter((s) => s.missingCogs).length;
+
+  const flaggedOrders = reconciledOrders
+    .filter((o) => o.hasActionableFlag)
+    .sort((a, b) => b.estimatedLeakAmount - a.estimatedLeakAmount);
+
+  const summary: ReconciliationSummary = {
+    platform: options.platform,
+    totalOrders: ordersToProcess.length,
+    truncatedByGuestLimit,
+    originalRowCount,
+    completedOrders,
+    returnedOrders,
+    cancelledOrders,
+    totalGmv,
+    totalSellerVoucher,
+    totalPlatformFeeFixed,
+    totalPlatformFeePayment,
+    totalPlatformFeeService,
+    totalPlatformFeeInfra,
+    totalPlatformFees,
+    totalAffiliateFee,
+    totalShippingLoss,
+    totalTaxWithheld,
+    totalNetPayout,
+    totalCogs,
+    adSpend,
+    totalNetProfit,
+    netMargin,
+    flaggedOrdersCount,
+    criticalFlagCount,
+    potentialLeakAmount,
+    missingCogsSkuCount,
+    periodStart,
+    periodEnd,
+  };
+
+  return {
+    summary,
+    orders: reconciledOrders,
+    flaggedOrders,
+    skuSummaries,
+  };
+}

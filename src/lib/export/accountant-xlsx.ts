@@ -1,0 +1,314 @@
+import * as XLSX from "xlsx";
+import type { ReconciliationResult } from "@/lib/reconcile/types";
+import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
+
+/**
+ * Generates a clean 4-sheet Excel workbook ready for Vietnamese accountants & claim tickets.
+ * Supports optional Agency White-label brand name in the report header.
+ */
+export function buildAccountantWorkbook(
+  result: ReconciliationResult,
+  brandName?: string
+): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+  const { summary, flaggedOrders, skuSummaries, orders } = result;
+  const platformName = summary.platform === "shopee" ? "Shopee" : "TikTok Shop";
+  const displayBrand = brandName?.trim() || "SOISÀN";
+
+  // Sheet 1: Tổng quan dòng tiền & Thuế
+  const overviewRows = [
+    [`BÁO CÁO ĐỐI SOÁT DÒNG TIỀN & THUẾ SÀN TMĐT (${displayBrand.toUpperCase()})`, ""],
+    ["Đơn vị lập báo cáo", displayBrand],
+    ["Sàn TMĐT", platformName],
+    ["Kỳ quyết toán", `${summary.periodStart || "N/A"} đến ${summary.periodEnd || "N/A"}`],
+    ["Tổng số đơn đối soát", summary.totalOrders],
+    ["Đơn hoàn thành", summary.completedOrders],
+    ["Đơn hoàn / trả hàng", summary.returnedOrders],
+    ["", ""],
+    ["CHỈ TIÊU TÀI CHÍNH (VNĐ)", "SỐ TIỀN (VNĐ)"],
+    ["1. Tổng doanh thu gộp (GMV)", summary.totalGmv],
+    ["2. Mã giảm giá của Shop", -summary.totalSellerVoucher],
+    ["3. Phí cố định / Hoa hồng sàn", -summary.totalPlatformFeeFixed],
+    ["4. Phí thanh toán", -summary.totalPlatformFeePayment],
+    ["5. Phí dịch vụ (Freeship/Voucher Xtra)", -summary.totalPlatformFeeService],
+    ["6. Phí hạ tầng / Xử lý đơn hàng", -summary.totalPlatformFeeInfra],
+    ["7. Hoa hồng Affiliate", -summary.totalAffiliateFee],
+    ["8. Chênh lệch cước vận chuyển Shop chịu", -summary.totalShippingLoss],
+    ["9. Thuế sàn khấu trừ hộ (GTGT + TNCN)", -summary.totalTaxWithheld],
+    ["= TỔNG TIỀN THỰC NHẬN VỀ VÍ", summary.totalNetPayout],
+    ["10. Tổng giá vốn hàng bán (COGS)", -summary.totalCogs],
+    ["11. Chi phí quảng cáo (Ads nhập thêm)", -summary.adSpend],
+    ["= LỢI NHUẬN RÒNG THỰC TẾ", summary.totalNetProfit],
+    ["Biên lợi nhuận ròng (%)", `${(summary.netMargin * 100).toFixed(2)}%`],
+    ["", ""],
+    ["CẢNH BÁO THẤT THOÁT", ""],
+    ["Số đơn bị gắn Cờ Đỏ", summary.flaggedOrdersCount],
+    ["Tổng tiền nghi ngờ thất thoát / lỗ", summary.potentialLeakAmount],
+  ];
+  const wsOverview = XLSX.utils.aoa_to_sheet(overviewRows);
+  wsOverview["!cols"] = [{ wch: 46 }, { wch: 26 }];
+  XLSX.utils.book_append_sheet(wb, wsOverview, "Tong_Quan_Dong_Tien");
+
+  // Sheet 2: Đơn cờ đỏ cần khiếu nại
+  const flagRows = flaggedOrders.map((o) => ({
+    "Mã đơn hàng": o.orderId,
+    "Ngày quyết toán": o.settlementDate || o.orderDate,
+    "Trạng thái": o.rawStatus,
+    "Mã SKU": o.skuCode,
+    "Doanh thu (GMV)": o.gmv,
+    "Tổng phí sàn + Aff": o.totalFeesWithAffiliate,
+    "Chênh lệch ship": o.shippingDiff,
+    "Thuế sàn trừ": o.taxWithheld,
+    "Thực nhận về ví": o.netPayout,
+    "Giá vốn": o.totalCogs,
+    "Lãi ròng": o.netProfit,
+    "Ước tính thất thoát": o.estimatedLeakAmount,
+    "Lý do Cờ Đỏ": o.flags
+      .filter((f) => f.code !== "MISSING_COGS")
+      .map((f) => f.title)
+      .join(" | "),
+  }));
+  const wsFlags = XLSX.utils.json_to_sheet(
+    flagRows.length > 0
+      ? flagRows
+      : [{ "Thông báo": "Không phát hiện đơn bất thường trong kỳ này." }]
+  );
+  XLSX.utils.book_append_sheet(wb, wsFlags, "Don_Co_Do_Khieu_Nai");
+
+  // Sheet 3: Hiệu quả theo SKU
+  const skuRows = skuSummaries.map((s) => ({
+    "Mã SKU": s.skuCode,
+    "Tên sản phẩm": s.productName,
+    "Số đơn": s.orderCount,
+    "SL bán thành công": s.unitsSold,
+    "Số đơn hoàn": s.returnedOrders,
+    "Tổng GMV": s.totalGmv,
+    "Tổng phí sàn + Aff": s.totalFees,
+    "Tổng thuế khấu trừ": s.totalTaxWithheld,
+    "Thực nhận về ví": s.totalNetPayout,
+    "Giá vốn / SP": s.cogsUnit ?? "Chưa nhập",
+    "Tổng giá vốn": s.totalCogs,
+    "Lãi ròng SKU": s.totalNetProfit,
+    "Biên lợi nhuận (%)": `${(s.profitMargin * 100).toFixed(1)}%`,
+    "Cảnh báo": s.missingCogs
+      ? "Chưa nhập giá vốn"
+      : s.isLosingMoney
+        ? "ĐANG BÁN LỖ"
+        : "Ổn định",
+  }));
+  const wsSku = XLSX.utils.json_to_sheet(skuRows);
+  XLSX.utils.book_append_sheet(wb, wsSku, "Hieu_Qua_SKU");
+
+  // Sheet 4: Bảng kê thuế & đối soát chi tiết từng đơn
+  const ledgerRows = orders.map((o) => ({
+    "Mã đơn hàng": o.orderId,
+    "Ngày đặt": o.orderDate,
+    "Ngày quyết toán": o.settlementDate,
+    "Trạng thái": o.rawStatus,
+    "Mã SKU": o.skuCode,
+    "SL": o.quantity,
+    "GMV": o.gmv,
+    "Voucher Shop": o.sellerVoucher,
+    "Phí cố định": o.platformFeeFixed,
+    "Phí thanh toán": o.platformFeePayment,
+    "Phí dịch vụ": o.platformFeeService,
+    "Phí hạ tầng": o.platformFeeInfra,
+    "Hoa hồng Affiliate": o.affiliateFee,
+    "Chênh lệch ship": o.shippingDiff,
+    "Thuế sàn khấu trừ hộ": o.taxWithheld,
+    "Thực nhận về ví": o.netPayout,
+    "Giá vốn": o.totalCogs,
+    "Lãi ròng": o.netProfit,
+  }));
+  const wsLedger = XLSX.utils.json_to_sheet(ledgerRows);
+  XLSX.utils.book_append_sheet(wb, wsLedger, "Bang_Ke_Thue_Chi_Tiet");
+
+  return wb;
+}
+
+export function downloadAccountantExcel(
+  result: ReconciliationResult,
+  baseName = "BaoCao_DoiSoat",
+  brandName?: string
+): void {
+  const wb = buildAccountantWorkbook(result, brandName);
+  const dateTag =
+    result.summary.periodEnd || new Date().toISOString().slice(0, 10);
+  const prefix = brandName?.trim()
+    ? brandName
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+    : "SoiSan";
+  XLSX.writeFile(wb, `${prefix}_${baseName}_${result.summary.platform}_${dateTag}.xlsx`);
+}
+
+/**
+ * Agency-only feature: Consolidated Multi-Shop 3-Sheet Excel Workbook
+ */
+export function buildConsolidatedAgencyWorkbook(
+  sessions: AuditSessionRecord[],
+  shops: ShopRecord[],
+  brandName?: string
+): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+  const displayBrand = brandName?.trim() || "SOISÀN AGENCY";
+
+  const totalOrders = sessions.reduce((s, r) => s + r.totalOrders, 0);
+  const totalGmv = sessions.reduce((s, r) => s + r.totalGmv, 0);
+  const totalFees = sessions.reduce(
+    (s, r) => s + r.totalFees + r.totalAffiliateFee,
+    0
+  );
+  const totalTax = sessions.reduce((s, r) => s + r.totalTaxWithheld, 0);
+  const totalPayout = sessions.reduce((s, r) => s + r.totalNetPayout, 0);
+  const totalCogs = sessions.reduce((s, r) => s + r.totalCogs, 0);
+  const totalAds = sessions.reduce((s, r) => s + r.adSpend, 0);
+  const totalProfit = sessions.reduce((s, r) => s + r.totalNetProfit, 0);
+  const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
+  const overallMargin = totalGmv > 0 ? (totalProfit / totalGmv) * 100 : 0;
+
+  // Sheet 1: Tổng hợp toàn hệ thống
+  const summaryRows = [
+    [`BÁO CÁO TỔNG HỢP ĐA GIAN HÀNG — ${displayBrand.toUpperCase()}`, ""],
+    ["Đơn vị lập báo cáo", displayBrand],
+    ["Ngày xuất báo cáo", new Date().toISOString().slice(0, 10)],
+    ["Số gian hàng quản lý", shops.length],
+    ["Tổng số kỳ đối soát gộp", sessions.length],
+    ["Tổng số đơn hàng", totalOrders],
+    ["", ""],
+    ["CHỈ TIÊU GỘP TOÀN HỆ THỐNG", "SỐ TIỀN (VNĐ)"],
+    ["Tổng Doanh thu gộp (GMV)", totalGmv],
+    ["Tổng Phí sàn + Affiliate", -totalFees],
+    ["Tổng Thuế sàn khấu trừ hộ", -totalTax],
+    ["Tổng Thực nhận về ví", totalPayout],
+    ["Tổng Giá vốn hàng bán (COGS)", -totalCogs],
+    ["Tổng Chi phí Ads", -totalAds],
+    ["TỔNG LỢI NHUẬN RÒNG", totalProfit],
+    ["Biên lợi nhuận ròng gộp (%)", `${overallMargin.toFixed(2)}%`],
+    ["Tổng thất thoát / Cờ đỏ phát hiện", totalLeak],
+  ];
+  const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+  wsSummary["!cols"] = [{ wch: 44 }, { wch: 24 }];
+  XLSX.utils.book_append_sheet(wb, wsSummary, "Tong_Hop_Toan_He_Thong");
+
+  // Sheet 2: So sánh từng gian hàng
+  const shopNameMap = new Map(shops.map((s) => [s.id, s]));
+  const grouped = new Map<
+    string,
+    {
+      shopName: string;
+      platform: string;
+      sessionCount: number;
+      orders: number;
+      gmv: number;
+      fees: number;
+      tax: number;
+      payout: number;
+      cogs: number;
+      profit: number;
+      leak: number;
+    }
+  >();
+
+  for (const s of sessions) {
+    const key = s.shopId ?? `UNASSIGNED_${s.platform}`;
+    const foundShop = s.shopId ? shopNameMap.get(s.shopId) : null;
+    const label =
+      foundShop?.name ??
+      s.shopName ??
+      `Chưa gắn gian hàng (${s.platform === "shopee" ? "Shopee" : "TikTok"})`;
+
+    const cur = grouped.get(key) ?? {
+      shopName: label,
+      platform: s.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN",
+      sessionCount: 0,
+      orders: 0,
+      gmv: 0,
+      fees: 0,
+      tax: 0,
+      payout: 0,
+      cogs: 0,
+      profit: 0,
+      leak: 0,
+    };
+    cur.sessionCount += 1;
+    cur.orders += s.totalOrders;
+    cur.gmv += s.totalGmv;
+    cur.fees += s.totalFees + s.totalAffiliateFee;
+    cur.tax += s.totalTaxWithheld;
+    cur.payout += s.totalNetPayout;
+    cur.cogs += s.totalCogs;
+    cur.profit += s.totalNetProfit;
+    cur.leak += s.potentialLeakAmount;
+    grouped.set(key, cur);
+  }
+
+  const shopCompareRows = Array.from(grouped.values()).map((g) => ({
+    "Tên Gian Hàng": g.shopName,
+    "Sàn TMĐT": g.platform,
+    "Số kỳ gộp": g.sessionCount,
+    "Tổng số đơn": g.orders,
+    "Tổng GMV": g.gmv,
+    "Tổng Phí + Aff": g.fees,
+    "Thuế khấu trừ": g.tax,
+    "Thực nhận về ví": g.payout,
+    "Tổng Giá vốn": g.cogs,
+    "Lãi ròng": g.profit,
+    "Biên ròng (%)": `${(g.gmv > 0 ? (g.profit / g.gmv) * 100 : 0).toFixed(1)}%`,
+    "Tổng Cờ đỏ / Lệch": g.leak,
+  }));
+
+  const wsShops = XLSX.utils.json_to_sheet(
+    shopCompareRows.length > 0
+      ? shopCompareRows
+      : [{ "Thông báo": "Chưa có dữ liệu đối soát nào để tổng hợp." }]
+  );
+  XLSX.utils.book_append_sheet(wb, wsShops, "So_Sanh_Tung_Gian_Hang");
+
+  // Sheet 3: Danh sách kỳ đối soát chi tiết
+  const sessionListRows = sessions.map((s) => ({
+    "Gian hàng": s.shopName ?? "Chưa gắn shop",
+    "Sàn": s.platform === "shopee" ? "Shopee" : "TikTok Shop",
+    "Tên File": s.fileName,
+    "Từ ngày": s.periodStart ?? "N/A",
+    "Đến ngày": s.periodEnd ?? "N/A",
+    "Số đơn": s.totalOrders,
+    "GMV": s.totalGmv,
+    "Phí sàn": s.totalFees,
+    "Affiliate": s.totalAffiliateFee,
+    "Thuế trừ hộ": s.totalTaxWithheld,
+    "Thực nhận": s.totalNetPayout,
+    "Giá vốn": s.totalCogs,
+    "Chi phí Ads": s.adSpend,
+    "Lãi ròng": s.totalNetProfit,
+    "Đơn cờ đỏ": s.flaggedOrdersCount,
+    "Tiền lệch ước tính": s.potentialLeakAmount,
+  }));
+  const wsSessions = XLSX.utils.json_to_sheet(
+    sessionListRows.length > 0
+      ? sessionListRows
+      : [{ "Thông báo": "Chưa có kỳ đối soát nào." }]
+  );
+  XLSX.utils.book_append_sheet(wb, wsSessions, "Danh_Sach_Ky_Doi_Soat");
+
+  return wb;
+}
+
+export function downloadConsolidatedAgencyExcel(
+  sessions: AuditSessionRecord[],
+  shops: ShopRecord[],
+  brandName?: string
+): void {
+  const wb = buildConsolidatedAgencyWorkbook(sessions, shops, brandName);
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const prefix = brandName?.trim()
+    ? brandName
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+    : "SoiSan_Agency";
+  XLSX.writeFile(wb, `${prefix}_BaoCao_Gop_DaGianHang_${dateTag}.xlsx`);
+}

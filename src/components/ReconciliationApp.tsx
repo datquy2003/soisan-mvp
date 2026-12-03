@@ -1,0 +1,557 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  BarChart3,
+  AlertOctagon,
+  Package,
+  FileSpreadsheet,
+  Table2,
+  RotateCcw,
+  Lock,
+  Save,
+  CheckCircle2,
+  Store,
+  ArrowRight,
+} from "lucide-react";
+import {
+  extractNormalizedOrders,
+  parseExcelWorkbook,
+} from "@/lib/parsers/common";
+import { formatVnd, reconcileOrders } from "@/lib/reconcile/engine";
+import { PLANS } from "@/lib/payments/vietqr";
+import {
+  SAMPLE_SKU_COSTS,
+  generateShopeeSampleWorkbookBytes,
+  generateTikTokSampleWorkbookBytes,
+} from "@/lib/samples/generator";
+import {
+  getCurrentProfile,
+  getShopSkuCosts,
+  listShops,
+  saveAuditSession,
+  upsertShopSkuCosts,
+} from "@/lib/db/audit-service";
+import type { ShopRecord, UserProfile } from "@/lib/db/types";
+import type {
+  ColumnMapping,
+  ParsedSheetPreview,
+  Platform,
+} from "@/lib/reconcile/types";
+import { AppHeader } from "@/components/AppHeader";
+import { UploadPanel } from "@/components/UploadPanel";
+import { ColumnMapperModal } from "@/components/ColumnMapperModal";
+import { CashflowTab } from "@/components/CashflowTab";
+import { RedFlagsTab } from "@/components/RedFlagsTab";
+import { SkuTab } from "@/components/SkuTab";
+import { TaxExportTab } from "@/components/TaxExportTab";
+
+type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
+const SKU_STORAGE_KEY = "soisan_sku_costs_v1";
+
+export function ReconciliationApp() {
+  const [selectedPlatform, setSelectedPlatform] = useState<Platform>("shopee");
+  const [rawBuffer, setRawBuffer] = useState<Uint8Array | null>(null);
+  const [preview, setPreview] = useState<ParsedSheetPreview | null>(null);
+  const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [showMapper, setShowMapper] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
+  const [adSpend, setAdSpend] = useState<number>(0);
+  const [highFeeThresholdPct, setHighFeeThresholdPct] = useState<number>(30);
+  const [skuCosts, setSkuCosts] = useState<Record<string, number>>({});
+
+  // Cloud / Profile / Shop state (Chặng 3)
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [shops, setShops] = useState<ShopRecord[]>([]);
+  const [selectedShopId, setSelectedShopId] = useState<string>("");
+  const [saving, setSaving] = useState(false);
+  const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialShopId = urlParams.get("shopId") ?? "";
+    const initialPlatform = urlParams.get("platform");
+    if (initialPlatform === "shopee" || initialPlatform === "tiktok") {
+      setSelectedPlatform(initialPlatform);
+    }
+
+    void Promise.all([getCurrentProfile(), listShops()]).then(([p, s]) => {
+      if (!active) return;
+      setProfile(p);
+      setShops(s);
+      if (initialShopId && s.some((shop) => shop.id === initialShopId)) {
+        setSelectedShopId(initialShopId);
+      }
+    });
+
+    try {
+      const saved = window.localStorage.getItem(SKU_STORAGE_KEY);
+      if (saved) {
+        setSkuCosts(JSON.parse(saved) as Record<string, number>);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load shop-specific SKU costs when user switches shop
+  useEffect(() => {
+    if (!selectedShopId) return;
+    let active = true;
+    void getShopSkuCosts(selectedShopId).then((shopCosts) => {
+      if (active && Object.keys(shopCosts).length > 0) {
+        setSkuCosts((prev) => ({ ...prev, ...shopCosts }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedShopId]);
+
+  const persistSkuCosts = (next: Record<string, number>) => {
+    setSkuCosts(next);
+    try {
+      window.localStorage.setItem(SKU_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+    if (selectedShopId) {
+      void upsertShopSkuCosts(selectedShopId, next);
+    }
+  };
+
+  const loadWorkbookBytes = (
+    bytes: Uint8Array,
+    fileName: string,
+    platformHint: Platform,
+    injectSampleCosts = false
+  ) => {
+    try {
+      setErrorMessage(null);
+      setSavedSessionId(null);
+      setSaveError(null);
+      const parsed = parseExcelWorkbook(bytes, fileName, platformHint);
+      if (parsed.rawRows.length === 0) {
+        setErrorMessage(
+          "Không tìm thấy dòng dữ liệu nào trong file Excel này. Vui lòng kiểm tra lại file xuất từ sàn."
+        );
+        return;
+      }
+
+      setRawBuffer(bytes);
+      setPreview(parsed);
+      setSelectedPlatform(parsed.detectedPlatform);
+      setMapping(parsed.suggestedMapping);
+      setActiveTab("cashflow");
+
+      if (injectSampleCosts) {
+        persistSkuCosts({ ...skuCosts, ...SAMPLE_SKU_COSTS });
+        setAdSpend(250000);
+      }
+
+      const m = parsed.suggestedMapping;
+      if (!m.orderId || !m.gmv || !m.netPayout) {
+        setShowMapper(true);
+      }
+    } catch (err) {
+      setErrorMessage(
+        `Không thể đọc file Excel: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+      );
+    }
+  };
+
+  const handleFileSelected = async (file: File, platform: Platform) => {
+    const buffer = await file.arrayBuffer();
+    loadWorkbookBytes(new Uint8Array(buffer), file.name, platform, false);
+  };
+
+  const handleLoadSample = (platform: Platform) => {
+    const bytes =
+      platform === "shopee"
+        ? generateShopeeSampleWorkbookBytes()
+        : generateTikTokSampleWorkbookBytes();
+    const fileName =
+      platform === "shopee"
+        ? "Mau_DoanhThu_Shopee_VN_Thang11.xlsx"
+        : "Mau_Settlement_TikTokShop_VN_Thang11.xlsx";
+    loadWorkbookBytes(bytes, fileName, platform, true);
+  };
+
+  const handleChangeSheet = (sheetName: string) => {
+    if (!rawBuffer || !preview) return;
+    const reparsed = parseExcelWorkbook(
+      rawBuffer,
+      preview.fileName,
+      selectedPlatform,
+      sheetName
+    );
+    setPreview(reparsed);
+    setMapping(reparsed.suggestedMapping);
+    setSavedSessionId(null);
+  };
+
+  const isPaidPlan =
+    profile?.role === "superadmin" ||
+    profile?.planTier === "pro" ||
+    profile?.planTier === "agency";
+
+  const whiteLabelBrand =
+    profile?.role === "superadmin" || profile?.planTier === "agency"
+      ? profile?.agencyBrandName
+      : undefined;
+
+  const result = useMemo(() => {
+    if (!preview || !mapping) return null;
+    const normalized = extractNormalizedOrders(
+      preview.rawRows,
+      mapping,
+      selectedPlatform
+    );
+    return reconcileOrders(normalized, {
+      platform: selectedPlatform,
+      highFeeRatioThreshold: highFeeThresholdPct / 100,
+      adSpend,
+      skuCosts,
+      guestRowLimit: isPaidPlan ? null : (profile?.monthlyOrderLimit ?? 100),
+    });
+  }, [
+    preview,
+    mapping,
+    selectedPlatform,
+    highFeeThresholdPct,
+    adSpend,
+    skuCosts,
+    isPaidPlan,
+    profile?.monthlyOrderLimit,
+  ]);
+
+  const handleUpdateSkuCost = (skuCode: string, cost: number | null) => {
+    const next = { ...skuCosts };
+    if (cost === null) {
+      delete next[skuCode];
+    } else {
+      next[skuCode] = cost;
+    }
+    persistSkuCosts(next);
+  };
+
+  const handleSaveSession = async () => {
+    if (!preview || !result) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const selectedShop = shops.find((s) => s.id === selectedShopId);
+      const saved = await saveAuditSession({
+        shopId: selectedShop?.id ?? null,
+        shopName: selectedShop?.name,
+        fileName: preview.fileName,
+        result,
+      });
+      // Sync SKU costs & product names into the selected shop automatically
+      if (selectedShop) {
+        const shopCostsToSync: Record<string, number> = {};
+        const productNamesToSync: Record<string, string> = {};
+        for (const sku of result.skuSummaries) {
+          productNamesToSync[sku.skuCode] = sku.productName;
+          if (sku.cogsUnit !== null) {
+            shopCostsToSync[sku.skuCode] = sku.cogsUnit;
+          }
+        }
+        if (Object.keys(shopCostsToSync).length > 0) {
+          await upsertShopSkuCosts(
+            selectedShop.id,
+            shopCostsToSync,
+            productNamesToSync
+          );
+        }
+      }
+      setSavedSessionId(saved.id);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : "Không thể lưu phiên đối soát."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    setPreview(null);
+    setMapping(null);
+    setRawBuffer(null);
+    setErrorMessage(null);
+    setAdSpend(0);
+    setSavedSessionId(null);
+    setSaveError(null);
+  };
+
+  const headerActions = preview ? (
+    <>
+      <button
+        type="button"
+        onClick={() => setShowMapper(true)}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+      >
+        <Table2 className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Sửa cột</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleReset}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Đổi file</span>
+      </button>
+    </>
+  ) : null;
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-16">
+      <AppHeader rightSlot={headerActions} />
+
+      {!preview || !result ? (
+        <div>
+          {shops.length > 0 && (
+            <div className="mx-auto max-w-4xl px-4 pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-xs">
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Store className="h-4 w-4 text-slate-500" />
+                  <span className="font-semibold">Đang soi file cho gian hàng:</span>
+                </div>
+                <select
+                  value={selectedShopId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedShopId(nextId);
+                    const found = shops.find((s) => s.id === nextId);
+                    if (found) setSelectedPlatform(found.platform);
+                  }}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
+                >
+                  <option value="">-- Dùng chung (Chưa chọn gian hàng) --</option>
+                  {shops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+          <UploadPanel
+            selectedPlatform={selectedPlatform}
+            onSelectPlatform={setSelectedPlatform}
+            onFileSelected={(file, platform) => void handleFileSelected(file, platform)}
+            onLoadSample={handleLoadSample}
+            errorMessage={errorMessage}
+          />
+        </div>
+      ) : (
+        <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+          {/* File Metadata & Save Bar */}
+          <div className="mb-5 flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs lg:flex-row lg:items-center">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span
+                className={`rounded-md px-2 py-0.5 font-bold text-white ${
+                  selectedPlatform === "shopee" ? "bg-orange-600" : "bg-slate-900"
+                }`}
+              >
+                {selectedPlatform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}
+              </span>
+              <span className="font-semibold text-slate-900">
+                {preview.fileName}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-600">
+                Kỳ:{" "}
+                <strong>
+                  {result.summary.periodStart || "N/A"} →{" "}
+                  {result.summary.periodEnd || "N/A"}
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {shops.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  <Store className="h-3.5 w-3.5 text-slate-500" />
+                  <select
+                    value={selectedShopId}
+                    onChange={(e) => setSelectedShopId(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                  >
+                    <option value="">-- Gắn gian hàng (Tùy chọn) --</option>
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.platform === "shopee" ? "Shopee" : "TikTok"})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {savedSessionId ? (
+                <Link
+                  href={`/audit/${savedSessionId}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Đã lưu! Mở theo dõi Ticket
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveSession()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {saving ? "Đang lưu..." : "Lưu phiên đối soát"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {saveError && (
+            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+              {saveError}{" "}
+              <Link href="/login" className="font-bold underline">
+                Đăng nhập ngay
+              </Link>
+            </div>
+          )}
+
+          {result.summary.truncatedByGuestLimit && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-amber-600" />
+                <span>
+                  Gói miễn phí đang đối soát{" "}
+                  <strong>
+                    {result.summary.totalOrders} / {result.summary.originalRowCount}
+                  </strong>{" "}
+                  đơn đầu tiên. Nâng cấp gói{" "}
+                  <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để mở khóa không giới hạn số đơn.
+                </span>
+              </div>
+              <Link
+                href="/pricing"
+                className="rounded-lg bg-amber-600 px-3 py-1 font-bold text-white hover:bg-amber-700"
+              >
+                Nâng cấp Pro qua VietQR
+              </Link>
+            </div>
+          )}
+
+          {/* 4-Tab Navigation */}
+          <div className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">
+            {[
+              {
+                id: "cashflow" as const,
+                label: "1. Tổng quan Dòng tiền",
+                icon: BarChart3,
+              },
+              {
+                id: "flags" as const,
+                label: "2. Đơn Cờ Đỏ & Khiếu nại",
+                icon: AlertOctagon,
+                badge: result.summary.flaggedOrdersCount,
+                badgeTone: "rose",
+              },
+              {
+                id: "skus" as const,
+                label: "3. Hiệu quả SKU & Giá vốn",
+                icon: Package,
+                badge: result.skuSummaries.filter((s) => s.isLosingMoney).length,
+                badgeTone: "amber",
+              },
+              {
+                id: "tax" as const,
+                label: "4. Thuế & Xuất Excel Kế toán",
+                icon: FileSpreadsheet,
+              },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                    isActive
+                      ? "border-slate-900 text-slate-900"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{tab.label}</span>
+                  {typeof tab.badge === "number" && tab.badge > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        tab.badgeTone === "rose"
+                          ? "bg-rose-100 text-rose-700"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === "cashflow" && (
+            <CashflowTab
+              summary={result.summary}
+              adSpend={adSpend}
+              onChangeAdSpend={setAdSpend}
+              highFeeThresholdPct={highFeeThresholdPct}
+              onChangeHighFeeThresholdPct={setHighFeeThresholdPct}
+              onJumpToFlags={() => setActiveTab("flags")}
+              onJumpToSkus={() => setActiveTab("skus")}
+            />
+          )}
+          {activeTab === "flags" && (
+            <RedFlagsTab
+              platform={selectedPlatform}
+              flaggedOrders={result.flaggedOrders}
+            />
+          )}
+          {activeTab === "skus" && (
+            <SkuTab
+              skuSummaries={result.skuSummaries}
+              skuCosts={skuCosts}
+              onUpdateSkuCost={handleUpdateSkuCost}
+              onBulkMergeSkuCosts={persistSkuCosts}
+            />
+          )}
+          {activeTab === "tax" && (
+            <TaxExportTab result={result} whiteLabelBrand={whiteLabelBrand} />
+          )}
+        </main>
+      )}
+
+      {showMapper && preview && mapping && (
+        <ColumnMapperModal
+          preview={preview}
+          mapping={mapping}
+          onChangeMapping={setMapping}
+          onChangeSheet={handleChangeSheet}
+          onClose={() => setShowMapper(false)}
+        />
+      )}
+    </div>
+  );
+}

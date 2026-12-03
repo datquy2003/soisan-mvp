@@ -1,0 +1,502 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  FileSpreadsheet,
+  Package,
+  History,
+  Plus,
+  Upload,
+  Trash2,
+  AlertOctagon,
+  TrendingUp,
+  CheckCircle2,
+} from "lucide-react";
+import { AppHeader } from "@/components/AppHeader";
+import {
+  deleteAuditSession,
+  deleteShopSkuCost,
+  getShopById,
+  listAuditSessions,
+  listShopSkuCostRows,
+  upsertShopSkuCosts,
+  type ShopSkuCostRow,
+} from "@/lib/db/audit-service";
+import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
+import { parseSkuCogsFile } from "@/lib/parsers/common";
+import { formatVnd } from "@/lib/reconcile/engine";
+
+type ShopTab = "skus" | "history";
+
+export default function ShopDetailPage() {
+  const params = useParams<{ shopId: string }>();
+  const shopId = params.shopId;
+
+  const [shop, setShop] = useState<ShopRecord | null>(null);
+  const [skuRows, setSkuRows] = useState<ShopSkuCostRow[]>([]);
+  const [sessions, setSessions] = useState<AuditSessionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<ShopTab>("skus");
+
+  // Add single SKU form
+  const [newSkuCode, setNewSkuCode] = useState("");
+  const [newProductName, setNewProductName] = useState("");
+  const [newCostPrice, setNewCostPrice] = useState("");
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [foundShop, costs, allSessions] = await Promise.all([
+        getShopById(shopId),
+        listShopSkuCostRows(shopId),
+        listAuditSessions(),
+      ]);
+      setShop(foundShop);
+      setSkuRows(costs);
+      setSessions(allSessions.filter((s) => s.shopId === shopId));
+    } finally {
+      setLoading(false);
+    }
+  }, [shopId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const flashNotice = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 2500);
+  };
+
+  const handleAddSku = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = newSkuCode.trim();
+    const cost = Math.max(0, Number(newCostPrice) || 0);
+    if (!code) return;
+
+    await upsertShopSkuCosts(
+      shopId,
+      { [code]: cost },
+      { [code]: newProductName.trim() || code }
+    );
+    setNewSkuCode("");
+    setNewProductName("");
+    setNewCostPrice("");
+    await loadData();
+    flashNotice(`Đã lưu giá vốn cho mã ${code}`);
+  };
+
+  const handleInlineCostChange = async (
+    skuCode: string,
+    productName: string,
+    nextCost: number
+  ) => {
+    setSkuRows((prev) =>
+      prev.map((r) =>
+        r.skuCode === skuCode ? { ...r, costPrice: nextCost } : r
+      )
+    );
+    await upsertShopSkuCosts(
+      shopId,
+      { [skuCode]: nextCost },
+      { [skuCode]: productName }
+    );
+  };
+
+  const handleDeleteSku = async (skuCode: string) => {
+    await deleteShopSkuCost(shopId, skuCode);
+    setSkuRows((prev) => prev.filter((r) => r.skuCode !== skuCode));
+  };
+
+  const handleImportCogsFile = async (file: File) => {
+    const buffer = await file.arrayBuffer();
+    const parsed = parseSkuCogsFile(buffer);
+    const count = Object.keys(parsed).length;
+    if (count > 0) {
+      await upsertShopSkuCosts(shopId, parsed);
+      await loadData();
+      flashNotice(`Đã import thành công ${count} mã SKU từ file Excel!`);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    await deleteAuditSession(sessionId);
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+  };
+
+  const totalGmv = sessions.reduce((s, r) => s + r.totalGmv, 0);
+  const totalProfit = sessions.reduce((s, r) => s + r.totalNetProfit, 0);
+  const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-16">
+      <AppHeader />
+      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 space-y-6">
+        <div>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Quay lại Bảng điều khiển &amp; Danh sách Gian hàng
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500">
+            Đang tải không gian gian hàng...
+          </div>
+        ) : !shop ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-10 text-center">
+            <p className="text-sm font-bold text-rose-800">
+              Không tìm thấy gian hàng này.
+            </p>
+            <Link
+              href="/dashboard"
+              className="mt-3 inline-block text-xs font-bold text-slate-900 underline"
+            >
+              Về danh sách gian hàng
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* Shop Header */}
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-xs font-bold text-white ${
+                      shop.platform === "shopee"
+                        ? "bg-orange-600"
+                        : "bg-slate-900"
+                    }`}
+                  >
+                    {shop.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}
+                  </span>
+                  <h1 className="text-xl font-extrabold text-slate-900">
+                    {shop.name}
+                  </h1>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Không gian quản lý riêng: <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
+                  <strong>{sessions.length}</strong> kỳ đã đối soát
+                </p>
+              </div>
+              <Link
+                href={`/?shopId=${encodeURIComponent(shop.id)}&platform=${shop.platform}`}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Tải file kỳ mới cho shop này
+              </Link>
+            </div>
+
+            {/* 3 Shop KPIs */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="text-xs font-semibold text-slate-500">
+                  DOANH THU ĐÃ ĐỐI SOÁT
+                </div>
+                <div className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
+                  {formatVnd(totalGmv)}
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  Tổng hợp từ {sessions.length} kỳ quyết toán
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>LỢI NHUẬN RÒNG THỰC TẾ</span>
+                  <TrendingUp className="h-4 w-4 text-emerald-600" />
+                </div>
+                <div
+                  className={`mt-1.5 text-2xl font-extrabold tabular-nums ${
+                    totalProfit >= 0 ? "text-emerald-600" : "text-rose-600"
+                  }`}
+                >
+                  {formatVnd(totalProfit)}
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  Đã trừ toàn bộ phí sàn, thuế &amp; giá vốn
+                </div>
+              </div>
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-bold text-rose-700">
+                  <span>THẤT THOÁT / CỜ ĐỎ</span>
+                  <AlertOctagon className="h-4 w-4 text-rose-600" />
+                </div>
+                <div className="mt-1.5 text-2xl font-extrabold text-rose-700 tabular-nums">
+                  {formatVnd(totalLeak)}
+                </div>
+                <div className="mt-1 text-xs text-rose-600">
+                  Mở từng kỳ ở tab Lịch sử để theo dõi hoàn tiền
+                </div>
+              </div>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex gap-2 border-b border-slate-200 pb-px">
+              <button
+                type="button"
+                onClick={() => setActiveTab("skus")}
+                className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                  activeTab === "skus"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Package className="h-4 w-4" />
+                Bảng giá vốn SKU ({skuRows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("history")}
+                className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                  activeTab === "history"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <History className="h-4 w-4" />
+                Lịch sử đối soát của shop ({sessions.length})
+              </button>
+            </div>
+
+            {activeTab === "skus" ? (
+              <div className="space-y-4">
+                {/* Add SKU + Import Excel Bar */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        Quản lý Bảng giá vốn SKU cố định cho {shop.name}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Nhập 1 lần duy nhất — mọi kỳ đối soát sau của shop này sẽ tự động áp đúng giá vốn này để tính lãi/lỗ thật.
+                      </p>
+                    </div>
+                    <div>
+                      <input
+                        ref={importInputRef}
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleImportCogsFile(f);
+                          e.target.value = "";
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => importInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        Import Excel giá vốn
+                      </button>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleAddSku(e)}
+                    className="grid gap-2.5 sm:grid-cols-12"
+                  >
+                    <input
+                      type="text"
+                      required
+                      value={newSkuCode}
+                      onChange={(e) => setNewSkuCode(e.target.value)}
+                      placeholder="Mã SKU (VD: AO-POLO-DEN-L)"
+                      className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none sm:col-span-4"
+                    />
+                    <input
+                      type="text"
+                      value={newProductName}
+                      onChange={(e) => setNewProductName(e.target.value)}
+                      placeholder="Tên sản phẩm (Tùy chọn)"
+                      className="rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:col-span-4"
+                    />
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      step={1000}
+                      value={newCostPrice}
+                      onChange={(e) => setNewCostPrice(e.target.value)}
+                      placeholder="Giá vốn (VNĐ)"
+                      className="rounded-xl border border-slate-300 px-3 py-2 text-right text-xs font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none sm:col-span-2"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:col-span-2"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Lưu SKU
+                    </button>
+                  </form>
+
+                  {savedNotice && (
+                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {savedNotice}
+                    </div>
+                  )}
+                </div>
+
+                {/* SKU List */}
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                  {skuRows.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-slate-500">
+                      Chưa có mã SKU nào được lưu riêng cho shop này. Hãy thêm thủ công ở trên hoặc tải 1 file đối soát cho shop này.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">Mã SKU</th>
+                            <th className="px-4 py-3">Tên sản phẩm</th>
+                            <th className="px-4 py-3 text-right">
+                              Giá vốn / SP (VNĐ)
+                            </th>
+                            <th className="px-4 py-3 text-right">Xóa</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {skuRows.map((row) => (
+                            <tr key={row.skuCode} className="hover:bg-slate-50">
+                              <td className="px-4 py-3 font-mono font-bold text-slate-900">
+                                {row.skuCode}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700">
+                                {row.productName}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={1000}
+                                  value={row.costPrice}
+                                  onChange={(e) =>
+                                    void handleInlineCostChange(
+                                      row.skuCode,
+                                      row.productName,
+                                      Math.max(0, Number(e.target.value) || 0)
+                                    )
+                                  }
+                                  className="w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none"
+                                />
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteSku(row.skuCode)}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* History Tab for this shop */
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                {sessions.length === 0 ? (
+                  <div className="p-10 text-center">
+                    <p className="text-sm font-bold text-slate-800">
+                      Shop {shop.name} chưa có kỳ đối soát nào
+                    </p>
+                    <Link
+                      href={`/?shopId=${encodeURIComponent(shop.id)}&platform=${shop.platform}`}
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                    >
+                      Tải file kỳ đầu tiên cho shop này
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3">File quyết toán</th>
+                          <th className="px-4 py-3">Kỳ quyết toán</th>
+                          <th className="px-4 py-3 text-right">Số đơn</th>
+                          <th className="px-4 py-3 text-right">GMV</th>
+                          <th className="px-4 py-3 text-right">Lãi ròng</th>
+                          <th className="px-4 py-3 text-right">Cờ đỏ / Lệch</th>
+                          <th className="px-4 py-3 text-right">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {sessions.map((s) => (
+                          <tr key={s.id} className="hover:bg-slate-50">
+                            <td className="px-4 py-3 font-bold text-slate-900">
+                              {s.fileName}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600">
+                              {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums">
+                              {s.totalOrders}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums">
+                              {formatVnd(s.totalGmv)}
+                            </td>
+                            <td
+                              className={`px-4 py-3 text-right font-bold tabular-nums ${
+                                s.totalNetProfit < 0
+                                  ? "text-rose-600"
+                                  : "text-emerald-700"
+                              }`}
+                            >
+                              {formatVnd(s.totalNetProfit)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
+                              {formatVnd(s.potentialLeakAmount)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-2">
+                                <Link
+                                  href={`/audit/${s.id}`}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                                >
+                                  Mở báo cáo
+                                  <ArrowRight className="h-3 w-3" />
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteSession(s.id)}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

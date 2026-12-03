@@ -1,0 +1,80 @@
+import { formatVnd } from "@/lib/reconcile/engine";
+import type { FlagCode, Platform, ReconciledOrder } from "@/lib/reconcile/types";
+
+export interface TicketTemplate {
+  title: string;
+  body: string;
+  orderCount: number;
+  totalClaimAmount: number;
+}
+
+export function generateClaimTicket(
+  platform: Platform,
+  orders: ReconciledOrder[],
+  filterCode?: FlagCode
+): TicketTemplate {
+  const platformName = platform === "shopee" ? "Shopee" : "TikTok Shop";
+
+  const claimableCodes: FlagCode[] = filterCode
+    ? [filterCode]
+    : ["RETURN_FEE_LEAK", "SHIPPING_OVERCHARGE", "NEGATIVE_PAYOUT"];
+
+  const matched = orders.filter((o) =>
+    o.flags.some((f) => claimableCodes.includes(f.code))
+  );
+
+  const totalClaimAmount = matched.reduce(
+    (sum, o) => sum + o.estimatedLeakAmount,
+    0
+  );
+
+  const issueLabelMap: Record<FlagCode, string> = {
+    RETURN_FEE_LEAK: "hoàn lại phí sàn / cước vận chuyển cho đơn Trả hàng - Hoàn tiền",
+    SHIPPING_OVERCHARGE: "kiểm tra và hoàn lại chênh lệch cước vận chuyển",
+    NEGATIVE_PAYOUT: "kiểm tra các đơn hàng bị quyết toán âm tiền về ví",
+    HIGH_FEE_RATIO: "kiểm tra tỷ lệ phí sàn bất thường",
+    NEGATIVE_PROFIT: "kiểm tra chi phí quyết toán đơn hàng",
+    MISSING_COGS: "kiểm tra giá vốn",
+  };
+
+  const mainIssue = filterCode
+    ? issueLabelMap[filterCode]
+    : "kiểm tra và hoàn lại phí sàn / chênh lệch cước vận chuyển bất thường";
+
+  const title = `[Yêu cầu đối soát] Đề nghị ${platformName} ${mainIssue} (${matched.length} đơn hàng)`;
+
+  const orderLines = matched
+    .slice(0, 30)
+    .map((o, idx) => {
+      const reasons = o.flags
+        .filter((f) => claimableCodes.includes(f.code))
+        .map((f) => f.title)
+        .join("; ");
+      return `${idx + 1}. Mã đơn: ${o.orderId} | Ngày quyết toán: ${o.settlementDate || o.orderDate || "N/A"} | Thực nhận: ${formatVnd(o.netPayout)} | Vấn đề: ${reasons} (Ước tính lệch: ${formatVnd(o.estimatedLeakAmount)})`;
+    })
+    .join("\n");
+
+  const truncatedNote =
+    matched.length > 30
+      ? `\n... và ${matched.length - 30} đơn hàng khác (chi tiết đầy đủ trong file Excel đính kèm).`
+      : "";
+
+  const body = `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+
+Trong quá trình đối soát báo cáo quyết toán kỳ vừa qua, Shop phát hiện có ${matched.length} đơn hàng bị chênh lệch phí / cấn trừ chưa chính xác với tổng số tiền cần rà soát ước tính là ${formatVnd(totalClaimAmount)}.
+
+Cụ thể danh sách đơn hàng như sau:
+${orderLines}${truncatedNote}
+
+Kính đề nghị ${platformName} kiểm tra lại chứng từ quyết toán cho các mã đơn trên và tiến hành hoàn lại khoản phí/cước chênh lệch về Ví Người Bán theo đúng chính sách.
+
+Shop xin đính kèm file Excel bảng kê chi tiết để bộ phận hỗ trợ thuận tiện tra cứu.
+Trân trọng cảm ơn!`;
+
+  return {
+    title,
+    body,
+    orderCount: matched.length,
+    totalClaimAmount,
+  };
+}

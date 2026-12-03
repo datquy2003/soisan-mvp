@@ -1,0 +1,493 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Shield,
+  Users,
+  Crown,
+  Ban,
+  CheckCircle2,
+  Trash2,
+  Search,
+  RefreshCw,
+  AlertOctagon,
+  FileSpreadsheet,
+} from "lucide-react";
+import { AppHeader } from "@/components/AppHeader";
+import { formatVnd } from "@/lib/reconcile/engine";
+import { PLANS } from "@/lib/payments/vietqr";
+import type { PlanTier, UserRole } from "@/lib/db/types";
+
+interface AdminUserRow {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isBanned: boolean;
+  planTier: PlanTier;
+  monthlyOrderLimit: number;
+  agencyBrandName: string;
+  createdAt: string;
+  shopCount: number;
+  sessionCount: number;
+  isSelf: boolean;
+}
+
+interface AdminStats {
+  totalUsers: number;
+  proUsers: number;
+  agencyUsers: number;
+  bannedUsers: number;
+  totalSessions: number;
+  totalGmv: number;
+  totalLeakCaught: number;
+}
+
+export default function AdminDashboardPage() {
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | PlanTier | "banned">("all");
+  const [confirmDeleteUser, setConfirmDeleteUser] =
+    useState<AdminUserRow | null>(null);
+
+  const loadAdminData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/users", { cache: "no-store" });
+      const data = (await res.json()) as {
+        ok: boolean;
+        stats?: AdminStats;
+        users?: AdminUserRow[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? "Không có quyền truy cập trang Quản trị.");
+      }
+      setStats(data.stats ?? null);
+      setUsers(data.users ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Lỗi tải dữ liệu quản trị.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAdminData();
+  }, [loadAdminData]);
+
+  const flash = (msg: string) => {
+    setActionNotice(msg);
+    setTimeout(() => setActionNotice(null), 3000);
+  };
+
+  const handlePatchUser = async (
+    userId: string,
+    payload: { planTier?: PlanTier; isBanned?: boolean; role?: UserRole },
+    successMsg: string
+  ) => {
+    setBusyUserId(userId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { ok: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? "Không thể cập nhật người dùng.");
+      }
+      await loadAdminData();
+      flash(successMsg);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Lỗi cập nhật.");
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleDeleteUser = async (user: AdminUserRow) => {
+    setBusyUserId(user.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json()) as { ok: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? "Không thể xóa tài khoản.");
+      }
+      setConfirmDeleteUser(null);
+      await loadAdminData();
+      flash(`Đã xóa vĩnh viễn tài khoản ${user.email}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Lỗi xóa tài khoản.");
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return users.filter((u) => {
+      if (filter === "banned" && !u.isBanned) return false;
+      if (filter !== "all" && filter !== "banned" && u.planTier !== filter) {
+        return false;
+      }
+      if (
+        q &&
+        !u.email.toLowerCase().includes(q) &&
+        !u.fullName.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [users, query, filter]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-16">
+      <AppHeader />
+      <main className="mx-auto max-w-7xl px-4 pt-7 sm:px-6 space-y-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-600 text-white shadow-xs">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold text-slate-900">
+                Bảng Quản Trị Superadmin
+              </h1>
+              <p className="text-xs text-slate-500">
+                Quản lý người dùng, kích hoạt gói Pro / Agency thủ công, khóa (Ban) hoặc xóa tài khoản.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadAdminData()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Làm mới dữ liệu
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-800">
+            {error}
+          </div>
+        )}
+
+        {actionNotice && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-bold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            {actionNotice}
+          </div>
+        )}
+
+        {/* System Stats */}
+        {stats && (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>TỔNG NGƯỜI DÙNG</span>
+                <Users className="h-4 w-4 text-slate-400" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
+                {stats.totalUsers}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                {stats.bannedUsers} tài khoản đang bị khóa
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+                <span>KHÁCH TRẢ PHÍ</span>
+                <Crown className="h-4 w-4 text-amber-600" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-amber-900 tabular-nums">
+                {stats.proUsers + stats.agencyUsers}
+              </div>
+              <div className="mt-1 text-xs text-amber-800">
+                {stats.proUsers} Pro ({formatVnd(PLANS.pro.priceVnd)}) •{" "}
+                {stats.agencyUsers} Agency ({formatVnd(PLANS.agency.priceVnd)})
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                <span>PHIÊN ĐỐI SOÁT TOÀN HỆ THỐNG</span>
+                <FileSpreadsheet className="h-4 w-4 text-indigo-500" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
+                {stats.totalSessions}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Tổng GMV: {formatVnd(stats.totalGmv)}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-bold text-rose-700">
+                <span>THẤT THOÁT ĐÃ SOI RA</span>
+                <AlertOctagon className="h-4 w-4 text-rose-600" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-rose-700 tabular-nums">
+                {formatVnd(stats.totalLeakCaught)}
+              </div>
+              <div className="mt-1 text-xs text-rose-600">
+                Tổng giá trị giúp khách phát hiện
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* User Table */}
+        {!error && (
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all" as const, label: `Tất cả (${users.length})` },
+                  {
+                    id: "free" as const,
+                    label: `Free (${users.filter((u) => u.planTier === "free").length})`,
+                  },
+                  {
+                    id: "pro" as const,
+                    label: `Pro (${users.filter((u) => u.planTier === "pro").length})`,
+                  },
+                  {
+                    id: "agency" as const,
+                    label: `Agency (${users.filter((u) => u.planTier === "agency").length})`,
+                  },
+                  {
+                    id: "banned" as const,
+                    label: `Đã khóa (${users.filter((u) => u.isBanned).length})`,
+                  },
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setFilter(pill.id)}
+                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                      filter === pill.id
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm theo email hoặc tên..."
+                  className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
+                />
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="p-10 text-center text-xs text-slate-500">
+                Đang tải danh sách người dùng...
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">Tài khoản</th>
+                      <th className="px-4 py-3">Quyền / Trạng thái</th>
+                      <th className="px-4 py-3 text-right">Shop / Phiên</th>
+                      <th className="px-4 py-3">Đổi gói thủ công</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredUsers.map((u) => {
+                      const isBusy = busyUserId === u.id;
+                      return (
+                        <tr
+                          key={u.id}
+                          className={
+                            u.isBanned
+                              ? "bg-rose-50/40 hover:bg-rose-50/70"
+                              : "hover:bg-slate-50"
+                          }
+                        >
+                          <td className="px-4 py-3">
+                            <div className="font-bold text-slate-900">
+                              {u.fullName}{" "}
+                              {u.isSelf && (
+                                <span className="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
+                                  Bạn
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {u.email}
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-slate-400">
+                              Tham gia{" "}
+                              {new Date(u.createdAt).toLocaleDateString("vi-VN")}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                  u.role === "superadmin"
+                                    ? "bg-purple-100 text-purple-800"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {u.role}
+                              </span>
+                              {u.isBanned ? (
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
+                                  ĐÃ KHÓA (BANNED)
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                  Hoạt động
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                            <div>
+                              <strong>{u.shopCount}</strong> shop
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {u.sessionCount} kỳ đối soát
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <select
+                              disabled={isBusy}
+                              value={u.planTier}
+                              onChange={(e) => {
+                                const nextPlan = e.target.value as PlanTier;
+                                void handlePatchUser(
+                                  u.id,
+                                  { planTier: nextPlan },
+                                  `Đã đổi gói của ${u.email} sang ${nextPlan.toUpperCase()}.`
+                                );
+                              }}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-50"
+                            >
+                              <option value="free">FREE (0₫ — 1 shop)</option>
+                              <option value="pro">
+                                PRO ({formatVnd(PLANS.pro.priceVnd)} — 3 shop)
+                              </option>
+                              <option value="agency">
+                                AGENCY ({formatVnd(PLANS.agency.priceVnd)} — 15 shop)
+                              </option>
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {u.isSelf ? (
+                              <span className="text-[11px] text-slate-400">
+                                Tài khoản hiện tại
+                              </span>
+                            ) : (
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    void handlePatchUser(
+                                      u.id,
+                                      { isBanned: !u.isBanned },
+                                      u.isBanned
+                                        ? `Đã mở khóa tài khoản ${u.email}.`
+                                        : `Đã khóa (Ban) tài khoản ${u.email}.`
+                                    )
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                                    u.isBanned
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                      : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  }`}
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                  {u.isBanned ? "Mở khóa" : "Khóa (Ban)"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteUser(u)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Xóa
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Delete Confirmation Modal */}
+      {confirmDeleteUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-base font-extrabold text-slate-900">
+              Xác nhận xóa vĩnh viễn tài khoản?
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              Bạn chuẩn bị xóa hoàn toàn tài khoản{" "}
+              <strong className="text-slate-900">{confirmDeleteUser.email}</strong>{" "}
+              cùng toàn bộ gian hàng, giá vốn SKU và lịch sử đối soát của họ. Hành động này{" "}
+              <strong className="text-rose-600">không thể hoàn tác</strong>.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteUser(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busyUserId === confirmDeleteUser.id}
+                onClick={() => void handleDeleteUser(confirmDeleteUser)}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {busyUserId === confirmDeleteUser.id
+                  ? "Đang xóa..."
+                  : "Xóa vĩnh viễn"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
