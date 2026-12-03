@@ -13,6 +13,9 @@ create table if not exists public.profiles (
   plan_tier text not null default 'free' check (plan_tier in ('free', 'pro', 'agency')),
   monthly_order_limit integer not null default 100,
   agency_brand_name text,
+  plan_started_at timestamptz,
+  plan_expires_at timestamptz,
+  has_used_first_month_promo boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -27,8 +30,11 @@ begin
     if new.role is distinct from old.role
        or new.plan_tier is distinct from old.plan_tier
        or new.monthly_order_limit is distinct from old.monthly_order_limit
-       or new.is_banned is distinct from old.is_banned then
-      raise exception 'Không có quyền tự thay đổi vai trò, gói cước hoặc trạng thái khóa tài khoản.';
+       or new.is_banned is distinct from old.is_banned
+       or new.plan_started_at is distinct from old.plan_started_at
+       or new.plan_expires_at is distinct from old.plan_expires_at
+       or new.has_used_first_month_promo is distinct from old.has_used_first_month_promo then
+      raise exception 'Không có quyền tự thay đổi vai trò, gói cước, thời hạn hoặc trạng thái khuyến mãi.';
     end if;
   end if;
   return new;
@@ -151,6 +157,10 @@ create table if not exists public.subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
   plan_code text not null check (plan_code in ('pro', 'agency')),
+  billing_months integer not null default 1 check (billing_months in (1, 3, 6, 12)),
+  original_amount_vnd numeric(14, 2) not null default 0,
+  discount_pct integer not null default 0,
+  is_first_month_promo boolean not null default false,
   status text not null default 'pending' check (status in ('pending', 'active', 'expired', 'cancelled')),
   amount_vnd numeric(14, 2) not null,
   payment_ref text unique not null,
@@ -206,5 +216,3 @@ create policy "subscriptions_read_own" on public.subscriptions
   for select using (auth.uid() = user_id);
 
 drop policy if exists "subscriptions_insert_own_pending" on public.subscriptions;
-create policy "subscriptions_insert_own_pending" on public.subscriptions
-  for insert with check (auth.uid() = user_id and status = 'pending');

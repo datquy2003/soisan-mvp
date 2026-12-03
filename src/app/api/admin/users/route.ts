@@ -11,7 +11,7 @@ export async function GET() {
     admin
       .from("profiles")
       .select(
-        "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, created_at"
+        "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
       )
       .order("created_at", { ascending: false }),
     admin.from("shops").select("user_id"),
@@ -54,6 +54,9 @@ export async function GET() {
     planTier: p.plan_tier ?? "free",
     monthlyOrderLimit: p.monthly_order_limit ?? 100,
     agencyBrandName: p.agency_brand_name ?? "",
+    planStartedAt: p.plan_started_at ?? null,
+    planExpiresAt: p.plan_expires_at ?? null,
+    hasUsedFirstMonthPromo: Boolean(p.has_used_first_month_promo),
     createdAt: p.created_at,
     shopCount: shopCounts[p.id] ?? 0,
     sessionCount: sessionCounts[p.id] ?? 0,

@@ -1,12 +1,19 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
+  calculateCyclePrice,
+  computeSubscriptionWindow,
+  evaluatePlanExpiry,
   extractPaymentRefFromTransferContent,
   PLANS,
   shouldUpgradePlanTier,
   verifySepayAuthHeader,
 } from "@/lib/payments/vietqr";
-import type { PlanTier } from "@/lib/db/types";
+import type {
+  BillingCycleMonths,
+  PaidPlanCode,
+  PlanTier,
+} from "@/lib/db/types";
 
 interface SepayWebhookPayload {
   id?: string | number;
@@ -19,12 +26,6 @@ interface SepayWebhookPayload {
   referenceCode?: string;
 }
 
-/**
- * SePay VietQR Webhook Endpoint
- * Configure in SePay Dashboard:
- * - URL: https://your-domain.vercel.app/api/webhooks/sepay
- * - Auth Type: API Key (Header: Authorization: Apikey <SEPAY_WEBHOOK_SECRET>)
- */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
   const secret = process.env.SEPAY_WEBHOOK_SECRET;
@@ -54,7 +55,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Only process incoming bank transfers ("in")
   if (payload.transferType && payload.transferType !== "in") {
     return NextResponse.json({ ok: true, ignored: "outbound_transfer" });
   }
@@ -71,7 +71,6 @@ export async function POST(request: Request) {
 
   const transferAmount = Number(payload.transferAmount ?? 0);
 
-  // Look up matching pending subscription
   const { data: sub, error: lookupErr } = await admin
     .from("subscriptions")
     .select("*")
@@ -89,7 +88,53 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, alreadyActivated: true, paymentRef });
   }
 
-  const expectedAmount = Number(sub.amount_vnd);
+  if (sub.status === "cancelled" || sub.status === "expired") {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Subscription reference was cancelled or expired",
+        paymentRef,
+      },
+      { status: 410 }
+    );
+  }
+
+  const planCode = sub.plan_code as PaidPlanCode;
+  const billingMonths = (Number(sub.billing_months) || 1) as BillingCycleMonths;
+
+  // Fetch user's current profile & past activated subscriptions for strict 1st-month promo anti-abuse check
+  const [profileRes, pastSubsRes] = await Promise.all([
+    admin
+      .from("profiles")
+      .select(
+        "plan_tier, role, plan_started_at, plan_expires_at, has_used_first_month_promo"
+      )
+      .eq("id", sub.user_id)
+      .single(),
+    admin
+      .from("subscriptions")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", sub.user_id)
+      .in("status", ["active", "expired"]),
+  ]);
+
+  const existingProfile = profileRes.data;
+  const alreadyUsedPromo =
+    Boolean(existingProfile?.has_used_first_month_promo) ||
+    (pastSubsRes.count ?? 0) > 0;
+
+  // Authoritative minimum expected amount recalculated independently on server:
+  // Protects against both promo reuse AND any tampered subscription row
+  const authoritativeQuote = calculateCyclePrice(
+    planCode,
+    billingMonths,
+    !alreadyUsedPromo
+  );
+  const expectedAmount = Math.max(
+    Number(sub.amount_vnd),
+    authoritativeQuote.finalTotalVnd
+  );
+
   if (transferAmount < expectedAmount) {
     return NextResponse.json(
       {
@@ -103,9 +148,22 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
-  const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-  const planCode = sub.plan_code as "pro" | "agency";
-  const planMeta = PLANS[planCode];
+  const evalCurrent = evaluatePlanExpiry({
+    planTier: (existingProfile?.plan_tier as PlanTier | undefined) ?? "free",
+    role:
+      (existingProfile?.role as "user" | "superadmin" | undefined) ?? "user",
+    planExpiresAt: existingProfile?.plan_expires_at,
+    now,
+  });
+
+  const window = computeSubscriptionWindow({
+    now,
+    currentTier: evalCurrent.effectiveTier,
+    currentStartedAt: existingProfile?.plan_started_at,
+    currentExpiresAt: existingProfile?.plan_expires_at,
+    incomingTier: planCode,
+    billingMonths,
+  });
 
   const { error: subUpdateErr } = await admin
     .from("subscriptions")
@@ -113,7 +171,7 @@ export async function POST(request: Request) {
       status: "active",
       provider_tx_id: String(payload.id ?? payload.referenceCode ?? ""),
       starts_at: now.toISOString(),
-      ends_at: endsAt.toISOString(),
+      ends_at: window.endsAt.toISOString(),
     })
     .eq("id", sub.id);
 
@@ -124,36 +182,38 @@ export async function POST(request: Request) {
     );
   }
 
-  // Never accidentally downgrade an active Agency user down to Pro
-  const { data: existingProfile } = await admin
+  // Never downgrade an active Agency user to Pro; always mark has_used_first_month_promo = true!
+  const nextTier = shouldUpgradePlanTier(evalCurrent.effectiveTier, planCode)
+    ? planCode
+    : evalCurrent.effectiveTier;
+  const planMeta = PLANS[nextTier];
+
+  const { error: profileErr } = await admin
     .from("profiles")
-    .select("plan_tier")
-    .eq("id", sub.user_id)
-    .single();
+    .update({
+      plan_tier: nextTier,
+      monthly_order_limit: planMeta.monthlyOrderLimit,
+      plan_started_at: window.startsAt.toISOString(),
+      plan_expires_at: window.endsAt.toISOString(),
+      has_used_first_month_promo: true,
+    })
+    .eq("id", sub.user_id);
 
-  const currentTier = (existingProfile?.plan_tier as PlanTier | undefined) ?? "free";
-  if (shouldUpgradePlanTier(currentTier, planCode)) {
-    const { error: profileErr } = await admin
-      .from("profiles")
-      .update({
-        plan_tier: planCode,
-        monthly_order_limit: planMeta.monthlyOrderLimit,
-      })
-      .eq("id", sub.user_id);
-
-    if (profileErr) {
-      return NextResponse.json(
-        { ok: false, error: profileErr.message },
-        { status: 500 }
-      );
-    }
+  if (profileErr) {
+    return NextResponse.json(
+      { ok: false, error: profileErr.message },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({
     ok: true,
     activated: true,
     paymentRef,
-    planCode,
-    endsAt: endsAt.toISOString(),
+    planCode: nextTier,
+    billingMonths,
+    stackedRenewal: window.stackedRenewal,
+    startsAt: window.startsAt.toISOString(),
+    endsAt: window.endsAt.toISOString(),
   });
 }

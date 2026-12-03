@@ -6,6 +6,7 @@ import type {
 
 export type PlanTier = "free" | "pro" | "agency";
 export type PaidPlanCode = "pro" | "agency";
+export type BillingCycleMonths = 1 | 3 | 6 | 12;
 export type UserRole = "user" | "superadmin";
 export type TicketStatus = "open" | "submitted" | "refunded" | "ignored";
 
@@ -18,6 +19,9 @@ export interface UserProfile {
   planTier: PlanTier;
   monthlyOrderLimit: number;
   agencyBrandName: string;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  hasUsedFirstMonthPromo: boolean;
   createdAt: string;
 }
 
@@ -90,6 +94,10 @@ export interface SubscriptionRecord {
   id: string;
   userId: string;
   planCode: PaidPlanCode;
+  billingMonths: BillingCycleMonths;
+  originalAmountVnd: number;
+  discountPct: number;
+  isFirstMonthPromo: boolean;
   status: "pending" | "active" | "expired" | "cancelled";
   amountVnd: number;
   paymentRef: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -11,69 +11,91 @@ import {
   X,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
+  Clock,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import {
   checkSubscriptionStatus,
   createPendingSubscription,
+  fetchFirstMonthPromoEligibility,
   getCurrentProfile,
   getStorageMode,
   simulateLocalProUpgrade,
 } from "@/lib/db/audit-service";
 import type {
+  BillingCycleMonths,
   PaidPlanCode,
   SubscriptionRecord,
   UserProfile,
 } from "@/lib/db/types";
 import {
+  BILLING_CYCLES,
   buildVietQrImageUrl,
+  calculateCyclePrice,
+  evaluatePlanExpiry,
+  formatExactDateTimeVn,
+  formatRemainingDurationVn,
   getVietQrConfig,
+  MULTI_MONTH_DISCOUNT_PCT,
   PLANS,
 } from "@/lib/payments/vietqr";
 import { formatVnd } from "@/lib/reconcile/engine";
 
 export default function PricingPage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [selectedMonths, setSelectedMonths] = useState<BillingCycleMonths>(1);
+  const [eligibleFirstMonthPromo, setEligibleFirstMonthPromo] =
+    useState<boolean>(true);
+
   const [activeCheckout, setActiveCheckout] =
     useState<SubscriptionRecord | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creatingPlan, setCreatingPlan] = useState<PaidPlanCode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [activated, setActivated] = useState(false);
   const mode = getStorageMode();
   const qrCfg = getVietQrConfig();
 
-  useEffect(() => {
-    void getCurrentProfile().then(setProfile);
+  const refreshState = useCallback(async () => {
+    const [p, eligible] = await Promise.all([
+      getCurrentProfile(),
+      fetchFirstMonthPromoEligibility(),
+    ]);
+    setProfile(p);
+    setEligibleFirstMonthPromo(eligible);
   }, []);
 
-  // Poll Supabase subscription status every 4s while QR modal is open
+  useEffect(() => {
+    void refreshState();
+  }, [refreshState]);
+
+  // Poll Supabase subscription status every 3.5s while QR modal is open
   useEffect(() => {
     if (!activeCheckout || activated || mode !== "supabase") return;
     const timer = window.setInterval(async () => {
       const st = await checkSubscriptionStatus(activeCheckout.paymentRef);
       if (st === "active") {
         setActivated(true);
-        const updated = await getCurrentProfile();
-        setProfile(updated);
+        await refreshState();
       }
-    }, 4000);
+    }, 3500);
     return () => window.clearInterval(timer);
-  }, [activeCheckout, activated, mode]);
+  }, [activeCheckout, activated, mode, refreshState]);
 
   const handleSelectPaidPlan = async (planCode: PaidPlanCode) => {
     setError(null);
     setActivated(false);
-    setCreating(true);
+    setCreatingPlan(planCode);
     try {
-      const sub = await createPendingSubscription(planCode);
+      const sub = await createPendingSubscription(planCode, selectedMonths);
       setActiveCheckout(sub);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Không thể khởi tạo mã VietQR."
       );
     } finally {
-      setCreating(false);
+      setCreatingPlan(null);
     }
   };
 
@@ -87,52 +109,202 @@ export default function PricingPage() {
     }
   };
 
-  const handleSimulateLocalPayment = () => {
+  const handleSimulateLocalPayment = async () => {
     if (!activeCheckout) return;
-    const updated = simulateLocalProUpgrade(activeCheckout.planCode);
-    setProfile(updated);
+    simulateLocalProUpgrade(
+      activeCheckout.planCode,
+      activeCheckout.billingMonths
+    );
+    await refreshState();
     setActivated(true);
   };
 
-  const planList = [PLANS.free, PLANS.pro, PLANS.agency];
+  const expiryEval = profile
+    ? evaluatePlanExpiry({
+        planTier: profile.planTier,
+        role: profile.role,
+        planExpiresAt: profile.planExpiresAt,
+      })
+    : null;
+
+  const currentTier = profile?.planTier ?? "free";
+  const currentRank = PLANS[currentTier].rank;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader />
-      <main className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
-        <div className="mb-10 text-center">
+      <main className="mx-auto max-w-6xl px-4 pt-9 sm:px-6">
+        {/* Hero */}
+        <div className="mb-7 text-center">
           <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1 text-xs font-bold text-amber-800">
             <QrCode className="h-3.5 w-3.5" />
-            Thanh toán tự động 24/7 qua VietQR (SePay / PayOS) — Kích hoạt sau 5 giây
+            Thanh toán tự động 24/7 qua VietQR — Kích hoạt đúng từng giây
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-            Bảng giá minh bạch cho Chủ Shop &amp; Kế toán TMĐT
+            Chọn gói &amp; Chu kỳ linh hoạt (1 / 3 / 6 / 12 tháng)
           </h1>
-          <p className="mx-auto mt-2.5 max-w-2xl text-sm text-slate-600">
-            Chỉ cần soi ra 1–2 đơn hoàn sót phí là đã hoàn vốn tiền phần mềm cho cả năm. Không ràng buộc hợp đồng, hủy bất cứ lúc nào.
+          <p className="mx-auto mt-2 max-w-2xl text-xs sm:text-sm text-slate-600">
+            Trải nghiệm tháng đầu giảm ngay <strong>30%</strong> (duy nhất lần đầu mỗi tài khoản), hoặc tiết kiệm cố định <strong>15% – 25%</strong> không giới hạn số lần khi đăng ký gói 3 / 6 / 12 tháng.
           </p>
+        </div>
+
+        {/* Active Subscription Exact Timestamp Banner */}
+        {profile && currentTier !== "free" && (
+          <div className="mx-auto mb-7 max-w-4xl rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950 shadow-xs">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-2.5">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <div>
+                  <div className="font-extrabold text-emerald-900">
+                    Gói hiện tại của bạn: {PLANS[currentTier].name}
+                    {expiryEval?.msRemaining !== null &&
+                      expiryEval?.msRemaining !== undefined && (
+                        <span className="ml-2 rounded-full bg-emerald-200/80 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+                          Còn {formatRemainingDurationVn(expiryEval.msRemaining)}
+                        </span>
+                      )}
+                  </div>
+                  <div className="mt-1 text-emerald-800">
+                    Đăng ký lúc:{" "}
+                    <strong className="font-mono">
+                      {formatExactDateTimeVn(profile.planStartedAt)}
+                    </strong>{" "}
+                    • Hết hạn lúc:{" "}
+                    <strong className="font-mono">
+                      {formatExactDateTimeVn(profile.planExpiresAt)}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+              <span className="text-[11px] font-semibold text-emerald-700">
+                Gia hạn thêm sẽ tự cộng dồn nối tiếp vào giờ hết hạn!
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Billing Cycle Selector (1 / 3 / 6 / 12 months) */}
+        <div className="mx-auto mb-8 max-w-2xl">
+          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs sm:grid-cols-4">
+            {BILLING_CYCLES.map((m) => {
+              const active = selectedMonths === m;
+              const badgeText =
+                m === 1
+                  ? eligibleFirstMonthPromo
+                    ? "Sale -30% lần đầu"
+                    : "Giá gốc"
+                  : `Giảm ${MULTI_MONTH_DISCOUNT_PCT[m]}%`;
+
+              const badgeStyle =
+                m === 1 && eligibleFirstMonthPromo
+                  ? active
+                    ? "bg-rose-500 text-white"
+                    : "bg-rose-100 text-rose-700"
+                  : m > 1
+                    ? active
+                      ? "bg-emerald-500 text-white"
+                      : "bg-emerald-100 text-emerald-800"
+                    : active
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-100 text-slate-600";
+
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setSelectedMonths(m)}
+                  className={`flex flex-col items-center justify-center rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+                    active
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="text-sm font-extrabold">{m} Tháng</span>
+                  <span
+                    className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${badgeStyle}`}
+                  >
+                    {badgeText}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedMonths === 1 && !eligibleFirstMonthPromo && (
+            <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
+              Tài khoản của bạn đã sử dụng ưu đãi giảm 30% cho lần đầu tiên — gói 1 tháng áp dụng giá gốc. Chọn <strong>3 / 6 / 12 tháng</strong> để luôn được giảm cố định <strong>15% – 25%</strong>!
+            </p>
+          )}
         </div>
 
         {error && (
           <div className="mx-auto mb-6 max-w-2xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs font-semibold text-rose-700">
             {error}{" "}
-            <Link href="/login" className="underline">
-              Đăng nhập ngay
-            </Link>
+            {!profile && (
+              <Link href="/login" className="underline">
+                Đăng nhập ngay
+              </Link>
+            )}
           </div>
         )}
 
         {/* 3 Pricing Cards */}
         <div className="grid gap-6 lg:grid-cols-3">
-          {planList.map((plan) => {
-            const currentTier = profile?.planTier ?? "free";
-            const currentRank = PLANS[currentTier].rank;
-            const isCurrent = Boolean(profile) && currentTier === plan.code;
+          {/* Card 1: Free */}
+          <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <div className="mb-4">
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {PLANS.free.name}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">{PLANS.free.tagline}</p>
+            </div>
+
+            <div className="mb-6 flex items-baseline gap-1">
+              <span className="text-3xl font-black text-slate-900 tabular-nums">
+                0₫
+              </span>
+              <span className="text-xs font-medium text-slate-500">
+                / trọn đời
+              </span>
+            </div>
+
+            <ul className="mb-8 flex-1 space-y-2.5 text-xs text-slate-700">
+              {PLANS.free.features.map((feat) => (
+                <li key={feat} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+
+            <Link
+              href="/"
+              className="block w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-center text-xs font-bold text-slate-800 hover:bg-slate-100"
+            >
+              {profile && currentTier === "free"
+                ? "Đang dùng gói Miễn phí"
+                : currentRank > 0
+                  ? "Đã bao gồm trong gói của bạn"
+                  : "Dùng thử ngay"}
+            </Link>
+          </div>
+
+          {/* Card 2 & 3: Pro and Agency */}
+          {(["pro", "agency"] as const).map((code) => {
+            const plan = PLANS[code];
+            const quote = calculateCyclePrice(
+              code,
+              selectedMonths,
+              eligibleFirstMonthPromo
+            );
+            const isCurrent = Boolean(profile) && currentTier === code;
             const isIncludedInHigherPlan =
               Boolean(profile) && currentRank > plan.rank;
+            const isBusy = creatingPlan === code;
+
             return (
               <div
-                key={plan.code}
+                key={code}
                 className={`relative flex flex-col rounded-2xl border p-6 shadow-xs ${
                   plan.highlighted
                     ? "border-2 border-slate-900 bg-white shadow-md"
@@ -146,6 +318,19 @@ export default function PricingPage() {
                   </span>
                 )}
 
+                {quote.discountPct > 0 && (
+                  <span
+                    className={`absolute -top-3 right-6 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold text-white ${
+                      quote.isFirstMonthPromo ? "bg-rose-600" : "bg-emerald-600"
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {quote.isFirstMonthPromo
+                      ? "SALE -30% LẦN ĐẦU"
+                      : `GIẢM ${quote.discountPct}%`}
+                  </span>
+                )}
+
                 <div className="mb-4">
                   <h2 className="text-lg font-extrabold text-slate-900">
                     {plan.name}
@@ -153,15 +338,33 @@ export default function PricingPage() {
                   <p className="mt-1 text-xs text-slate-500">{plan.tagline}</p>
                 </div>
 
-                <div className="mb-6 flex items-baseline gap-1">
-                  <span className="text-3xl font-black text-slate-900 tabular-nums">
-                    {plan.priceVnd === 0 ? "0₫" : formatVnd(plan.priceVnd)}
-                  </span>
-                  {plan.priceVnd > 0 && (
-                    <span className="text-xs font-medium text-slate-500">
-                      / tháng
-                    </span>
+                {/* Price Display */}
+                <div className="mb-5 rounded-xl bg-slate-50 p-3.5">
+                  {quote.discountPct > 0 && (
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-slate-400 line-through tabular-nums">
+                        {formatVnd(quote.originalTotalVnd)}
+                      </span>
+                      <span className="font-bold text-rose-600">
+                        Tiết kiệm {formatVnd(quote.discountAmountVnd)}
+                      </span>
+                    </div>
                   )}
+                  <div className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="text-3xl font-black text-slate-900 tabular-nums">
+                      {formatVnd(quote.finalTotalVnd)}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-500">
+                      / {selectedMonths} tháng
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                    Tương đương{" "}
+                    <strong className="text-slate-800">
+                      {formatVnd(quote.effectiveMonthlyVnd)}/tháng
+                    </strong>{" "}
+                    (Giá gốc {formatVnd(plan.priceVnd)}/tháng)
+                  </div>
                 </div>
 
                 <ul className="mb-8 flex-1 space-y-2.5 text-xs text-slate-700">
@@ -173,48 +376,34 @@ export default function PricingPage() {
                   ))}
                 </ul>
 
-                {plan.code === "free" ? (
-                  <Link
-                    href="/"
-                    className="block w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-center text-xs font-bold text-slate-800 hover:bg-slate-100"
-                  >
-                    {isCurrent
-                      ? "Đang dùng gói Miễn phí"
-                      : isIncludedInHigherPlan
-                        ? "Đã bao gồm trong gói của bạn"
-                        : "Dùng thử ngay"}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={creating || isCurrent || isIncludedInHigherPlan}
-                    onClick={() => void handleSelectPaidPlan(plan.code as PaidPlanCode)}
-                    className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                      plan.highlighted
-                        ? "bg-slate-900 text-white hover:bg-slate-800"
-                        : "bg-indigo-600 text-white hover:bg-indigo-700"
-                    }`}
-                  >
-                    <QrCode className="h-4 w-4" />
-                    {isCurrent
-                      ? "Đang sử dụng gói này"
-                      : isIncludedInHigherPlan
-                        ? "Đã bao gồm trong gói Agency"
-                        : creating
-                          ? "Đang tạo mã QR..."
-                          : `Nâng cấp ${plan.name} qua VietQR`}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={creatingPlan !== null || isIncludedInHigherPlan}
+                  onClick={() => void handleSelectPaidPlan(code)}
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                    plan.highlighted
+                      ? "bg-slate-900 text-white hover:bg-slate-800"
+                      : "bg-indigo-600 text-white hover:bg-indigo-700"
+                  }`}
+                >
+                  <QrCode className="h-4 w-4" />
+                  {isIncludedInHigherPlan
+                    ? "Đã bao gồm trong gói Agency"
+                    : isBusy
+                      ? "Đang tạo mã QR..."
+                      : isCurrent
+                        ? `Gia hạn thêm ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`
+                        : `Đăng ký ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`}
+                </button>
               </div>
             );
           })}
         </div>
 
-        {/* Security Note */}
         <div className="mt-10 flex items-center justify-center gap-2 text-xs text-slate-500">
           <ShieldCheck className="h-4 w-4 text-emerald-600" />
           <span>
-            Webhook xác thực giao dịch ngân hàng tự động qua SePay API Key — nâng cấp tức thì không cần gửi ảnh biên lai.
+            Mọi giao dịch đều ghi nhận giờ đăng ký – giờ hết hạn chính xác đến từng giây và cảnh báo tự động trước 24 giờ hết hạn.
           </span>
         </div>
       </main>
@@ -227,7 +416,8 @@ export default function PricingPage() {
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-slate-800" />
                 <h3 className="text-sm font-bold text-slate-900">
-                  Quét mã VietQR để nâng cấp {PLANS[activeCheckout.planCode].name}
+                  Thanh toán {PLANS[activeCheckout.planCode].name} (
+                  {activeCheckout.billingMonths} tháng)
                 </h3>
               </div>
               <button
@@ -241,20 +431,43 @@ export default function PricingPage() {
 
             <div className="p-6 text-center">
               {activated ? (
-                <div className="space-y-3 py-6">
+                <div className="space-y-3 py-5">
                   <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
                   <h4 className="text-lg font-extrabold text-slate-900">
-                    Kích hoạt gói {PLANS[activeCheckout.planCode].name} thành công!
+                    Kích hoạt {PLANS[activeCheckout.planCode].name} (
+                    {activeCheckout.billingMonths} tháng) thành công!
                   </h4>
-                  <p className="text-xs text-slate-600">
-                    Tài khoản của bạn đã được mở khóa không giới hạn số đơn đối soát trong 30 ngày.
-                  </p>
-                  <Link
-                    href="/"
-                    className="mt-2 inline-block rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
-                  >
-                    Bắt đầu soi file không giới hạn
-                  </Link>
+                  {profile?.planExpiresAt && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                      <div>
+                        Đăng ký lúc:{" "}
+                        <strong className="font-mono">
+                          {formatExactDateTimeVn(profile.planStartedAt)}
+                        </strong>
+                      </div>
+                      <div className="mt-1">
+                        Hạn sử dụng đến:{" "}
+                        <strong className="font-mono">
+                          {formatExactDateTimeVn(profile.planExpiresAt)}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveCheckout(null)}
+                      className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Đóng để xem lại bảng giá
+                    </button>
+                    <Link
+                      href="/"
+                      className="inline-block rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+                    >
+                      Bắt đầu soi file ngay
+                    </Link>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -265,10 +478,21 @@ export default function PricingPage() {
                       paymentRef: activeCheckout.paymentRef,
                     })}
                     alt="Mã VietQR thanh toán SoiSàn"
-                    className="mx-auto h-60 w-60 rounded-xl border border-slate-200 bg-white object-contain p-2"
+                    className="mx-auto h-56 w-56 rounded-xl border border-slate-200 bg-white object-contain p-2"
                   />
 
                   <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Chu kỳ đăng ký:</span>
+                      <span className="font-bold text-slate-900">
+                        {activeCheckout.billingMonths} tháng
+                        {activeCheckout.discountPct > 0 && (
+                          <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                            -{activeCheckout.discountPct}%
+                          </span>
+                        )}
+                      </span>
+                    </div>
                     <div className="flex justify-between">
                       <span className="text-slate-500">Ngân hàng:</span>
                       <span className="font-bold text-slate-900">
@@ -291,7 +515,9 @@ export default function PricingPage() {
                       <span className="text-slate-500">Nội dung CK:</span>
                       <button
                         type="button"
-                        onClick={() => void handleCopyRef(activeCheckout.paymentRef)}
+                        onClick={() =>
+                          void handleCopyRef(activeCheckout.paymentRef)
+                        }
                         className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-bold text-white hover:bg-slate-800"
                       >
                         {activeCheckout.paymentRef}
@@ -312,11 +538,11 @@ export default function PricingPage() {
                   ) : (
                     <div className="mt-4 space-y-2">
                       <p className="text-[11px] text-amber-700">
-                        Đang ở Chế độ Cục bộ (chưa gắn khóa Supabase + SePay). Bạn có thể bấm nút bên dưới để test luồng nâng cấp ngay:
+                        Chế độ Cục bộ: bấm nút dưới để test nâng cấp &amp; kiểm tra mất ưu đãi 30% từ lần 2:
                       </p>
                       <button
                         type="button"
-                        onClick={handleSimulateLocalPayment}
+                        onClick={() => void handleSimulateLocalPayment()}
                         className="w-full rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                       >
                         Mô phỏng đã chuyển khoản thành công (Demo)

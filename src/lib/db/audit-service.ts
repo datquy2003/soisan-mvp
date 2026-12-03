@@ -2,6 +2,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type {
   AuditSessionRecord,
+  BillingCycleMonths,
   PaidPlanCode,
   SavedOrderRecord,
   ShopRecord,
@@ -15,7 +16,10 @@ import type {
   ReconciliationResult,
 } from "@/lib/reconcile/types";
 import {
+  calculateCyclePrice,
   canAccessPlanFeature,
+  computeSubscriptionWindow,
+  evaluatePlanExpiry,
   generatePaymentRef,
   PLANS,
 } from "@/lib/payments/vietqr";
@@ -59,7 +63,7 @@ export function getStorageMode(): "supabase" | "local_demo" {
 export async function getCurrentProfile(): Promise<UserProfile | null> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    return safeReadJson<UserProfile>(LOCAL_PROFILE_KEY, {
+    const localProf = safeReadJson<UserProfile>(LOCAL_PROFILE_KEY, {
       id: "local-demo-user",
       email: "demo@soisan.vn",
       fullName: "Chủ Shop Demo (Cục bộ)",
@@ -68,8 +72,28 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
       planTier: "free",
       monthlyOrderLimit: 100,
       agencyBrandName: "",
+      planStartedAt: null,
+      planExpiresAt: null,
+      hasUsedFirstMonthPromo: false,
       createdAt: new Date().toISOString(),
     });
+
+    const evalLocal = evaluatePlanExpiry({
+      planTier: localProf.planTier,
+      role: localProf.role,
+      planExpiresAt: localProf.planExpiresAt,
+    });
+
+    if (evalLocal.isExpired) {
+      const downgraded: UserProfile = {
+        ...localProf,
+        planTier: "free",
+        monthlyOrderLimit: 100,
+      };
+      safeWriteJson(LOCAL_PROFILE_KEY, downgraded);
+      return downgraded;
+    }
+    return localProf;
   }
 
   const {
@@ -95,8 +119,24 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
       planTier: "free",
       monthlyOrderLimit: 100,
       agencyBrandName: "",
+      planStartedAt: null,
+      planExpiresAt: null,
+      hasUsedFirstMonthPromo: false,
       createdAt: user.created_at,
     };
+  }
+
+  const evalCloud = evaluatePlanExpiry({
+    planTier: data.plan_tier,
+    role: data.role ?? "user",
+    planExpiresAt: data.plan_expires_at ?? null,
+  });
+
+  // Auto-sync DB if subscription expired to the second!
+  if (evalCloud.isExpired && typeof window !== "undefined") {
+    void fetch("/api/subscriptions/sync-expiry", { method: "POST" }).catch(
+      () => undefined
+    );
   }
 
   return {
@@ -105,9 +145,12 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
     fullName: data.full_name ?? data.email.split("@")[0],
     role: data.role ?? "user",
     isBanned: Boolean(data.is_banned),
-    planTier: data.plan_tier,
-    monthlyOrderLimit: data.monthly_order_limit,
+    planTier: evalCloud.effectiveTier,
+    monthlyOrderLimit: evalCloud.isExpired ? 100 : data.monthly_order_limit,
     agencyBrandName: data.agency_brand_name ?? "",
+    planStartedAt: data.plan_started_at ?? null,
+    planExpiresAt: data.plan_expires_at ?? null,
+    hasUsedFirstMonthPromo: Boolean(data.has_used_first_month_promo),
     createdAt: data.created_at,
   };
 }
@@ -819,20 +862,48 @@ export async function updateOrderTicketStatus(
     .eq("id", orderRowId);
 }
 
+export async function fetchFirstMonthPromoEligibility(): Promise<boolean> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const prof = await getCurrentProfile();
+    return !prof?.hasUsedFirstMonthPromo;
+  }
+
+  try {
+    const res = await fetch("/api/subscriptions/checkout", {
+      cache: "no-store",
+    });
+    const data = (await res.json()) as {
+      ok: boolean;
+      eligibleForFirstMonthPromo?: boolean;
+    };
+    return data.eligibleForFirstMonthPromo ?? false;
+  } catch {
+    return false;
+  }
+}
+
 export async function createPendingSubscription(
-  planCode: PaidPlanCode
+  planCode: PaidPlanCode,
+  billingMonths: BillingCycleMonths = 1
 ): Promise<SubscriptionRecord> {
-  const plan = PLANS[planCode];
-  const paymentRef = generatePaymentRef(planCode);
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
+    const prof = await getCurrentProfile();
+    const eligible = !prof?.hasUsedFirstMonthPromo;
+    const quote = calculateCyclePrice(planCode, billingMonths, eligible);
+    const paymentRef = generatePaymentRef(planCode);
     return {
       id: randomId(),
       userId: "local-demo-user",
       planCode,
+      billingMonths,
+      originalAmountVnd: quote.originalTotalVnd,
+      discountPct: quote.discountPct,
+      isFirstMonthPromo: quote.isFirstMonthPromo,
       status: "pending",
-      amountVnd: plan.priceVnd,
+      amountVnd: quote.finalTotalVnd,
       paymentRef,
       startsAt: null,
       endsAt: null,
@@ -840,38 +911,23 @@ export async function createPendingSubscription(
     };
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Vui lòng đăng nhập trước khi tạo đơn nâng cấp gói.");
+  const res = await fetch("/api/subscriptions/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ planCode, billingMonths }),
+  });
 
-  const { data, error } = await supabase
-    .from("subscriptions")
-    .insert({
-      user_id: user.id,
-      plan_code: planCode,
-      status: "pending",
-      amount_vnd: plan.priceVnd,
-      payment_ref: paymentRef,
-    })
-    .select()
-    .single();
+  const payload = (await res.json()) as {
+    ok: boolean;
+    subscription?: SubscriptionRecord;
+    error?: string;
+  };
 
-  if (error || !data) {
-    throw new Error(error?.message ?? "Không thể tạo giao dịch nâng cấp.");
+  if (!res.ok || !payload.ok || !payload.subscription) {
+    throw new Error(payload.error ?? "Không thể tạo giao dịch nâng cấp.");
   }
 
-  return {
-    id: data.id,
-    userId: data.user_id,
-    planCode: data.plan_code,
-    status: data.status,
-    amountVnd: Number(data.amount_vnd),
-    paymentRef: data.payment_ref,
-    startsAt: data.starts_at,
-    endsAt: data.ends_at,
-    createdAt: data.created_at,
-  };
+  return payload.subscription;
 }
 
 export async function checkSubscriptionStatus(
@@ -889,7 +945,10 @@ export async function checkSubscriptionStatus(
   return (data?.status as "pending" | "active" | "expired" | "cancelled") ?? "pending";
 }
 
-export function simulateLocalProUpgrade(planCode: PaidPlanCode): UserProfile {
+export function simulateLocalProUpgrade(
+  planCode: PaidPlanCode,
+  billingMonths: BillingCycleMonths = 1
+): UserProfile {
   const current = safeReadJson<UserProfile>(LOCAL_PROFILE_KEY, {
     id: "local-demo-user",
     email: "demo@soisan.vn",
@@ -899,12 +958,29 @@ export function simulateLocalProUpgrade(planCode: PaidPlanCode): UserProfile {
     planTier: "free",
     monthlyOrderLimit: 100,
     agencyBrandName: "",
+    planStartedAt: null,
+    planExpiresAt: null,
+    hasUsedFirstMonthPromo: false,
     createdAt: new Date().toISOString(),
   });
+
+  const now = new Date();
+  const window = computeSubscriptionWindow({
+    now,
+    currentTier: current.planTier,
+    currentStartedAt: current.planStartedAt,
+    currentExpiresAt: current.planExpiresAt,
+    incomingTier: planCode,
+    billingMonths,
+  });
+
   const upgraded: UserProfile = {
     ...current,
     planTier: planCode,
     monthlyOrderLimit: 999999,
+    planStartedAt: window.startsAt.toISOString(),
+    planExpiresAt: window.endsAt.toISOString(),
+    hasUsedFirstMonthPromo: true,
   };
   safeWriteJson(LOCAL_PROFILE_KEY, upgraded);
   return upgraded;

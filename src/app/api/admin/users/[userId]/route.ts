@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
-import { PLANS } from "@/lib/payments/vietqr";
-import type { PlanTier, UserRole } from "@/lib/db/types";
+import { addExactMonths, BILLING_CYCLES, PLANS } from "@/lib/payments/vietqr";
+import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
 interface AdminUpdateUserPayload {
   planTier?: PlanTier;
+  billingMonths?: BillingCycleMonths;
   isBanned?: boolean;
   role?: UserRole;
 }
@@ -43,6 +44,20 @@ export async function PATCH(
   if (body.planTier && ["free", "pro", "agency"].includes(body.planTier)) {
     updateFields.plan_tier = body.planTier;
     updateFields.monthly_order_limit = PLANS[body.planTier].monthlyOrderLimit;
+
+    if (body.planTier === "free") {
+      updateFields.plan_started_at = null;
+      updateFields.plan_expires_at = null;
+    } else {
+      const months: BillingCycleMonths =
+        body.billingMonths && BILLING_CYCLES.includes(body.billingMonths)
+          ? body.billingMonths
+          : 1;
+      const now = new Date();
+      updateFields.plan_started_at = now.toISOString();
+      updateFields.plan_expires_at = addExactMonths(now, months).toISOString();
+      updateFields.has_used_first_month_promo = true;
+    }
   }
 
   if (typeof body.isBanned === "boolean") {

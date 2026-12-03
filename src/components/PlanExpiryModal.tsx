@@ -1,0 +1,170 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Clock, AlertTriangle, X, ArrowRight } from "lucide-react";
+import type { UserProfile } from "@/lib/db/types";
+import {
+  evaluatePlanExpiry,
+  formatExactDateTimeVn,
+  formatRemainingDurationVn,
+  PLANS,
+} from "@/lib/payments/vietqr";
+
+interface PlanExpiryModalProps {
+  profile: UserProfile | null;
+}
+
+export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
+  const pathname = usePathname();
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [dismissedModal, setDismissedModal] = useState(false);
+
+  // Tick every 30s so exact expiry & 24h window update live without page reload
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!profile?.planExpiresAt) return;
+    try {
+      const key = `soisan_expiry_popup_dismissed_${profile.planExpiresAt}`;
+      if (window.sessionStorage.getItem(key) === "1") {
+        setDismissedModal(true);
+      } else {
+        setDismissedModal(false);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [profile?.planExpiresAt]);
+
+  if (!profile || profile.role === "superadmin" || !profile.planExpiresAt) {
+    return null;
+  }
+
+  const evalState = evaluatePlanExpiry({
+    planTier: profile.planTier,
+    role: profile.role,
+    planExpiresAt: profile.planExpiresAt,
+    now,
+  });
+
+  if (!evalState.shouldShow24hWarning || evalState.msRemaining === null) {
+    return null;
+  }
+
+  const planName = PLANS[profile.planTier].name;
+  const remainingText = formatRemainingDurationVn(evalState.msRemaining);
+  const exactExpiryText = formatExactDateTimeVn(profile.planExpiresAt);
+
+  const handleDismiss = () => {
+    setDismissedModal(true);
+    try {
+      const key = `soisan_expiry_popup_dismissed_${profile.planExpiresAt}`;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  return (
+    <>
+      {/* Compact countdown strip under header */}
+      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Gói <strong>{planName}</strong> sắp hết hạn sau{" "}
+              <strong className="text-rose-600">{remainingText}</strong> (lúc{" "}
+              <strong>{exactExpiryText}</strong>).
+            </span>
+          </div>
+          {pathname !== "/pricing" && (
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+            >
+              Gia hạn ngay (Cộng dồn giờ)
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* 1-day before expiry Popup Modal */}
+      {!dismissedModal && pathname !== "/pricing" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-5 py-4">
+              <div className="flex items-center gap-2 text-amber-900">
+                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                <h3 className="text-sm font-extrabold">
+                  Thông báo: Gói cước sắp hết hạn trong chưa đầy 24 giờ!
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismiss}
+                className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-6 text-xs text-slate-600">
+              <p className="leading-relaxed">
+                Gói <strong className="text-slate-900">{planName}</strong> của bạn sẽ hết hạn sau{" "}
+                <strong className="text-rose-600">{remainingText}</strong>.
+              </p>
+
+              <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                {profile.planStartedAt && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Đăng ký lúc:</span>
+                    <span className="font-mono font-semibold text-slate-800">
+                      {formatExactDateTimeVn(profile.planStartedAt)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Hết hạn chính xác lúc:</span>
+                  <span className="font-mono font-bold text-rose-600">
+                    {exactExpiryText}
+                  </span>
+                </div>
+              </div>
+
+              <p className="rounded-lg bg-emerald-50 p-3 text-[11px] font-medium text-emerald-800">
+                Mẹo: Gia hạn ngay hôm nay sẽ được <strong>cộng dồn nối tiếp</strong> vào thời điểm hết hạn trên — bạn không bị mất bất kỳ giờ sử dụng còn lại nào (giảm tới <strong>25%</strong> khi chọn gói 3 / 6 / 12 tháng)!
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDismiss}
+                  className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Nhắc lại sau
+                </button>
+                <Link
+                  href="/pricing"
+                  onClick={handleDismiss}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-bold text-white hover:bg-slate-800"
+                >
+                  Gia hạn ngay
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

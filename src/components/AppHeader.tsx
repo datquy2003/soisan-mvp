@@ -19,6 +19,7 @@ import {
   signOutUser,
 } from "@/lib/db/audit-service";
 import type { UserProfile } from "@/lib/db/types";
+import { PlanExpiryModal } from "@/components/PlanExpiryModal";
 
 interface AppHeaderProps {
   rightSlot?: React.ReactNode;
@@ -190,6 +191,9 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
           );
         })}
       </div>
+
+      {/* 24h Pre-Expiry Warning Strip & Popup */}
+      <PlanExpiryModal profile={profile} />
     </header>
   );
 }

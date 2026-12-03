@@ -15,8 +15,8 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { PLANS } from "@/lib/payments/vietqr";
-import type { PlanTier, UserRole } from "@/lib/db/types";
+import { formatExactDateTimeVn, PLANS } from "@/lib/payments/vietqr";
+import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
 interface AdminUserRow {
   id: string;
@@ -27,6 +27,9 @@ interface AdminUserRow {
   planTier: PlanTier;
   monthlyOrderLimit: number;
   agencyBrandName: string;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  hasUsedFirstMonthPromo: boolean;
   createdAt: string;
   shopCount: number;
   sessionCount: number;
@@ -91,7 +94,12 @@ export default function AdminDashboardPage() {
 
   const handlePatchUser = async (
     userId: string,
-    payload: { planTier?: PlanTier; isBanned?: boolean; role?: UserRole },
+    payload: {
+      planTier?: PlanTier;
+      billingMonths?: BillingCycleMonths;
+      isBanned?: boolean;
+      role?: UserRole;
+    },
     successMsg: string
   ) => {
     setBusyUserId(userId);
@@ -385,23 +393,57 @@ export default function AdminDashboardPage() {
                               disabled={isBusy}
                               value={u.planTier}
                               onChange={(e) => {
-                                const nextPlan = e.target.value as PlanTier;
-                                void handlePatchUser(
-                                  u.id,
-                                  { planTier: nextPlan },
-                                  `Đã đổi gói của ${u.email} sang ${nextPlan.toUpperCase()}.`
-                                );
+                                const raw = e.target.value;
+                                if (raw === "free") {
+                                  void handlePatchUser(
+                                    u.id,
+                                    { planTier: "free" },
+                                    `Đã chuyển ${u.email} về gói FREE.`
+                                  );
+                                } else {
+                                  const [nextPlan, monthsStr] = raw.split(":");
+                                  const months = (Number(monthsStr) ||
+                                    1) as BillingCycleMonths;
+                                  void handlePatchUser(
+                                    u.id,
+                                    {
+                                      planTier: nextPlan as PlanTier,
+                                      billingMonths: months,
+                                    },
+                                    `Đã cấp gói ${nextPlan.toUpperCase()} (${months} tháng) cho ${u.email}.`
+                                  );
+                                }
                               }}
                               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-50"
                             >
                               <option value="free">FREE (0₫ — 1 shop)</option>
                               <option value="pro">
-                                PRO ({formatVnd(PLANS.pro.priceVnd)} — 3 shop)
+                                Đang chọn: PRO ({formatVnd(PLANS.pro.priceVnd)}/th)
                               </option>
+                              <option value="pro:1">+ Cấp PRO 1 tháng</option>
+                              <option value="pro:3">+ Cấp PRO 3 tháng</option>
+                              <option value="pro:6">+ Cấp PRO 6 tháng</option>
+                              <option value="pro:12">+ Cấp PRO 12 tháng</option>
                               <option value="agency">
-                                AGENCY ({formatVnd(PLANS.agency.priceVnd)} — 15 shop)
+                                Đang chọn: AGENCY ({formatVnd(PLANS.agency.priceVnd)}/th)
                               </option>
+                              <option value="agency:1">+ Cấp AGENCY 1 tháng</option>
+                              <option value="agency:3">+ Cấp AGENCY 3 tháng</option>
+                              <option value="agency:6">+ Cấp AGENCY 6 tháng</option>
+                              <option value="agency:12">+ Cấp AGENCY 12 tháng</option>
                             </select>
+                            <div className="mt-1 text-[10px] text-slate-500">
+                              {u.planExpiresAt
+                                ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
+                                : u.planTier === "free"
+                                  ? "Không thời hạn (Free)"
+                                  : "Chưa đặt hạn"}
+                              {u.hasUsedFirstMonthPromo && (
+                                <span className="ml-1.5 text-rose-600 font-semibold">
+                                  • Đã dùng Sale đầu
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3 text-right">
                             {u.isSelf ? (

@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
+import type { PlanTier } from "@/lib/db/types";
+
+/**
+ * Synchronizes expired subscriptions back to Free tier in PostgreSQL accurately to the second.
+ */
+export async function POST() {
+  const supabase = await getSupabaseServerClient();
+  const admin = getSupabaseAdminClient();
+  if (!supabase || !admin) {
+    return NextResponse.json({ ok: true, synced: false });
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ ok: true, synced: false });
+  }
+
+  const { data: prof } = await admin
+    .from("profiles")
+    .select("id, plan_tier, role, plan_expires_at")
+    .eq("id", user.id)
+    .single();
+
+  if (!prof) {
+    return NextResponse.json({ ok: true, synced: false });
+  }
+
+  const now = new Date();
+  const evalState = evaluatePlanExpiry({
+    planTier: prof.plan_tier as PlanTier,
+    role: prof.role as "user" | "superadmin",
+    planExpiresAt: prof.plan_expires_at,
+    now,
+  });
+
+  if (!evalState.isExpired) {
+    return NextResponse.json({ ok: true, synced: false });
+  }
+
+  // Flip expired active subscriptions to 'expired' and downgrade profile to 'free'
+  await Promise.all([
+    admin
+      .from("subscriptions")
+      .update({ status: "expired" })
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .lte("ends_at", now.toISOString()),
+    admin
+      .from("profiles")
+      .update({
+        plan_tier: "free",
+        monthly_order_limit: 100,
+      })
+      .eq("id", user.id),
+  ]);
+
+  return NextResponse.json({ ok: true, synced: true, downgradedTo: "free" });
+}
