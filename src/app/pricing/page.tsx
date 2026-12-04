@@ -22,6 +22,8 @@ import {
   fetchBillingPricingContext,
   getCurrentProfile,
   getStorageMode,
+  peekCachedBillingContext,
+  peekCachedProfile,
   simulateLocalProUpgrade,
 } from "@/lib/db/audit-service";
 import type {
@@ -47,12 +49,18 @@ import {
 import { formatVnd } from "@/lib/reconcile/engine";
 
 export default function PricingPage() {
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(() =>
+    peekCachedProfile()
+  );
   const [selectedMonths, setSelectedMonths] = useState<BillingCycleMonths>(1);
   const [eligibleFirstMonthPromo, setEligibleFirstMonthPromo] =
-    useState<boolean>(true);
+    useState<boolean>(
+      () => peekCachedBillingContext()?.eligibleForFirstMonthPromo ?? true
+    );
   const [prorationCtx, setProrationCtx] =
-    useState<ActiveProProrationContext | null>(null);
+    useState<ActiveProProrationContext | null>(
+      () => peekCachedBillingContext()?.prorationCtx ?? null
+    );
 
   const [activeCheckout, setActiveCheckout] =
     useState<SubscriptionRecord | null>(null);
@@ -63,10 +71,10 @@ export default function PricingPage() {
   const mode = getStorageMode();
   const qrCfg = getVietQrConfig();
 
-  const refreshState = useCallback(async () => {
+  const refreshState = useCallback(async (force = false) => {
     const [p, billingCtx] = await Promise.all([
-      getCurrentProfile(),
-      fetchBillingPricingContext(),
+      getCurrentProfile({ forceRefresh: force }),
+      fetchBillingPricingContext({ forceRefresh: force }),
     ]);
     setProfile(p);
     setEligibleFirstMonthPromo(billingCtx.eligibleForFirstMonthPromo);
@@ -74,7 +82,7 @@ export default function PricingPage() {
   }, []);
 
   useEffect(() => {
-    void refreshState();
+    void refreshState(false);
   }, [refreshState]);
 
   // Poll Supabase subscription status every 3.5s while QR modal is open
@@ -84,7 +92,7 @@ export default function PricingPage() {
       const st = await checkSubscriptionStatus(activeCheckout.paymentRef);
       if (st === "active") {
         setActivated(true);
-        await refreshState();
+        await refreshState(true);
       }
     }, 3500);
     return () => window.clearInterval(timer);
@@ -306,12 +314,26 @@ export default function PricingPage() {
             </div>
 
             <ul className="mb-8 flex-1 space-y-2.5 text-xs text-slate-700">
-              {PLANS.free.features.map((feat) => (
-                <li key={feat} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>{feat}</span>
-                </li>
-              ))}
+              {PLANS.free.features.map((feat) => {
+                const isHeroFeature = feat.includes("giam tiền quá 15 ngày");
+                return (
+                  <li key={feat} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <span
+                      className={
+                        isHeroFeature ? "font-extrabold text-slate-900" : ""
+                      }
+                    >
+                      {feat}
+                      {isHeroFeature && (
+                        <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                          HOT
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
 
             <Link
@@ -415,12 +437,30 @@ export default function PricingPage() {
                 </div>
 
                 <ul className="mb-8 flex-1 space-y-2.5 text-xs text-slate-700">
-                  {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
+                  {plan.features.map((feat) => {
+                    const isHeroFeature = feat.includes(
+                      "giam tiền quá 15 ngày"
+                    );
+                    return (
+                      <li key={feat} className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        <span
+                          className={
+                            isHeroFeature
+                              ? "font-extrabold text-slate-900"
+                              : ""
+                          }
+                        >
+                          {feat}
+                          {isHeroFeature && (
+                            <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                              HOT
+                            </span>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
 
                 <button

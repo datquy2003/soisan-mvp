@@ -14,6 +14,8 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { PaginationBar } from "@/components/PaginationBar";
+import { invalidateBillingAndProfileCache } from "@/lib/db/audit-service";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
   evaluatePlanExpiry,
@@ -52,21 +54,33 @@ interface AdminStats {
   totalRevenueVnd: number;
 }
 
+const ADMIN_PAGE_SIZE = 20;
+
+let cachedAdminSnapshot: {
+  stats: AdminStats | null;
+  users: AdminUserRow[];
+} | null = null;
+
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [users, setUsers] = useState<AdminUserRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<AdminStats | null>(
+    () => cachedAdminSnapshot?.stats ?? null
+  );
+  const [users, setUsers] = useState<AdminUserRow[]>(
+    () => cachedAdminSnapshot?.users ?? []
+  );
+  const [loading, setLoading] = useState(() => !cachedAdminSnapshot);
   const [error, setError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | PlanTier | "banned">("all");
+  const [page, setPage] = useState(1);
   const [confirmDeleteUser, setConfirmDeleteUser] =
     useState<AdminUserRow | null>(null);
 
   const loadAdminData = useCallback(async () => {
-    setLoading(true);
+    if (!cachedAdminSnapshot) setLoading(true);
     setError(null);
     try {
       const res = await fetch("/api/admin/users", { cache: "no-store" });
@@ -77,12 +91,19 @@ export default function AdminDashboardPage() {
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error ?? "Không có quyền truy cập trang Quản trị.");
+        throw new Error(
+          data.error ?? "Không có quyền truy cập trang Quản trị."
+        );
       }
-      setStats(data.stats ?? null);
-      setUsers(data.users ?? []);
+      const nextStats = data.stats ?? null;
+      const nextUsers = data.users ?? [];
+      cachedAdminSnapshot = { stats: nextStats, users: nextUsers };
+      setStats(nextStats);
+      setUsers(nextUsers);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Lỗi tải dữ liệu quản trị.");
+      setError(
+        err instanceof Error ? err.message : "Lỗi tải dữ liệu quản trị."
+      );
     } finally {
       setLoading(false);
     }
@@ -121,6 +142,7 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) {
         throw new Error(data.error ?? "Không thể cập nhật người dùng.");
       }
+      invalidateBillingAndProfileCache();
       await loadAdminData();
       flash(successMsg);
     } catch (err) {
@@ -151,6 +173,10 @@ export default function AdminDashboardPage() {
     }
   };
 
+  useEffect(() => {
+    setPage(1);
+  }, [query, filter]);
+
   const filteredUsers = useMemo(() => {
     const q = query.trim().toLowerCase();
     return users.filter((u) => {
@@ -168,6 +194,11 @@ export default function AdminDashboardPage() {
       return true;
     });
   }, [users, query, filter]);
+
+  const pagedUsers = useMemo(() => {
+    const start = (page - 1) * ADMIN_PAGE_SIZE;
+    return filteredUsers.slice(start, start + ADMIN_PAGE_SIZE);
+  }, [filteredUsers, page]);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
@@ -321,8 +352,10 @@ export default function AdminDashboardPage() {
             </div>
 
             {loading ? (
-              <div className="p-10 text-center text-xs text-slate-500">
-                Đang tải danh sách người dùng...
+              <div className="space-y-3 p-6 animate-pulse">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-14 rounded-xl bg-slate-200/70" />
+                ))}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -337,7 +370,7 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredUsers.map((u) => {
+                    {pagedUsers.map((u) => {
                       const isBusy = busyUserId === u.id;
                       return (
                         <tr
@@ -624,6 +657,13 @@ export default function AdminDashboardPage() {
                     })}
                   </tbody>
                 </table>
+                <PaginationBar
+                  currentPage={page}
+                  totalItems={filteredUsers.length}
+                  pageSize={ADMIN_PAGE_SIZE}
+                  itemUnit="tài khoản"
+                  onPageChange={setPage}
+                />
               </div>
             )}
           </section>

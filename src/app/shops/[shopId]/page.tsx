@@ -19,13 +19,18 @@ import {
   Crown,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { PaginationBar } from "@/components/PaginationBar";
 import {
   deleteAuditSession,
   deleteShopSkuCost,
   getCurrentProfile,
   getShopById,
-  listAuditSessions,
+  listAuditSessionsByShop,
   listShopSkuCostRows,
+  peekCachedProfile,
+  peekCachedShopById,
+  peekCachedShopSessions,
+  peekCachedShopSkuRows,
   upsertShopSkuCosts,
   type ShopSkuCostRow,
 } from "@/lib/db/audit-service";
@@ -34,23 +39,35 @@ import type {
   ShopRecord,
   UserProfile,
 } from "@/lib/db/types";
-import { parseSkuCogsFile } from "@/lib/parsers/common";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
-import { downloadSampleSkuCogsExcel } from "@/lib/samples/generator";
 
 type ShopTab = "skus" | "history";
+const SKU_PAGE_SIZE = 50;
+const SHOP_HISTORY_PAGE_SIZE = 10;
 
 export default function ShopDetailPage() {
   const params = useParams<{ shopId: string }>();
   const shopId = params.shopId;
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [shop, setShop] = useState<ShopRecord | null>(null);
-  const [skuRows, setSkuRows] = useState<ShopSkuCostRow[]>([]);
-  const [sessions, setSessions] = useState<AuditSessionRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedShop = peekCachedShopById(shopId);
+  const cachedSkus = peekCachedShopSkuRows(shopId);
+  const cachedSessions = peekCachedShopSessions(shopId);
+
+  const [profile, setProfile] = useState<UserProfile | null>(() =>
+    peekCachedProfile()
+  );
+  const [shop, setShop] = useState<ShopRecord | null>(() => cachedShop);
+  const [skuRows, setSkuRows] = useState<ShopSkuCostRow[]>(
+    () => cachedSkus ?? []
+  );
+  const [sessions, setSessions] = useState<AuditSessionRecord[]>(
+    () => cachedSessions ?? []
+  );
+  const [loading, setLoading] = useState(() => !cachedShop);
   const [activeTab, setActiveTab] = useState<ShopTab>("skus");
+  const [skuPage, setSkuPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
 
   // Add single SKU form
   const [newSkuCode, setNewSkuCode] = useState("");
@@ -59,23 +76,26 @@ export default function ShopDetailPage() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [p, foundShop, costs, allSessions] = await Promise.all([
-        getCurrentProfile(),
-        getShopById(shopId),
-        listShopSkuCostRows(shopId),
-        listAuditSessions(),
-      ]);
-      setProfile(p);
-      setShop(foundShop);
-      setSkuRows(costs);
-      setSessions(allSessions.filter((s) => s.shopId === shopId));
-    } finally {
-      setLoading(false);
-    }
-  }, [shopId]);
+  const loadData = useCallback(
+    async (force = false) => {
+      if (!peekCachedShopById(shopId)) setLoading(true);
+      try {
+        const [p, foundShop, costs, shopSessions] = await Promise.all([
+          getCurrentProfile({ forceRefresh: force }),
+          getShopById(shopId),
+          listShopSkuCostRows(shopId, { forceRefresh: force }),
+          listAuditSessionsByShop(shopId, { forceRefresh: force }),
+        ]);
+        setProfile(p);
+        setShop(foundShop);
+        setSkuRows(costs);
+        setSessions(shopSessions);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [shopId]
+  );
 
   const canSaveShopSkus = canAccessPlanFeature(
     profile?.planTier,
@@ -106,7 +126,7 @@ export default function ShopDetailPage() {
     setNewSkuCode("");
     setNewProductName("");
     setNewCostPrice("");
-    await loadData();
+    await loadData(true);
     flashNotice(`Đã lưu giá vốn cho mã ${code}`);
   };
 
@@ -143,12 +163,15 @@ export default function ShopDetailPage() {
   };
 
   const handleImportCogsFile = async (file: File) => {
-    const buffer = await file.arrayBuffer();
+    const [buffer, { parseSkuCogsFile }] = await Promise.all([
+      file.arrayBuffer(),
+      import("@/lib/parsers/common"),
+    ]);
     const parsed = parseSkuCogsFile(buffer, file.name);
     const count = Object.keys(parsed).length;
     if (count > 0) {
       await upsertShopSkuCosts(shopId, parsed);
-      await loadData();
+      await loadData(true);
       flashNotice(`Đã import thành công ${count} mã SKU từ file Excel!`);
     }
   };
@@ -184,8 +207,14 @@ export default function ShopDetailPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500">
-            Đang tải không gian gian hàng...
+          <div className="space-y-4 animate-pulse">
+            <div className="h-24 rounded-2xl bg-slate-200/70" />
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-28 rounded-2xl bg-slate-200/70" />
+              ))}
+            </div>
+            <div className="h-64 rounded-2xl bg-slate-200/70" />
           </div>
         ) : !shop ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-10 text-center">
@@ -349,7 +378,11 @@ export default function ShopDetailPage() {
                       />
                       <button
                         type="button"
-                        onClick={() => downloadSampleSkuCogsExcel()}
+                        onClick={() =>
+                          void import("@/lib/samples/generator").then((m) =>
+                            m.downloadSampleSkuCogsExcel()
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         Tải mẫu (.xlsx)
@@ -432,7 +465,12 @@ export default function ShopDetailPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {skuRows.map((row) => (
+                          {skuRows
+                            .slice(
+                              (skuPage - 1) * SKU_PAGE_SIZE,
+                              skuPage * SKU_PAGE_SIZE
+                            )
+                            .map((row) => (
                             <tr key={row.skuCode} className="hover:bg-slate-50">
                               <td className="px-4 py-3 font-mono font-bold text-slate-900">
                                 {row.skuCode}
@@ -476,6 +514,13 @@ export default function ShopDetailPage() {
                           ))}
                         </tbody>
                       </table>
+                      <PaginationBar
+                        currentPage={skuPage}
+                        totalItems={skuRows.length}
+                        pageSize={SKU_PAGE_SIZE}
+                        itemUnit="mã SKU"
+                        onPageChange={setSkuPage}
+                      />
                     </div>
                   )}
                 </div>
@@ -511,7 +556,12 @@ export default function ShopDetailPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {sessions.map((s) => (
+                        {sessions
+                          .slice(
+                            (historyPage - 1) * SHOP_HISTORY_PAGE_SIZE,
+                            historyPage * SHOP_HISTORY_PAGE_SIZE
+                          )
+                          .map((s) => (
                           <tr key={s.id} className="hover:bg-slate-50">
                             <td className="px-4 py-3 font-bold text-slate-900">
                               {s.fileName}
@@ -559,6 +609,13 @@ export default function ShopDetailPage() {
                         ))}
                       </tbody>
                     </table>
+                    <PaginationBar
+                      currentPage={historyPage}
+                      totalItems={sessions.length}
+                      pageSize={SHOP_HISTORY_PAGE_SIZE}
+                      itemUnit="kỳ đối soát"
+                      onPageChange={setHistoryPage}
+                    />
                   </div>
                 )}
               </div>

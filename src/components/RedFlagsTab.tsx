@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -19,6 +19,9 @@ import {
   generateOverdueUnsettledTicket,
 } from "@/lib/reconcile/ticket-templates";
 import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
+import { PaginationBar } from "@/components/PaginationBar";
+
+const FLAGS_PAGE_SIZE = 30;
 import type {
   FlagCode,
   FlagSeverity,
@@ -67,8 +70,13 @@ export function RedFlagsTab({
   onUpdateTicketStatus,
 }: RedFlagsTabProps) {
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>("ALL");
+  const [page, setPage] = useState(1);
   const [copied, setCopied] = useState(false);
   const [copiedOverdue, setCopiedOverdue] = useState(false);
+
+  useEffect(() => {
+    setPage(1);
+  }, [selectedFilter, flaggedOrders, adjustmentOrders]);
 
   const hasTicketTracking = Boolean(ticketStatusByOrderId);
   const overdueOrders = unsettledResult?.overdueOrders ?? [];
@@ -80,6 +88,11 @@ export function RedFlagsTab({
       o.flags.some((f) => f.code === selectedFilter)
     );
   }, [flaggedOrders, adjustmentOrders, selectedFilter]);
+
+  const pagedOrders = useMemo(() => {
+    const start = (page - 1) * FLAGS_PAGE_SIZE;
+    return visibleOrders.slice(start, start + FLAGS_PAGE_SIZE);
+  }, [visibleOrders, page]);
 
   const recoveryStats = useMemo(() => {
     if (!ticketStatusByOrderId) return null;
@@ -376,7 +389,7 @@ export function RedFlagsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleOrders.map((order) => {
+                {pagedOrders.map((order) => {
                   const status: TicketStatus =
                     ticketStatusByOrderId?.[order.orderId] ?? "open";
                   return (
@@ -512,6 +525,13 @@ export function RedFlagsTab({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            currentPage={page}
+            totalItems={visibleOrders.length}
+            pageSize={FLAGS_PAGE_SIZE}
+            itemUnit="đơn"
+            onPageChange={setPage}
+          />
         </div>
       )}
 

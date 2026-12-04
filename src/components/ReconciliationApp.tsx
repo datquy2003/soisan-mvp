@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   BarChart3,
   AlertOctagon,
@@ -16,26 +17,17 @@ import {
   ArrowRight,
 } from "lucide-react";
 import {
-  extractNormalizedOrders,
-  parseExcelWorkbook,
-} from "@/lib/parsers/common";
-import {
   filterOrdersByDateRange,
   formatVnd,
   reconcileOrders,
 } from "@/lib/reconcile/engine";
-import { analyzeUnsettledOrders } from "@/lib/reconcile/unsettled-checker";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
-import {
-  SAMPLE_SKU_COSTS,
-  generateSampleOrderReportBytes,
-  generateShopeeSampleWorkbookBytes,
-  generateTikTokSampleWorkbookBytes,
-} from "@/lib/samples/generator";
 import {
   getCurrentProfile,
   getShopSkuCosts,
   listShops,
+  peekCachedProfile,
+  peekCachedShops,
   saveAuditSession,
   upsertShopSkuCosts,
 } from "@/lib/db/audit-service";
@@ -46,18 +38,44 @@ import type {
   ParsedSheetPreview,
   Platform,
   ReconciledOrder,
+  UnsettledCrossCheckResult,
 } from "@/lib/reconcile/types";
 import { AppHeader } from "@/components/AppHeader";
 import { UploadPanel } from "@/components/UploadPanel";
-import { ColumnMapperModal } from "@/components/ColumnMapperModal";
-import { CashflowTab } from "@/components/CashflowTab";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
 import { SkuTab } from "@/components/SkuTab";
 import { TaxExportTab } from "@/components/TaxExportTab";
 import { DateFilterBar } from "@/components/DateFilterBar";
-import { OrderDetailDrawer } from "@/components/OrderDetailDrawer";
+
+// Lazy-load heavy chart & modal chunks so "/" initial paint stays ultra-fast (<200kB)
+const CashflowTab = dynamic(
+  () => import("@/components/CashflowTab").then((m) => m.CashflowTab),
+  {
+    loading: () => (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 rounded-2xl bg-slate-200/70" />
+          ))}
+        </div>
+        <div className="h-72 rounded-2xl bg-slate-200/70" />
+      </div>
+    ),
+  }
+);
+
+const ColumnMapperModal = dynamic(() =>
+  import("@/components/ColumnMapperModal").then((m) => m.ColumnMapperModal)
+);
+
+const OrderDetailDrawer = dynamic(() =>
+  import("@/components/OrderDetailDrawer").then((m) => m.OrderDetailDrawer)
+);
 
 type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
+type CommonParserMod = typeof import("@/lib/parsers/common");
+type UnsettledMod = typeof import("@/lib/reconcile/unsettled-checker");
+
 const SKU_STORAGE_KEY = "soisan_sku_costs_v1";
 
 const DEFAULT_DATE_FILTER: DateFilterConfig = {
@@ -72,6 +90,8 @@ export function ReconciliationApp() {
   const [rawBuffer, setRawBuffer] = useState<Uint8Array | null>(null);
   const [preview, setPreview] = useState<ParsedSheetPreview | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [parserMod, setParserMod] = useState<CommonParserMod | null>(null);
+  const [unsettledMod, setUnsettledMod] = useState<UnsettledMod | null>(null);
   const [showMapper, setShowMapper] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -93,9 +113,13 @@ export function ReconciliationApp() {
   const [highFeeThresholdPct, setHighFeeThresholdPct] = useState<number>(30);
   const [skuCosts, setSkuCosts] = useState<Record<string, number>>({});
 
-  // Cloud / Profile / Shop state
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [shops, setShops] = useState<ShopRecord[]>([]);
+  // Hydrate immediately in 0ms from SWR cache when switching back from other tabs!
+  const [profile, setProfile] = useState<UserProfile | null>(() =>
+    peekCachedProfile()
+  );
+  const [shops, setShops] = useState<ShopRecord[]>(
+    () => peekCachedShops() ?? []
+  );
   const [selectedShopId, setSelectedShopId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
@@ -165,11 +189,11 @@ export function ReconciliationApp() {
     }
   };
 
-  const loadWorkbookBytes = (
+  const loadWorkbookBytes = async (
     bytes: Uint8Array,
     fileName: string,
     platformHint: Platform,
-    injectSampleCosts = false
+    sampleCostsToInject?: Record<string, number>
   ) => {
     try {
       setErrorMessage(null);
@@ -177,7 +201,13 @@ export function ReconciliationApp() {
       setSaveError(null);
       setDateFilter(DEFAULT_DATE_FILTER);
       setSelectedOrder(null);
-      const parsed = parseExcelWorkbook(bytes, fileName, platformHint);
+
+      const commonMod = parserMod ?? (await import("@/lib/parsers/common"));
+      const parsed = commonMod.parseExcelWorkbook(
+        bytes,
+        fileName,
+        platformHint
+      );
       if (parsed.rawRows.length === 0) {
         setErrorMessage(
           "Không tìm thấy dòng dữ liệu nào trong file Excel này. Vui lòng kiểm tra lại file xuất từ sàn."
@@ -185,14 +215,15 @@ export function ReconciliationApp() {
         return;
       }
 
+      setParserMod(commonMod);
       setRawBuffer(bytes);
       setPreview(parsed);
       setSelectedPlatform(parsed.detectedPlatform);
       setMapping(parsed.suggestedMapping);
       setActiveTab("cashflow");
 
-      if (injectSampleCosts) {
-        persistSkuCosts({ ...skuCosts, ...SAMPLE_SKU_COSTS });
+      if (sampleCostsToInject) {
+        persistSkuCosts({ ...skuCosts, ...sampleCostsToInject });
         setAdSpend(250000);
       }
 
@@ -209,7 +240,7 @@ export function ReconciliationApp() {
 
   const handleFileSelected = async (file: File, platform: Platform) => {
     const buffer = await file.arrayBuffer();
-    loadWorkbookBytes(new Uint8Array(buffer), file.name, platform, false);
+    await loadWorkbookBytes(new Uint8Array(buffer), file.name, platform);
   };
 
   const handleOrderReportFile = async (file: File | null) => {
@@ -219,7 +250,13 @@ export function ReconciliationApp() {
       return;
     }
     try {
-      const buffer = await file.arrayBuffer();
+      const [buffer, checkerMod] = await Promise.all([
+        file.arrayBuffer(),
+        unsettledMod
+          ? Promise.resolve(unsettledMod)
+          : import("@/lib/reconcile/unsettled-checker"),
+      ]);
+      setUnsettledMod(checkerMod);
       setOrderReportBuffer(new Uint8Array(buffer));
       setOrderReportName(file.name);
       setErrorMessage(null);
@@ -230,30 +267,45 @@ export function ReconciliationApp() {
     }
   };
 
-  const handleLoadSample = (platform: Platform) => {
+  const handleLoadSample = async (platform: Platform) => {
+    const [genMod, checkerMod] = await Promise.all([
+      import("@/lib/samples/generator"),
+      unsettledMod
+        ? Promise.resolve(unsettledMod)
+        : import("@/lib/reconcile/unsettled-checker"),
+    ]);
+
     const bytes =
       platform === "shopee"
-        ? generateShopeeSampleWorkbookBytes(true)
-        : generateTikTokSampleWorkbookBytes(true);
+        ? genMod.generateShopeeSampleWorkbookBytes(true)
+        : genMod.generateTikTokSampleWorkbookBytes(true);
     const fileName =
       platform === "shopee"
         ? "Mau_DoanhThu_Shopee_VN_Thang11.xlsx"
         : "Mau_Settlement_TikTokShop_VN_Thang11.xlsx";
 
-    const sampleOrderBytes = generateSampleOrderReportBytes(platform);
+    const sampleOrderBytes = genMod.generateSampleOrderReportBytes(platform);
     const sampleOrderName =
       platform === "shopee"
         ? "Mau_DanhSach_DonHang_Shopee_VN.xlsx"
         : "Mau_OrderList_TikTokShop_VN.xlsx";
+    setUnsettledMod(checkerMod);
     setOrderReportBuffer(sampleOrderBytes);
     setOrderReportName(sampleOrderName);
 
-    loadWorkbookBytes(bytes, fileName, platform, true);
+    await loadWorkbookBytes(
+      bytes,
+      fileName,
+      platform,
+      genMod.SAMPLE_SKU_COSTS
+    );
   };
 
-  const handleChangeSheet = (sheetName: string) => {
+  const handleChangeSheet = async (sheetName: string) => {
     if (!rawBuffer || !preview) return;
-    const reparsed = parseExcelWorkbook(
+    const commonMod = parserMod ?? (await import("@/lib/parsers/common"));
+    setParserMod(commonMod);
+    const reparsed = commonMod.parseExcelWorkbook(
       rawBuffer,
       preview.fileName,
       selectedPlatform,
@@ -275,13 +327,17 @@ export function ReconciliationApp() {
       : undefined;
 
   const allNormalizedOrders = useMemo(() => {
-    if (!preview || !mapping) return [];
-    return extractNormalizedOrders(preview.rawRows, mapping, selectedPlatform);
-  }, [preview, mapping, selectedPlatform]);
+    if (!preview || !mapping || !parserMod) return [];
+    return parserMod.extractNormalizedOrders(
+      preview.rawRows,
+      mapping,
+      selectedPlatform
+    );
+  }, [preview, mapping, parserMod, selectedPlatform]);
 
   // Full period result (used when saving session to Cloud so date filters never truncate saved data)
   const fullResult = useMemo(() => {
-    if (!preview || !mapping) return null;
+    if (!preview || !mapping || !parserMod) return null;
     return reconcileOrders(allNormalizedOrders, {
       platform: selectedPlatform,
       highFeeRatioThreshold: highFeeThresholdPct / 100,
@@ -293,6 +349,7 @@ export function ReconciliationApp() {
   }, [
     preview,
     mapping,
+    parserMod,
     allNormalizedOrders,
     selectedPlatform,
     highFeeThresholdPct,
@@ -305,7 +362,7 @@ export function ReconciliationApp() {
 
   // Active view result (respects BOTH Free-tier 100-row cap AND DateFilterBar!)
   const result = useMemo(() => {
-    if (!preview || !mapping) return null;
+    if (!preview || !mapping || !parserMod) return null;
     const guestCap = isPaidPlan ? null : (profile?.monthlyOrderLimit ?? 100);
     const cappedOrders =
       guestCap !== null && allNormalizedOrders.length > guestCap
@@ -320,7 +377,6 @@ export function ReconciliationApp() {
       guestRowLimit: null,
       dateField: dateFilter.field,
     });
-    // Preserve Free-tier truncation banner metadata from full dataset
     if (guestCap !== null && allNormalizedOrders.length > guestCap) {
       return {
         ...computed,
@@ -335,6 +391,7 @@ export function ReconciliationApp() {
   }, [
     preview,
     mapping,
+    parserMod,
     allNormalizedOrders,
     selectedPlatform,
     highFeeThresholdPct,
@@ -346,13 +403,18 @@ export function ReconciliationApp() {
   ]);
 
   // Feature #4: Cross-check optional Order Report against ALL settled Order IDs in the file
-  const unsettledResult = useMemo(() => {
-    if (!orderReportBuffer || !orderReportName || allNormalizedOrders.length === 0) {
+  const unsettledResult = useMemo<UnsettledCrossCheckResult | null>(() => {
+    if (
+      !orderReportBuffer ||
+      !orderReportName ||
+      !unsettledMod ||
+      allNormalizedOrders.length === 0
+    ) {
       return null;
     }
     try {
       const settledIds = new Set(allNormalizedOrders.map((o) => o.orderId));
-      return analyzeUnsettledOrders({
+      return unsettledMod.analyzeUnsettledOrders({
         orderReportData: orderReportBuffer,
         fileName: orderReportName,
         settledOrderIds: settledIds,
@@ -361,7 +423,13 @@ export function ReconciliationApp() {
     } catch {
       return null;
     }
-  }, [orderReportBuffer, orderReportName, allNormalizedOrders, selectedPlatform]);
+  }, [
+    orderReportBuffer,
+    orderReportName,
+    unsettledMod,
+    allNormalizedOrders,
+    selectedPlatform,
+  ]);
 
   const handleUpdateSkuCost = (skuCode: string, cost: number | null) => {
     const next = { ...skuCosts };
@@ -456,7 +524,8 @@ export function ReconciliationApp() {
   ) : null;
 
   const totalActionableFlagsBadge = result
-    ? result.summary.flaggedOrdersCount + (unsettledResult?.overdueHeldCount ?? 0)
+    ? result.summary.flaggedOrdersCount +
+      (unsettledResult?.overdueHeldCount ?? 0)
     : 0;
 
   return (
@@ -480,7 +549,7 @@ export function ReconciliationApp() {
           }
           onOrderReportSelected={(file) => void handleOrderReportFile(file)}
           stagedOrderReportName={orderReportName}
-          onLoadSample={handleLoadSample}
+          onLoadSample={(p) => void handleLoadSample(p)}
           errorMessage={errorMessage}
         />
       ) : (
@@ -717,18 +786,20 @@ export function ReconciliationApp() {
       )}
 
       {/* Slide-Over Order Financial Breakdown Drawer (Feature #1) */}
-      <OrderDetailDrawer
-        order={selectedOrder}
-        platform={selectedPlatform}
-        onClose={() => setSelectedOrder(null)}
-      />
+      {selectedOrder && (
+        <OrderDetailDrawer
+          order={selectedOrder}
+          platform={selectedPlatform}
+          onClose={() => setSelectedOrder(null)}
+        />
+      )}
 
       {showMapper && preview && mapping && (
         <ColumnMapperModal
           preview={preview}
           mapping={mapping}
           onChangeMapping={setMapping}
-          onChangeSheet={handleChangeSheet}
+          onChangeSheet={(s) => void handleChangeSheet(s)}
           onClose={() => setShowMapper(false)}
         />
       )}

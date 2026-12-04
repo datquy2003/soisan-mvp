@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,15 +12,15 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import { CashflowTab } from "@/components/CashflowTab";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
 import { SkuTab } from "@/components/SkuTab";
 import { TaxExportTab } from "@/components/TaxExportTab";
 import { DateFilterBar } from "@/components/DateFilterBar";
-import { OrderDetailDrawer } from "@/components/OrderDetailDrawer";
 import {
   getAuditSessionDetail,
   getCurrentProfile,
+  peekCachedProfile,
+  peekCachedSessionDetail,
   updateOrderTicketStatus,
 } from "@/lib/db/audit-service";
 import type {
@@ -32,15 +33,36 @@ import {
   filterOrdersByDateRange,
   reconcileOrders,
 } from "@/lib/reconcile/engine";
-import { analyzeUnsettledOrders } from "@/lib/reconcile/unsettled-checker";
 import { canAccessPlanFeature } from "@/lib/payments/vietqr";
 import type {
   DateFilterConfig,
   NormalizedOrder,
   ReconciledOrder,
+  UnsettledCrossCheckResult,
 } from "@/lib/reconcile/types";
 
+const CashflowTab = dynamic(
+  () => import("@/components/CashflowTab").then((m) => m.CashflowTab),
+  {
+    loading: () => (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 rounded-2xl bg-slate-200/70" />
+          ))}
+        </div>
+        <div className="h-72 rounded-2xl bg-slate-200/70" />
+      </div>
+    ),
+  }
+);
+
+const OrderDetailDrawer = dynamic(() =>
+  import("@/components/OrderDetailDrawer").then((m) => m.OrderDetailDrawer)
+);
+
 type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
+type UnsettledMod = typeof import("@/lib/reconcile/unsettled-checker");
 
 const DEFAULT_DATE_FILTER: DateFilterConfig = {
   field: "settlementDate",
@@ -49,20 +71,44 @@ const DEFAULT_DATE_FILTER: DateFilterConfig = {
   toDate: "",
 };
 
+function deriveSkuCostsFromSaved(
+  orders: SavedOrderRecord[]
+): Record<string, number> {
+  const derived: Record<string, number> = {};
+  for (const o of orders) {
+    if (o.orderStatus === "completed" && o.cogs > 0 && o.quantity > 0) {
+      derived[o.skuCode] = Math.round(o.cogs / o.quantity);
+    }
+  }
+  return derived;
+}
+
 export default function SavedAuditDetailPage() {
   const params = useParams<{ sessionId: string }>();
   const sessionId = params.sessionId;
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [session, setSession] = useState<AuditSessionRecord | null>(null);
-  const [savedOrders, setSavedOrders] = useState<SavedOrderRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("flags");
-  const [adSpend, setAdSpend] = useState(0);
-  const [highFeeThresholdPct, setHighFeeThresholdPct] = useState(30);
-  const [skuCosts, setSkuCosts] = useState<Record<string, number>>({});
+  const initialDetail = peekCachedSessionDetail(sessionId);
 
-  // v2.0 features inside saved audit sessions too!
+  const [profile, setProfile] = useState<UserProfile | null>(() =>
+    peekCachedProfile()
+  );
+  const [session, setSession] = useState<AuditSessionRecord | null>(
+    () => initialDetail?.session ?? null
+  );
+  const [savedOrders, setSavedOrders] = useState<SavedOrderRecord[]>(
+    () => initialDetail?.orders ?? []
+  );
+  const [loading, setLoading] = useState(() => !initialDetail);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("flags");
+  const [adSpend, setAdSpend] = useState(
+    () => initialDetail?.session.adSpend ?? 0
+  );
+  const [highFeeThresholdPct, setHighFeeThresholdPct] = useState(30);
+  const [skuCosts, setSkuCosts] = useState<Record<string, number>>(() =>
+    initialDetail ? deriveSkuCostsFromSaved(initialDetail.orders) : {}
+  );
+
+  // v2.0 features inside saved audit sessions
   const [dateFilter, setDateFilter] =
     useState<DateFilterConfig>(DEFAULT_DATE_FILTER);
   const [selectedOrder, setSelectedOrder] = useState<ReconciledOrder | null>(
@@ -72,6 +118,7 @@ export default function SavedAuditDetailPage() {
     null
   );
   const [orderReportName, setOrderReportName] = useState<string | null>(null);
+  const [unsettledMod, setUnsettledMod] = useState<UnsettledMod | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -85,13 +132,7 @@ export default function SavedAuditDetailPage() {
         setSession(detail.session);
         setSavedOrders(detail.orders);
         setAdSpend(detail.session.adSpend);
-        const derivedCosts: Record<string, number> = {};
-        for (const o of detail.orders) {
-          if (o.orderStatus === "completed" && o.cogs > 0 && o.quantity > 0) {
-            derivedCosts[o.skuCode] = Math.round(o.cogs / o.quantity);
-          }
-        }
-        setSkuCosts(derivedCosts);
+        setSkuCosts(deriveSkuCostsFromSaved(detail.orders));
       }
       setLoading(false);
     });
@@ -150,15 +191,28 @@ export default function SavedAuditDetailPage() {
       guestRowLimit: null,
       dateField: dateFilter.field,
     });
-  }, [session, allNormalized, dateFilter, adSpend, highFeeThresholdPct, skuCosts]);
+  }, [
+    session,
+    allNormalized,
+    dateFilter,
+    adSpend,
+    highFeeThresholdPct,
+    skuCosts,
+  ]);
 
-  const unsettledResult = useMemo(() => {
-    if (!session || !orderReportBuffer || !orderReportName || allNormalized.length === 0) {
+  const unsettledResult = useMemo<UnsettledCrossCheckResult | null>(() => {
+    if (
+      !session ||
+      !orderReportBuffer ||
+      !orderReportName ||
+      !unsettledMod ||
+      allNormalized.length === 0
+    ) {
       return null;
     }
     try {
       const settledIds = new Set(allNormalized.map((o) => o.orderId));
-      return analyzeUnsettledOrders({
+      return unsettledMod.analyzeUnsettledOrders({
         orderReportData: orderReportBuffer,
         fileName: orderReportName,
         settledOrderIds: settledIds,
@@ -167,7 +221,7 @@ export default function SavedAuditDetailPage() {
     } catch {
       return null;
     }
-  }, [session, orderReportBuffer, orderReportName, allNormalized]);
+  }, [session, orderReportBuffer, orderReportName, unsettledMod, allNormalized]);
 
   const handleAttachOrderReport = async (file: File | null) => {
     if (!file) {
@@ -175,7 +229,13 @@ export default function SavedAuditDetailPage() {
       setOrderReportName(null);
       return;
     }
-    const buf = await file.arrayBuffer();
+    const [buf, checkerMod] = await Promise.all([
+      file.arrayBuffer(),
+      unsettledMod
+        ? Promise.resolve(unsettledMod)
+        : import("@/lib/reconcile/unsettled-checker"),
+    ]);
+    setUnsettledMod(checkerMod);
     setOrderReportBuffer(new Uint8Array(buf));
     setOrderReportName(file.name);
   };
@@ -208,7 +268,8 @@ export default function SavedAuditDetailPage() {
   };
 
   const flagsBadge = result
-    ? result.summary.flaggedOrdersCount + (unsettledResult?.overdueHeldCount ?? 0)
+    ? result.summary.flaggedOrdersCount +
+      (unsettledResult?.overdueHeldCount ?? 0)
     : 0;
 
   return (
@@ -233,8 +294,10 @@ export default function SavedAuditDetailPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500">
-            Đang tải chi tiết phiên đối soát...
+          <div className="space-y-4 animate-pulse">
+            <div className="h-12 rounded-xl bg-slate-200/70" />
+            <div className="h-11 rounded-xl bg-slate-200/70" />
+            <div className="h-80 rounded-2xl bg-slate-200/70" />
           </div>
         ) : !session || !result ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-10 text-center">
@@ -413,7 +476,7 @@ export default function SavedAuditDetailPage() {
         )}
       </main>
 
-      {session && (
+      {session && selectedOrder && (
         <OrderDetailDrawer
           order={selectedOrder}
           platform={session.platform}

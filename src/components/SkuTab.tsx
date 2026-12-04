@@ -9,8 +9,6 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { parseSkuCogsFile } from "@/lib/parsers/common";
-import { downloadSampleSkuCogsExcel } from "@/lib/samples/generator";
 import type { SkuSummary } from "@/lib/reconcile/types";
 
 interface SkuTabProps {
@@ -32,7 +30,10 @@ export function SkuTab({
   const missingCount = skuSummaries.filter((s) => s.missingCogs).length;
 
   const handleCogsUpload = async (file: File) => {
-    const buffer = await file.arrayBuffer();
+    const [buffer, { parseSkuCogsFile }] = await Promise.all([
+      file.arrayBuffer(),
+      import("@/lib/parsers/common"),
+    ]);
     const parsed = parseSkuCogsFile(buffer, file.name);
     if (Object.keys(parsed).length > 0) {
       onBulkMergeSkuCosts({ ...skuCosts, ...parsed });
@@ -66,7 +67,11 @@ export function SkuTab({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => downloadSampleSkuCogsExcel()}
+              onClick={() =>
+                void import("@/lib/samples/generator").then((m) =>
+                  m.downloadSampleSkuCogsExcel()
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               <Download className="h-3.5 w-3.5" />

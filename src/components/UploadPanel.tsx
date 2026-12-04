@@ -20,10 +20,6 @@ import {
 } from "lucide-react";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
-import {
-  downloadSampleExcel,
-  downloadSampleOrderReportExcel,
-} from "@/lib/samples/generator";
 
 interface UploadPanelProps {
   selectedPlatform: Platform;
@@ -389,7 +385,11 @@ export function UploadPanel({
               )}
               <button
                 type="button"
-                onClick={() => downloadSampleOrderReportExcel(selectedPlatform)}
+                onClick={() =>
+                  void import("@/lib/samples/generator").then((m) =>
+                    m.downloadSampleOrderReportExcel(selectedPlatform)
+                  )
+                }
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
               >
                 <Download className="h-3 w-3" />
@@ -436,7 +436,11 @@ export function UploadPanel({
             </button>
             <button
               type="button"
-              onClick={() => downloadSampleExcel(selectedPlatform)}
+              onClick={() =>
+                void import("@/lib/samples/generator").then((m) =>
+                  m.downloadSampleExcel(selectedPlatform)
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               <Download className="h-3.5 w-3.5" />

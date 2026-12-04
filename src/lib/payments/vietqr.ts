@@ -54,9 +54,9 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     tagline: "Trải nghiệm soi lỗi nhanh cho shop mới bắt đầu",
     features: [
       "Đối soát tối đa 100 đơn/lần & 6 luật Cờ Đỏ",
-      "Miễn phí soi tiền Chờ quyết toán & bắt đơn giam tiền >15 ngày",
+      "Bắt đơn giao xong bị giam tiền quá 15 ngày & soi Chờ quyết toán",
       "Quản lý 1 gian hàng & lưu tối đa 2 kỳ lịch sử",
-      "Copy mẫu Ticket khiếu nại & giải trình hóa đơn từng đơn",
+      "Copy mẫu Ticket khiếu nại & bóc tách hóa đơn từng đơn",
     ],
   },
   pro: {
@@ -76,6 +76,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     highlighted: true,
     features: [
       "Không giới hạn số đơn & số kỳ lưu lịch sử Cloud",
+      "Bắt đơn giao xong bị giam tiền quá 15 ngày (không giới hạn đơn)",
       "Quản lý tối đa 3 gian hàng độc lập (Shopee + TikTok)",
       "Lưu riêng Bảng giá vốn SKU cho từng gian hàng",
       "Theo dõi tiến độ Ticket hoàn tiền (Đã gửi / Đã hoàn)",
@@ -98,6 +99,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     tagline: "Dành cho kế toán dịch vụ TMĐT & đội vận hành nhiều gian hàng",
     features: [
       "Toàn bộ tính năng gói Pro không giới hạn đơn",
+      "Bắt đơn giao xong bị giam tiền quá 15 ngày cho mọi gian hàng",
       "Quản lý tối đa 15 gian hàng độc lập cho nhiều khách",
       "Độc quyền: Xuất Báo cáo Excel Gộp toàn bộ gian hàng (3 Sheet)",
       "Độc quyền: White-label in tên công ty/kế toán lên file Excel gửi khách",

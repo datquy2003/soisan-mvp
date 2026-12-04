@@ -31,6 +31,138 @@ const LOCAL_ORDERS_PREFIX = "soisan_local_orders_v1_";
 const LOCAL_SKU_PREFIX = "soisan_local_sku_v1_";
 const LOCAL_PROFILE_KEY = "soisan_local_profile_v1";
 
+// ============================================================================
+// Lightweight SWR In-Memory Cache & In-Flight Request Deduplicator (0ms Tab Switch!)
+// ============================================================================
+const CACHE_FRESH_TTL_MS = 15_000;
+
+interface CacheEntry<T> {
+  value: T;
+  fetchedAt: number;
+}
+
+export interface ShopSkuCostRow {
+  skuCode: string;
+  productName: string;
+  costPrice: number;
+  updatedAt: string;
+}
+
+export interface BillingPricingContext {
+  eligibleForFirstMonthPromo: boolean;
+  prorationCtx: ActiveProProrationContext | null;
+}
+
+let profileCache: CacheEntry<UserProfile | null> | null = null;
+let shopsCache: CacheEntry<ShopRecord[]> | null = null;
+let sessionsCache: CacheEntry<AuditSessionRecord[]> | null = null;
+let billingCtxCache: CacheEntry<BillingPricingContext> | null = null;
+const shopSessionsCache = new Map<string, CacheEntry<AuditSessionRecord[]>>();
+const shopSkuRowsCache = new Map<string, CacheEntry<ShopSkuCostRow[]>>();
+const shopSkuMapCache = new Map<string, CacheEntry<Record<string, number>>>();
+const sessionDetailCache = new Map<
+  string,
+  CacheEntry<{ session: AuditSessionRecord; orders: SavedOrderRecord[] }>
+>();
+
+const inFlightMap = new Map<string, Promise<unknown>>();
+let authListenerBound = false;
+
+function isFresh<T>(entry: CacheEntry<T> | null | undefined): boolean {
+  return Boolean(entry && Date.now() - entry.fetchedAt < CACHE_FRESH_TTL_MS);
+}
+
+function dedupeRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlightMap.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const p = fn().finally(() => {
+    inFlightMap.delete(key);
+  });
+  inFlightMap.set(key, p);
+  return p;
+}
+
+export function invalidateAllClientCaches(): void {
+  profileCache = null;
+  shopsCache = null;
+  sessionsCache = null;
+  billingCtxCache = null;
+  shopSessionsCache.clear();
+  shopSkuRowsCache.clear();
+  shopSkuMapCache.clear();
+  sessionDetailCache.clear();
+}
+
+export function invalidateBillingAndProfileCache(): void {
+  profileCache = null;
+  billingCtxCache = null;
+}
+
+function ensureAuthCacheGuard(): void {
+  if (authListenerBound || typeof window === "undefined") return;
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return;
+  authListenerBound = true;
+  let lastUid: string | null | undefined = undefined;
+  supabase.auth.onAuthStateChange((event, session) => {
+    const nextUid = session?.user?.id ?? null;
+    if (
+      event === "SIGNED_OUT" ||
+      event === "USER_UPDATED" ||
+      (lastUid !== undefined && lastUid !== nextUid)
+    ) {
+      invalidateAllClientCaches();
+    }
+    lastUid = nextUid;
+  });
+}
+
+// Synchronous 0ms cache readers for instant React initial state on tab switches
+export function peekCachedProfile(): UserProfile | null {
+  return profileCache?.value ?? null;
+}
+
+export function peekCachedShops(): ShopRecord[] | null {
+  return shopsCache?.value ?? null;
+}
+
+export function peekCachedSessions(): AuditSessionRecord[] | null {
+  return sessionsCache?.value ?? null;
+}
+
+export function peekCachedShopSessions(
+  shopId: string
+): AuditSessionRecord[] | null {
+  const direct = shopSessionsCache.get(shopId)?.value;
+  if (direct) return direct;
+  if (sessionsCache?.value) {
+    return sessionsCache.value.filter((s) => s.shopId === shopId);
+  }
+  return null;
+}
+
+export function peekCachedShopById(shopId: string): ShopRecord | null {
+  return shopsCache?.value.find((s) => s.id === shopId) ?? null;
+}
+
+export function peekCachedShopSkuRows(shopId: string): ShopSkuCostRow[] | null {
+  return shopSkuRowsCache.get(shopId)?.value ?? null;
+}
+
+export function peekCachedSessionDetail(sessionId: string): {
+  session: AuditSessionRecord;
+  orders: SavedOrderRecord[];
+} | null {
+  return sessionDetailCache.get(sessionId)?.value ?? null;
+}
+
+export function peekCachedBillingContext(): BillingPricingContext | null {
+  return billingCtxCache?.value ?? null;
+}
+
+// ============================================================================
+// Storage Helpers
+// ============================================================================
 function safeReadJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
@@ -61,7 +193,43 @@ export function getStorageMode(): "supabase" | "local_demo" {
   return isSupabaseConfigured() ? "supabase" : "local_demo";
 }
 
-export async function getCurrentProfile(): Promise<UserProfile | null> {
+function mapAuditSessionRow(row: Record<string, unknown>): AuditSessionRecord {
+  const shopJoin = row.shops as { name?: string } | null;
+  return {
+    id: String(row.id),
+    shopId: (row.shop_id as string | null) ?? null,
+    shopName: shopJoin?.name,
+    userId: String(row.user_id),
+    platform: row.platform as Platform,
+    fileName: String(row.file_name),
+    periodStart: (row.period_start as string | null) ?? null,
+    periodEnd: (row.period_end as string | null) ?? null,
+    totalOrders: Number(row.total_orders ?? 0),
+    completedOrders: Number(row.completed_orders ?? 0),
+    returnedOrders: Number(row.returned_orders ?? 0),
+    totalGmv: Number(row.total_gmv ?? 0),
+    totalSellerVoucher: Number(row.total_seller_voucher ?? 0),
+    totalFees: Number(row.total_fees ?? 0),
+    totalAffiliateFee: Number(row.total_affiliate_fee ?? 0),
+    totalShippingLoss: Number(row.total_shipping_loss ?? 0),
+    totalTaxWithheld: Number(row.total_tax_withheld ?? 0),
+    totalNetPayout: Number(row.total_net_payout ?? 0),
+    totalCogs: Number(row.total_cogs ?? 0),
+    adSpend: Number(row.ad_spend ?? 0),
+    totalNetProfit: Number(row.total_net_profit ?? 0),
+    flaggedOrdersCount: Number(row.flagged_orders_count ?? 0),
+    potentialLeakAmount: Number(row.potential_leak_amount ?? 0),
+    createdAt: String(row.created_at),
+  };
+}
+
+// ============================================================================
+// Profile & Auth
+// ============================================================================
+export async function getCurrentProfile(opts?: {
+  forceRefresh?: boolean;
+}): Promise<UserProfile | null> {
+  ensureAuthCacheGuard();
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const localProf = safeReadJson<UserProfile>(LOCAL_PROFILE_KEY, {
@@ -92,68 +260,87 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
         monthlyOrderLimit: 100,
       };
       safeWriteJson(LOCAL_PROFILE_KEY, downgraded);
+      profileCache = { value: downgraded, fetchedAt: Date.now() };
       return downgraded;
     }
+    profileCache = { value: localProf, fetchedAt: Date.now() };
     return localProf;
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!opts?.forceRefresh && profileCache && isFresh(profileCache)) {
+    return profileCache.value;
+  }
 
-  const { data } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
+  return dedupeRequest("getCurrentProfile", async () => {
+    // Use local session read (~0.5ms) instead of extra remote auth.getUser() roundtrip;
+    // PostgREST RLS still cryptographically verifies the JWT on the profiles SELECT!
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const user = session?.user ?? null;
+    if (!user) {
+      profileCache = { value: null, fetchedAt: Date.now() };
+      return null;
+    }
 
-  if (!data) {
-    return {
-      id: user.id,
-      email: user.email ?? "",
-      fullName:
-        (user.user_metadata?.full_name as string | undefined) ??
-        (user.email?.split("@")[0] || "Chủ Shop"),
-      role: "user",
-      isBanned: false,
-      planTier: "free",
-      monthlyOrderLimit: 100,
-      agencyBrandName: "",
-      planStartedAt: null,
-      planExpiresAt: null,
-      hasUsedFirstMonthPromo: false,
-      createdAt: user.created_at,
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+
+    if (!data) {
+      const fallback: UserProfile = {
+        id: user.id,
+        email: user.email ?? "",
+        fullName:
+          (user.user_metadata?.full_name as string | undefined) ??
+          (user.email?.split("@")[0] || "Chủ Shop"),
+        role: "user",
+        isBanned: false,
+        planTier: "free",
+        monthlyOrderLimit: 100,
+        agencyBrandName: "",
+        planStartedAt: null,
+        planExpiresAt: null,
+        hasUsedFirstMonthPromo: false,
+        createdAt: user.created_at,
+      };
+      profileCache = { value: fallback, fetchedAt: Date.now() };
+      return fallback;
+    }
+
+    const evalCloud = evaluatePlanExpiry({
+      planTier: data.plan_tier,
+      role: data.role ?? "user",
+      planExpiresAt: data.plan_expires_at ?? null,
+    });
+
+    // Auto-sync DB if subscription expired to the second!
+    if (evalCloud.isExpired && typeof window !== "undefined") {
+      void fetch("/api/subscriptions/sync-expiry", { method: "POST" }).catch(
+        () => undefined
+      );
+    }
+
+    const resolved: UserProfile = {
+      id: data.id,
+      email: data.email,
+      fullName: data.full_name ?? data.email.split("@")[0],
+      role: data.role ?? "user",
+      isBanned: Boolean(data.is_banned),
+      planTier: evalCloud.effectiveTier,
+      monthlyOrderLimit: evalCloud.isExpired ? 100 : data.monthly_order_limit,
+      agencyBrandName: data.agency_brand_name ?? "",
+      planStartedAt: data.plan_started_at ?? null,
+      planExpiresAt: data.plan_expires_at ?? null,
+      hasUsedFirstMonthPromo: Boolean(data.has_used_first_month_promo),
+      createdAt: data.created_at,
     };
-  }
 
-  const evalCloud = evaluatePlanExpiry({
-    planTier: data.plan_tier,
-    role: data.role ?? "user",
-    planExpiresAt: data.plan_expires_at ?? null,
+    profileCache = { value: resolved, fetchedAt: Date.now() };
+    return resolved;
   });
-
-  // Auto-sync DB if subscription expired to the second!
-  if (evalCloud.isExpired && typeof window !== "undefined") {
-    void fetch("/api/subscriptions/sync-expiry", { method: "POST" }).catch(
-      () => undefined
-    );
-  }
-
-  return {
-    id: data.id,
-    email: data.email,
-    fullName: data.full_name ?? data.email.split("@")[0],
-    role: data.role ?? "user",
-    isBanned: Boolean(data.is_banned),
-    planTier: evalCloud.effectiveTier,
-    monthlyOrderLimit: evalCloud.isExpired ? 100 : data.monthly_order_limit,
-    agencyBrandName: data.agency_brand_name ?? "",
-    planStartedAt: data.plan_started_at ?? null,
-    planExpiresAt: data.plan_expires_at ?? null,
-    hasUsedFirstMonthPromo: Boolean(data.has_used_first_month_promo),
-    createdAt: data.created_at,
-  };
 }
 
 export async function updateAgencyBrandName(brandName: string): Promise<void> {
@@ -175,14 +362,17 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
   if (!supabase) {
     const cur = await getCurrentProfile();
     if (cur) {
-      safeWriteJson(LOCAL_PROFILE_KEY, { ...cur, agencyBrandName: trimmed });
+      const updated = { ...cur, agencyBrandName: trimmed };
+      safeWriteJson(LOCAL_PROFILE_KEY, updated);
+      profileCache = { value: updated, fetchedAt: Date.now() };
     }
     return;
   }
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) throw new Error("Bạn cần đăng nhập để lưu tên thương hiệu.");
 
   const { error } = await supabase
@@ -193,35 +383,59 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
   if (error) {
     throw new Error(error.message);
   }
+
+  if (profileCache?.value) {
+    profileCache = {
+      value: { ...profileCache.value, agencyBrandName: trimmed },
+      fetchedAt: Date.now(),
+    };
+  }
 }
 
 export async function signOutUser(): Promise<void> {
+  invalidateAllClientCaches();
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
     await supabase.auth.signOut();
   }
 }
 
-export async function listShops(): Promise<ShopRecord[]> {
+// ============================================================================
+// Shops & SKU Costs
+// ============================================================================
+export async function listShops(opts?: {
+  forceRefresh?: boolean;
+}): Promise<ShopRecord[]> {
+  ensureAuthCacheGuard();
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    return safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    const local = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    shopsCache = { value: local, fetchedAt: Date.now() };
+    return local;
   }
 
-  const { data, error } = await supabase
-    .from("shops")
-    .select("*")
-    .order("created_at", { ascending: false });
+  if (!opts?.forceRefresh && shopsCache && isFresh(shopsCache)) {
+    return shopsCache.value;
+  }
 
-  if (error || !data) return [];
-  return data.map((row) => ({
-    id: row.id,
-    userId: row.user_id,
-    name: row.name,
-    platform: row.platform,
-    customColumnMap: (row.custom_column_map ?? {}) as Partial<ColumnMapping>,
-    createdAt: row.created_at,
-  }));
+  return dedupeRequest("listShops", async () => {
+    const { data, error } = await supabase
+      .from("shops")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error || !data) return shopsCache?.value ?? [];
+    const mapped: ShopRecord[] = data.map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      name: row.name,
+      platform: row.platform,
+      customColumnMap: (row.custom_column_map ?? {}) as Partial<ColumnMapping>,
+      createdAt: row.created_at,
+    }));
+    shopsCache = { value: mapped, fetchedAt: Date.now() };
+    return mapped;
+  });
 }
 
 export async function createShop(
@@ -236,7 +450,7 @@ export async function createShop(
   // Enforce maxShops tier quota (Free: 1, Pro: 3, Agency: 15)
   const [profile, existingShops] = await Promise.all([
     getCurrentProfile(),
-    listShops(),
+    listShops({ forceRefresh: true }),
   ]);
   const tier = profile?.planTier ?? "free";
   const maxShops =
@@ -259,13 +473,16 @@ export async function createShop(
       customColumnMap: {},
       createdAt: new Date().toISOString(),
     };
-    safeWriteJson(LOCAL_SHOPS_KEY, [created, ...shops]);
+    const next = [created, ...shops];
+    safeWriteJson(LOCAL_SHOPS_KEY, next);
+    shopsCache = { value: next, fetchedAt: Date.now() };
     return created;
   }
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) throw new Error("Bạn cần đăng nhập để tạo Shop.");
 
   const { data, error } = await supabase
@@ -283,7 +500,7 @@ export async function createShop(
     throw new Error(error?.message ?? "Không thể tạo Shop mới.");
   }
 
-  return {
+  const created: ShopRecord = {
     id: data.id,
     userId: data.user_id,
     name: data.name,
@@ -291,54 +508,68 @@ export async function createShop(
     customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
     createdAt: data.created_at,
   };
+
+  shopsCache = {
+    value: [created, ...(shopsCache?.value ?? [])],
+    fetchedAt: Date.now(),
+  };
+  return created;
 }
 
 export async function deleteShop(shopId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const shops = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
-    safeWriteJson(
-      LOCAL_SHOPS_KEY,
-      shops.filter((s) => s.id !== shopId)
-    );
+    const next = shops.filter((s) => s.id !== shopId);
+    safeWriteJson(LOCAL_SHOPS_KEY, next);
+    shopsCache = { value: next, fetchedAt: Date.now() };
     return;
   }
   await supabase.from("shops").delete().eq("id", shopId);
+  if (shopsCache?.value) {
+    shopsCache = {
+      value: shopsCache.value.filter((s) => s.id !== shopId),
+      fetchedAt: Date.now(),
+    };
+  }
+  shopSessionsCache.delete(shopId);
+  shopSkuRowsCache.delete(shopId);
+  shopSkuMapCache.delete(shopId);
+  sessionsCache = null;
 }
 
 export async function getShopById(shopId: string): Promise<ShopRecord | null> {
+  const cached = shopsCache?.value.find((s) => s.id === shopId);
+  if (cached) return cached;
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const shops = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
     return shops.find((s) => s.id === shopId) ?? null;
   }
 
-  const { data, error } = await supabase
-    .from("shops")
-    .select("*")
-    .eq("id", shopId)
-    .single();
+  return dedupeRequest(`getShopById:${shopId}`, async () => {
+    const { data, error } = await supabase
+      .from("shops")
+      .select("*")
+      .eq("id", shopId)
+      .single();
 
-  if (error || !data) return null;
-  return {
-    id: data.id,
-    userId: data.user_id,
-    name: data.name,
-    platform: data.platform,
-    customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
-    createdAt: data.created_at,
-  };
-}
-
-export interface ShopSkuCostRow {
-  skuCode: string;
-  productName: string;
-  costPrice: number;
-  updatedAt: string;
+    if (error || !data) return null;
+    return {
+      id: data.id,
+      userId: data.user_id,
+      name: data.name,
+      platform: data.platform,
+      customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
+      createdAt: data.created_at,
+    };
+  });
 }
 
 export async function listShopSkuCostRows(
-  shopId: string
+  shopId: string,
+  opts?: { forceRefresh?: boolean }
 ): Promise<ShopSkuCostRow[]> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
@@ -360,19 +591,33 @@ export async function listShopSkuCostRows(
       .sort((a, b) => a.skuCode.localeCompare(b.skuCode));
   }
 
-  const { data, error } = await supabase
-    .from("sku_costs")
-    .select("sku_code, product_name, cost_price, updated_at")
-    .eq("shop_id", shopId)
-    .order("sku_code", { ascending: true });
+  const cached = shopSkuRowsCache.get(shopId);
+  if (!opts?.forceRefresh && cached && isFresh(cached)) {
+    return cached.value;
+  }
 
-  if (error || !data) return [];
-  return data.map((row) => ({
-    skuCode: row.sku_code,
-    productName: row.product_name ?? row.sku_code,
-    costPrice: Number(row.cost_price),
-    updatedAt: row.updated_at,
-  }));
+  return dedupeRequest(`listShopSkuCostRows:${shopId}`, async () => {
+    const { data, error } = await supabase
+      .from("sku_costs")
+      .select("sku_code, product_name, cost_price, updated_at")
+      .eq("shop_id", shopId)
+      .order("sku_code", { ascending: true });
+
+    if (error || !data) return cached?.value ?? [];
+    const rows = data.map((row) => ({
+      skuCode: row.sku_code,
+      productName: row.product_name ?? row.sku_code,
+      costPrice: Number(row.cost_price),
+      updatedAt: row.updated_at,
+    }));
+    shopSkuRowsCache.set(shopId, { value: rows, fetchedAt: Date.now() });
+
+    const map: Record<string, number> = {};
+    for (const r of rows) map[r.skuCode] = r.costPrice;
+    shopSkuMapCache.set(shopId, { value: map, fetchedAt: Date.now() });
+
+    return rows;
+  });
 }
 
 export async function deleteShopSkuCost(
@@ -408,6 +653,9 @@ export async function deleteShopSkuCost(
     .delete()
     .eq("shop_id", shopId)
     .eq("sku_code", skuCode);
+
+  shopSkuRowsCache.delete(shopId);
+  shopSkuMapCache.delete(shopId);
 }
 
 export async function getShopSkuCosts(
@@ -421,17 +669,25 @@ export async function getShopSkuCosts(
     );
   }
 
-  const { data, error } = await supabase
-    .from("sku_costs")
-    .select("sku_code, cost_price")
-    .eq("shop_id", shopId);
-
-  if (error || !data) return {};
-  const map: Record<string, number> = {};
-  for (const row of data) {
-    map[row.sku_code] = Number(row.cost_price);
+  const cached = shopSkuMapCache.get(shopId);
+  if (cached && isFresh(cached)) {
+    return cached.value;
   }
-  return map;
+
+  return dedupeRequest(`getShopSkuCosts:${shopId}`, async () => {
+    const { data, error } = await supabase
+      .from("sku_costs")
+      .select("sku_code, cost_price")
+      .eq("shop_id", shopId);
+
+    if (error || !data) return cached?.value ?? {};
+    const map: Record<string, number> = {};
+    for (const row of data) {
+      map[row.sku_code] = Number(row.cost_price);
+    }
+    shopSkuMapCache.set(shopId, { value: map, fetchedAt: Date.now() });
+    return map;
+  });
 }
 
 export async function upsertShopSkuCosts(
@@ -473,8 +729,9 @@ export async function upsertShopSkuCosts(
   }
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) return;
 
   const entries = Object.entries(costs).map(([skuCode, costPrice]) => ({
@@ -490,8 +747,14 @@ export async function upsertShopSkuCosts(
   await supabase
     .from("sku_costs")
     .upsert(entries, { onConflict: "shop_id,sku_code" });
+
+  shopSkuRowsCache.delete(shopId);
+  shopSkuMapCache.delete(shopId);
 }
 
+// ============================================================================
+// Audit Sessions & Orders
+// ============================================================================
 export async function saveAuditSession(params: {
   shopId: string | null;
   shopName?: string;
@@ -504,7 +767,7 @@ export async function saveAuditSession(params: {
   // Enforce maxSavedSessions quota (Free: 2, Pro/Agency: unlimited)
   const [profile, existingSessions] = await Promise.all([
     getCurrentProfile(),
-    listAuditSessions(),
+    listAuditSessions({ forceRefresh: true }),
   ]);
   const tier = profile?.planTier ?? "free";
   const maxSaved =
@@ -547,7 +810,9 @@ export async function saveAuditSession(params: {
     };
 
     const existing = safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
-    safeWriteJson(LOCAL_SESSIONS_KEY, [record, ...existing]);
+    const next = [record, ...existing];
+    safeWriteJson(LOCAL_SESSIONS_KEY, next);
+    sessionsCache = { value: next, fetchedAt: Date.now() };
 
     const savedOrders: SavedOrderRecord[] = orders.map((o) => ({
       id: randomId(),
@@ -578,13 +843,19 @@ export async function saveAuditSession(params: {
       ticketStatus: "open",
     }));
     safeWriteJson(`${LOCAL_ORDERS_PREFIX}${id}`, savedOrders);
+    sessionDetailCache.set(id, {
+      value: { session: record, orders: savedOrders },
+      fetchedAt: Date.now(),
+    });
     return record;
   }
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Vui lòng đăng nhập để lưu phiên đối soát lên Cloud.");
+    data: { session: authSession },
+  } = await supabase.auth.getSession();
+  const user = authSession?.user;
+  if (!user)
+    throw new Error("Vui lòng đăng nhập để lưu phiên đối soát lên Cloud.");
 
   const { data: sessionRow, error: sessionErr } = await supabase
     .from("audit_sessions")
@@ -658,7 +929,7 @@ export async function saveAuditSession(params: {
     }
   }
 
-  return {
+  const createdRecord: AuditSessionRecord = {
     id: sessionRow.id,
     shopId: sessionRow.shop_id,
     shopName,
@@ -684,50 +955,87 @@ export async function saveAuditSession(params: {
     potentialLeakAmount: Number(sessionRow.potential_leak_amount),
     createdAt: sessionRow.created_at,
   };
-}
 
-export async function listAuditSessions(): Promise<AuditSessionRecord[]> {
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    return safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
+  if (sessionsCache?.value) {
+    sessionsCache = {
+      value: [createdRecord, ...sessionsCache.value],
+      fetchedAt: Date.now(),
+    };
+  }
+  if (shopId) {
+    shopSessionsCache.delete(shopId);
   }
 
-  const { data, error } = await supabase
-    .from("audit_sessions")
-    .select("*, shops(name)")
-    .order("created_at", { ascending: false })
-    .limit(50);
+  return createdRecord;
+}
 
-  if (error || !data) return [];
+export async function listAuditSessions(opts?: {
+  forceRefresh?: boolean;
+  limit?: number;
+}): Promise<AuditSessionRecord[]> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const local = safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
+    sessionsCache = { value: local, fetchedAt: Date.now() };
+    return local;
+  }
 
-  return data.map((row) => {
-    const shopJoin = row.shops as { name?: string } | null;
-    return {
-      id: row.id,
-      shopId: row.shop_id,
-      shopName: shopJoin?.name,
-      userId: row.user_id,
-      platform: row.platform,
-      fileName: row.file_name,
-      periodStart: row.period_start,
-      periodEnd: row.period_end,
-      totalOrders: row.total_orders,
-      completedOrders: row.completed_orders,
-      returnedOrders: row.returned_orders,
-      totalGmv: Number(row.total_gmv),
-      totalSellerVoucher: Number(row.total_seller_voucher),
-      totalFees: Number(row.total_fees),
-      totalAffiliateFee: Number(row.total_affiliate_fee),
-      totalShippingLoss: Number(row.total_shipping_loss),
-      totalTaxWithheld: Number(row.total_tax_withheld),
-      totalNetPayout: Number(row.total_net_payout),
-      totalCogs: Number(row.total_cogs),
-      adSpend: Number(row.ad_spend),
-      totalNetProfit: Number(row.total_net_profit),
-      flaggedOrdersCount: row.flagged_orders_count,
-      potentialLeakAmount: Number(row.potential_leak_amount),
-      createdAt: row.created_at,
-    };
+  if (!opts?.forceRefresh && sessionsCache && isFresh(sessionsCache)) {
+    return sessionsCache.value;
+  }
+
+  const limit = opts?.limit ?? 200;
+  return dedupeRequest(`listAuditSessions:${limit}`, async () => {
+    const { data, error } = await supabase
+      .from("audit_sessions")
+      .select("*, shops(name)")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error || !data) return sessionsCache?.value ?? [];
+    const mapped = data.map((row) =>
+      mapAuditSessionRow(row as Record<string, unknown>)
+    );
+    sessionsCache = { value: mapped, fetchedAt: Date.now() };
+    return mapped;
+  });
+}
+
+/**
+ * Targeted query filtering directly by shop_id in Postgres (uses idx_audit_sessions_shop_created).
+ */
+export async function listAuditSessionsByShop(
+  shopId: string,
+  opts?: { forceRefresh?: boolean }
+): Promise<AuditSessionRecord[]> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const all =
+      typeof window === "undefined" && sessionsCache?.value
+        ? sessionsCache.value
+        : safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
+    return all.filter((s) => s.shopId === shopId);
+  }
+
+  const cached = shopSessionsCache.get(shopId);
+  if (!opts?.forceRefresh && cached && isFresh(cached)) {
+    return cached.value;
+  }
+
+  return dedupeRequest(`listAuditSessionsByShop:${shopId}`, async () => {
+    const { data, error } = await supabase
+      .from("audit_sessions")
+      .select("*, shops(name)")
+      .eq("shop_id", shopId)
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    if (error || !data) return cached?.value ?? [];
+    const mapped = data.map((row) =>
+      mapAuditSessionRow(row as Record<string, unknown>)
+    );
+    shopSessionsCache.set(shopId, { value: mapped, fetchedAt: Date.now() });
+    return mapped;
   });
 }
 
@@ -735,10 +1043,10 @@ export async function deleteAuditSession(sessionId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const sessions = safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
-    safeWriteJson(
-      LOCAL_SESSIONS_KEY,
-      sessions.filter((s) => s.id !== sessionId)
-    );
+    const next = sessions.filter((s) => s.id !== sessionId);
+    safeWriteJson(LOCAL_SESSIONS_KEY, next);
+    sessionsCache = { value: next, fetchedAt: Date.now() };
+    sessionDetailCache.delete(sessionId);
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(`${LOCAL_ORDERS_PREFIX}${sessionId}`);
     }
@@ -746,9 +1054,25 @@ export async function deleteAuditSession(sessionId: string): Promise<void> {
   }
 
   await supabase.from("audit_sessions").delete().eq("id", sessionId);
+  if (sessionsCache?.value) {
+    sessionsCache = {
+      value: sessionsCache.value.filter((s) => s.id !== sessionId),
+      fetchedAt: Date.now(),
+    };
+  }
+  for (const [k, entry] of shopSessionsCache.entries()) {
+    shopSessionsCache.set(k, {
+      value: entry.value.filter((s) => s.id !== sessionId),
+      fetchedAt: entry.fetchedAt,
+    });
+  }
+  sessionDetailCache.delete(sessionId);
 }
 
-export async function getAuditSessionDetail(sessionId: string): Promise<{
+export async function getAuditSessionDetail(
+  sessionId: string,
+  opts?: { forceRefresh?: boolean }
+): Promise<{
   session: AuditSessionRecord;
   orders: SavedOrderRecord[];
 } | null> {
@@ -764,79 +1088,62 @@ export async function getAuditSessionDetail(sessionId: string): Promise<{
     return { session, orders };
   }
 
-  const { data: sessionRow, error: sErr } = await supabase
-    .from("audit_sessions")
-    .select("*, shops(name)")
-    .eq("id", sessionId)
-    .single();
+  const cached = sessionDetailCache.get(sessionId);
+  if (!opts?.forceRefresh && cached && isFresh(cached)) {
+    return cached.value;
+  }
 
-  if (sErr || !sessionRow) return null;
+  return dedupeRequest(`getAuditSessionDetail:${sessionId}`, async () => {
+    const [sessionRes, ordersRes] = await Promise.all([
+      supabase
+        .from("audit_sessions")
+        .select("*, shops(name)")
+        .eq("id", sessionId)
+        .single(),
+      supabase
+        .from("reconciled_orders")
+        .select("*")
+        .eq("session_id", sessionId)
+        .order("estimated_leak_amount", { ascending: false }),
+    ]);
 
-  const { data: orderRows } = await supabase
-    .from("reconciled_orders")
-    .select("*")
-    .eq("session_id", sessionId)
-    .order("estimated_leak_amount", { ascending: false });
+    const sessionRow = sessionRes.data;
+    if (sessionRes.error || !sessionRow) return null;
 
-  const shopJoin = sessionRow.shops as { name?: string } | null;
+    const session = mapAuditSessionRow(sessionRow as Record<string, unknown>);
+    const orders: SavedOrderRecord[] = (ordersRes.data ?? []).map((r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      orderId: r.order_id,
+      skuCode: r.sku_code,
+      productName: r.product_name ?? r.sku_code,
+      quantity: r.quantity,
+      orderStatus: r.order_status,
+      rawStatus: r.raw_status ?? "Hoàn thành",
+      orderDate: r.order_date ?? "",
+      settlementDate: r.settlement_date ?? "",
+      gmv: Number(r.gmv),
+      sellerVoucher: Number(r.seller_voucher),
+      platformFeeFixed: Number(r.platform_fee_fixed),
+      platformFeePayment: Number(r.platform_fee_payment),
+      platformFeeService: Number(r.platform_fee_service),
+      platformFeeInfra: Number(r.platform_fee_infra),
+      totalPlatformFees: Number(r.total_platform_fees),
+      affiliateFee: Number(r.affiliate_fee),
+      shippingDiff: Number(r.shipping_diff),
+      taxWithheld: Number(r.tax_withheld),
+      netPayout: Number(r.net_payout),
+      cogs: Number(r.cogs),
+      netProfit: Number(r.net_profit),
+      flags: Array.isArray(r.flags) ? r.flags : [],
+      estimatedLeakAmount: Number(r.estimated_leak_amount),
+      ticketStatus: r.ticket_status ?? "open",
+    }));
 
-  const session: AuditSessionRecord = {
-    id: sessionRow.id,
-    shopId: sessionRow.shop_id,
-    shopName: shopJoin?.name,
-    userId: sessionRow.user_id,
-    platform: sessionRow.platform,
-    fileName: sessionRow.file_name,
-    periodStart: sessionRow.period_start,
-    periodEnd: sessionRow.period_end,
-    totalOrders: sessionRow.total_orders,
-    completedOrders: sessionRow.completed_orders,
-    returnedOrders: sessionRow.returned_orders,
-    totalGmv: Number(sessionRow.total_gmv),
-    totalSellerVoucher: Number(sessionRow.total_seller_voucher),
-    totalFees: Number(sessionRow.total_fees),
-    totalAffiliateFee: Number(sessionRow.total_affiliate_fee),
-    totalShippingLoss: Number(sessionRow.total_shipping_loss),
-    totalTaxWithheld: Number(sessionRow.total_tax_withheld),
-    totalNetPayout: Number(sessionRow.total_net_payout),
-    totalCogs: Number(sessionRow.total_cogs),
-    adSpend: Number(sessionRow.ad_spend),
-    totalNetProfit: Number(sessionRow.total_net_profit),
-    flaggedOrdersCount: sessionRow.flagged_orders_count,
-    potentialLeakAmount: Number(sessionRow.potential_leak_amount),
-    createdAt: sessionRow.created_at,
-  };
-
-  const orders: SavedOrderRecord[] = (orderRows ?? []).map((r) => ({
-    id: r.id,
-    sessionId: r.session_id,
-    orderId: r.order_id,
-    skuCode: r.sku_code,
-    productName: r.product_name ?? r.sku_code,
-    quantity: r.quantity,
-    orderStatus: r.order_status,
-    rawStatus: r.raw_status ?? "Hoàn thành",
-    orderDate: r.order_date ?? "",
-    settlementDate: r.settlement_date ?? "",
-    gmv: Number(r.gmv),
-    sellerVoucher: Number(r.seller_voucher),
-    platformFeeFixed: Number(r.platform_fee_fixed),
-    platformFeePayment: Number(r.platform_fee_payment),
-    platformFeeService: Number(r.platform_fee_service),
-    platformFeeInfra: Number(r.platform_fee_infra),
-    totalPlatformFees: Number(r.total_platform_fees),
-    affiliateFee: Number(r.affiliate_fee),
-    shippingDiff: Number(r.shipping_diff),
-    taxWithheld: Number(r.tax_withheld),
-    netPayout: Number(r.net_payout),
-    cogs: Number(r.cogs),
-    netProfit: Number(r.net_profit),
-    flags: Array.isArray(r.flags) ? r.flags : [],
-    estimatedLeakAmount: Number(r.estimated_leak_amount),
-    ticketStatus: r.ticket_status ?? "open",
-  }));
-
-  return { session, orders };
+    const detail = { session, orders };
+    sessionDetailCache.set(sessionId, { value: detail, fetchedAt: Date.now() });
+    return detail;
+  });
 }
 
 export async function updateOrderTicketStatus(
@@ -874,12 +1181,27 @@ export async function updateOrderTicketStatus(
     .from("reconciled_orders")
     .update({ ticket_status: ticketStatus })
     .eq("id", orderRowId);
+
+  const cached = sessionDetailCache.get(sessionId);
+  if (cached) {
+    sessionDetailCache.set(sessionId, {
+      value: {
+        session: cached.value.session,
+        orders: cached.value.orders.map((o) =>
+          o.id === orderRowId ? { ...o, ticketStatus } : o
+        ),
+      },
+      fetchedAt: Date.now(),
+    });
+  }
 }
 
-export async function fetchBillingPricingContext(): Promise<{
-  eligibleForFirstMonthPromo: boolean;
-  prorationCtx: ActiveProProrationContext | null;
-}> {
+// ============================================================================
+// Billing & Subscriptions
+// ============================================================================
+export async function fetchBillingPricingContext(opts?: {
+  forceRefresh?: boolean;
+}): Promise<BillingPricingContext> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const prof = await getCurrentProfile();
@@ -898,22 +1220,35 @@ export async function fetchBillingPricingContext(): Promise<{
     };
   }
 
-  try {
-    const res = await fetch("/api/subscriptions/checkout", {
-      cache: "no-store",
-    });
-    const data = (await res.json()) as {
-      ok: boolean;
-      eligibleForFirstMonthPromo?: boolean;
-      prorationCtx?: ActiveProProrationContext | null;
-    };
-    return {
-      eligibleForFirstMonthPromo: data.eligibleForFirstMonthPromo ?? false,
-      prorationCtx: data.prorationCtx ?? null,
-    };
-  } catch {
-    return { eligibleForFirstMonthPromo: false, prorationCtx: null };
+  if (!opts?.forceRefresh && billingCtxCache && isFresh(billingCtxCache)) {
+    return billingCtxCache.value;
   }
+
+  return dedupeRequest("fetchBillingPricingContext", async () => {
+    try {
+      const res = await fetch("/api/subscriptions/checkout", {
+        cache: "no-store",
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        eligibleForFirstMonthPromo?: boolean;
+        prorationCtx?: ActiveProProrationContext | null;
+      };
+      const resolved: BillingPricingContext = {
+        eligibleForFirstMonthPromo: data.eligibleForFirstMonthPromo ?? false,
+        prorationCtx: data.prorationCtx ?? null,
+      };
+      billingCtxCache = { value: resolved, fetchedAt: Date.now() };
+      return resolved;
+    } catch {
+      return (
+        billingCtxCache?.value ?? {
+          eligibleForFirstMonthPromo: false,
+          prorationCtx: null,
+        }
+      );
+    }
+  });
 }
 
 export async function fetchFirstMonthPromoEligibility(): Promise<boolean> {
@@ -980,7 +1315,13 @@ export async function checkSubscriptionStatus(
     .eq("payment_ref", paymentRef)
     .single();
 
-  return (data?.status as "pending" | "active" | "expired" | "cancelled") ?? "pending";
+  const status =
+    (data?.status as "pending" | "active" | "expired" | "cancelled") ??
+    "pending";
+  if (status === "active") {
+    invalidateBillingAndProfileCache();
+  }
+  return status;
 }
 
 export function simulateLocalProUpgrade(
@@ -1021,5 +1362,7 @@ export function simulateLocalProUpgrade(
     hasUsedFirstMonthPromo: true,
   };
   safeWriteJson(LOCAL_PROFILE_KEY, upgraded);
+  profileCache = { value: upgraded, fetchedAt: Date.now() };
+  billingCtxCache = null;
   return upgraded;
 }

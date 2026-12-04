@@ -20,11 +20,6 @@ import {
   Eye,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import {
-  downloadSampleExcel,
-  downloadSampleOrderReportExcel,
-  downloadSampleSkuCogsExcel,
-} from "@/lib/samples/generator";
 
 type GuideSection = "all" | "steps" | "export" | "features" | "faq";
 
@@ -354,7 +349,11 @@ export default function UserGuidePage() {
               </div>
               <button
                 type="button"
-                onClick={() => downloadSampleSkuCogsExcel()}
+                onClick={() =>
+                  void import("@/lib/samples/generator").then((m) =>
+                    m.downloadSampleSkuCogsExcel()
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
                 <Download className="h-3.5 w-3.5 text-emerald-600" />
@@ -377,7 +376,11 @@ export default function UserGuidePage() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => downloadSampleExcel(p.sampleCode)}
+                        onClick={() =>
+                          void import("@/lib/samples/generator").then((m) =>
+                            m.downloadSampleExcel(p.sampleCode)
+                          )
+                        }
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         <Download className="h-3 w-3" />
@@ -386,7 +389,9 @@ export default function UserGuidePage() {
                       <button
                         type="button"
                         onClick={() =>
-                          downloadSampleOrderReportExcel(p.sampleCode)
+                          void import("@/lib/samples/generator").then((m) =>
+                            m.downloadSampleOrderReportExcel(p.sampleCode)
+                          )
                         }
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                       >

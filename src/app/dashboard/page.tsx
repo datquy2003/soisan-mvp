@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { PaginationBar } from "@/components/PaginationBar";
 import {
   createShop,
   deleteAuditSession,
@@ -29,6 +30,9 @@ import {
   getCurrentProfile,
   listAuditSessions,
   listShops,
+  peekCachedProfile,
+  peekCachedSessions,
+  peekCachedShops,
   updateAgencyBrandName,
 } from "@/lib/db/audit-service";
 import type {
@@ -39,14 +43,26 @@ import type {
 import type { Platform } from "@/lib/reconcile/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { inferPlanCycleInfo, PLANS } from "@/lib/payments/vietqr";
-import { downloadConsolidatedAgencyExcel } from "@/lib/export/accountant-xlsx";
+
+const HISTORY_PAGE_SIZE = 10;
 
 export default function DashboardPage() {
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [shops, setShops] = useState<ShopRecord[]>([]);
-  const [sessions, setSessions] = useState<AuditSessionRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedProfile = peekCachedProfile();
+  const cachedShops = peekCachedShops();
+  const cachedSessions = peekCachedSessions();
+
+  const [profile, setProfile] = useState<UserProfile | null>(
+    () => cachedProfile
+  );
+  const [shops, setShops] = useState<ShopRecord[]>(() => cachedShops ?? []);
+  const [sessions, setSessions] = useState<AuditSessionRecord[]>(
+    () => cachedSessions ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => cachedShops === null && cachedSessions === null
+  );
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>("ALL");
+  const [historyPage, setHistoryPage] = useState(1);
 
   const [newShopName, setNewShopName] = useState("");
   const [newShopPlatform, setNewShopPlatform] = useState<Platform>("shopee");
@@ -66,13 +82,15 @@ export default function DashboardPage() {
   const [savingBrand, setSavingBrand] = useState(false);
   const [brandSavedMsg, setBrandSavedMsg] = useState<string | null>(null);
 
-  const refreshData = async () => {
-    setLoading(true);
+  const refreshData = async (force = false) => {
+    if (peekCachedShops() === null && peekCachedSessions() === null) {
+      setLoading(true);
+    }
     try {
       const [p, s, a] = await Promise.all([
-        getCurrentProfile(),
-        listShops(),
-        listAuditSessions(),
+        getCurrentProfile({ forceRefresh: force }),
+        listShops({ forceRefresh: force }),
+        listAuditSessions({ forceRefresh: force }),
       ]);
       setProfile(p);
       setBrandInput(p?.agencyBrandName ?? "");
@@ -135,7 +153,7 @@ export default function DashboardPage() {
       setNewShopName("");
       setSpotlightCreateShop(false);
       setNewlyCreatedShop(created);
-      await refreshData();
+      await refreshData(true);
     } catch (err) {
       setShopError(
         err instanceof Error ? err.message : "Không thể tạo gian hàng."
@@ -150,12 +168,12 @@ export default function DashboardPage() {
     if (selectedShopFilter === id) {
       setSelectedShopFilter("ALL");
     }
-    await refreshData();
+    await refreshData(true);
   };
 
   const handleDeleteSession = async (id: string) => {
     await deleteAuditSession(id);
-    await refreshData();
+    setSessions((prev) => prev.filter((s) => s.id !== id));
   };
 
   const handleSaveBrand = async (e: React.FormEvent) => {
@@ -174,6 +192,10 @@ export default function DashboardPage() {
     }
   };
 
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [selectedShopFilter]);
+
   const filteredSessions = useMemo(() => {
     if (selectedShopFilter === "ALL") return sessions;
     if (selectedShopFilter === "UNASSIGNED") {
@@ -181,6 +203,11 @@ export default function DashboardPage() {
     }
     return sessions.filter((s) => s.shopId === selectedShopFilter);
   }, [sessions, selectedShopFilter]);
+
+  const pagedSessions = useMemo(() => {
+    const start = (historyPage - 1) * HISTORY_PAGE_SIZE;
+    return filteredSessions.slice(start, start + HISTORY_PAGE_SIZE);
+  }, [filteredSessions, historyPage]);
 
   const activeShopObj = useMemo(
     () => shops.find((s) => s.id === selectedShopFilter) ?? null,
@@ -332,10 +359,12 @@ export default function DashboardPage() {
                 type="button"
                 disabled={sessions.length === 0}
                 onClick={() =>
-                  downloadConsolidatedAgencyExcel(
-                    sessions,
-                    shops,
-                    profile?.agencyBrandName
+                  void import("@/lib/export/accountant-xlsx").then((m) =>
+                    m.downloadConsolidatedAgencyExcel(
+                      sessions,
+                      shops,
+                      profile?.agencyBrandName
+                    )
                   )
                 }
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
@@ -671,8 +700,10 @@ export default function DashboardPage() {
           </div>
 
           {loading ? (
-            <div className="p-10 text-center text-xs text-slate-500">
-              Đang tải lịch sử đối soát...
+            <div className="space-y-3 p-6 animate-pulse">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-14 rounded-xl bg-slate-200/70" />
+              ))}
             </div>
           ) : filteredSessions.length === 0 ? (
             <div className="p-10 text-center">
@@ -714,7 +745,7 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredSessions.map((s) => (
+                  {pagedSessions.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
@@ -792,6 +823,13 @@ export default function DashboardPage() {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar
+                currentPage={historyPage}
+                totalItems={filteredSessions.length}
+                pageSize={HISTORY_PAGE_SIZE}
+                itemUnit="phiên đối soát"
+                onPageChange={setHistoryPage}
+              />
             </div>
           )}
         </section>

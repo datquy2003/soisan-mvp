@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Download,
@@ -11,12 +11,14 @@ import {
   Eye,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { downloadAccountantExcel } from "@/lib/export/accountant-xlsx";
 import { PLANS } from "@/lib/payments/vietqr";
+import { PaginationBar } from "@/components/PaginationBar";
 import type {
   ReconciledOrder,
   ReconciliationResult,
 } from "@/lib/reconcile/types";
+
+const PAGE_SIZE = 50;
 
 interface TaxExportTabProps {
   result: ReconciliationResult;
@@ -32,7 +34,12 @@ export function TaxExportTab({
   onSelectOrder,
 }: TaxExportTabProps) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const { summary, orders } = result;
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, orders]);
 
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -44,6 +51,11 @@ export function TaxExportTab({
         o.productName.toLowerCase().includes(q)
     );
   }, [orders, query]);
+
+  const pagedOrders = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredOrders.slice(start, start + PAGE_SIZE);
+  }, [filteredOrders, page]);
 
   const effectiveTaxRate =
     summary.totalGmv > 0
@@ -77,10 +89,12 @@ export function TaxExportTab({
                 <button
                   type="button"
                   onClick={() =>
-                    downloadAccountantExcel(
-                      result,
-                      "BaoCao_DoiSoat",
-                      whiteLabelBrand
+                    void import("@/lib/export/accountant-xlsx").then((m) =>
+                      m.downloadAccountantExcel(
+                        result,
+                        "BaoCao_DoiSoat",
+                        whiteLabelBrand
+                      )
                     )
                   }
                   className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
@@ -192,7 +206,7 @@ export function TaxExportTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredOrders.slice(0, 100).map((o) => (
+              {pagedOrders.map((o) => (
                 <tr
                   key={o.orderId}
                   onClick={() => onSelectOrder?.(o)}
@@ -236,12 +250,13 @@ export function TaxExportTab({
             </tbody>
           </table>
         </div>
-        {filteredOrders.length > 100 && (
-          <div className="border-t border-slate-100 bg-slate-50 px-5 py-2.5 text-center text-xs text-slate-500">
-            Đang hiển thị 100 / {filteredOrders.length} đơn. Bấm{" "}
-            <strong>Tải Báo cáo Excel</strong> ở trên để xem toàn bộ danh sách.
-          </div>
-        )}
+        <PaginationBar
+          currentPage={page}
+          totalItems={filteredOrders.length}
+          pageSize={PAGE_SIZE}
+          itemUnit="đơn hàng"
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

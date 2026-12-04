@@ -32,7 +32,6 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { downloadSampleOrderReportExcel } from "@/lib/samples/generator";
 import type {
   DailyTrendPoint,
   DateFilterField,
@@ -270,7 +269,11 @@ export function CashflowTab({
                   </button>
                   <button
                     type="button"
-                    onClick={() => downloadSampleOrderReportExcel(summary.platform)}
+                    onClick={() =>
+                      void import("@/lib/samples/generator").then((m) =>
+                        m.downloadSampleOrderReportExcel(summary.platform)
+                      )
+                    }
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
                   >
                     <Download className="h-3 w-3" />

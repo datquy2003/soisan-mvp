@@ -17,6 +17,7 @@ import {
 import {
   getCurrentProfile,
   getStorageMode,
+  peekCachedProfile,
   signOutUser,
 } from "@/lib/db/audit-service";
 import type { UserProfile } from "@/lib/db/types";
@@ -29,7 +30,9 @@ interface AppHeaderProps {
 export function AppHeader({ rightSlot }: AppHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(() =>
+    peekCachedProfile()
+  );
   const mode = getStorageMode();
 
   useEffect(() => {
