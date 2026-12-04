@@ -124,10 +124,18 @@ export function ReconciliationApp() {
   const [saving, setSaving] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [signedOutBanner, setSignedOutBanner] = useState(false);
 
   useEffect(() => {
     let active = true;
     const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("signedOut") === "1") {
+      setSignedOutBanner(true);
+      window.history.replaceState(null, "", "/");
+      window.setTimeout(() => {
+        if (active) setSignedOutBanner(false);
+      }, 5000);
+    }
     const initialShopId = urlParams.get("shopId") ?? "";
     const initialPlatform = urlParams.get("platform");
     if (initialPlatform === "shopee" || initialPlatform === "tiktok") {
@@ -531,6 +539,26 @@ export function ReconciliationApp() {
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader rightSlot={headerActions} />
+
+      {signedOutBanner && (
+        <div className="mx-auto max-w-4xl px-4 pt-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900 shadow-xs">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>
+                Đã đăng xuất an toàn &amp; làm mới sạch toàn bộ phiên làm việc — dữ liệu tài khoản trước đã được xóa khỏi trình duyệt!
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSignedOutBanner(false)}
+              className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
 
       {!preview || !result || !fullResult ? (
         <UploadPanel

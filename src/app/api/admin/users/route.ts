@@ -7,28 +7,48 @@ export async function GET() {
 
   const { admin, currentUserId } = guard;
 
-  const [profilesRes, shopsRes, sessionsRes, subsRes] = await Promise.all([
-    admin
-      .from("profiles")
-      .select(
-        "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
-      )
-      .order("created_at", { ascending: false }),
-    admin.from("shops").select("user_id"),
-    admin
-      .from("audit_sessions")
-      .select("user_id, total_gmv, potential_leak_amount"),
-    admin
-      .from("subscriptions")
-      .select("amount_vnd, status")
-      .in("status", ["active", "expired"]),
-  ]);
+  const [profilesRes, shopsRes, sessionsRes, subsRes, authUsersRes] =
+    await Promise.all([
+      admin
+        .from("profiles")
+        .select(
+          "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      admin.from("shops").select("user_id"),
+      admin
+        .from("audit_sessions")
+        .select("user_id, total_gmv, potential_leak_amount"),
+      admin
+        .from("subscriptions")
+        .select("amount_vnd, status")
+        .in("status", ["active", "expired"]),
+      admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+    ]);
 
   if (profilesRes.error) {
     return NextResponse.json(
       { ok: false, error: profilesRes.error.message },
       { status: 500 }
     );
+  }
+
+  // Map exact email verification status & login providers directly from Supabase auth.users
+  const authInfoById = new Map<
+    string,
+    { isEmailVerified: boolean; emailConfirmedAt: string | null; providers: string[] }
+  >();
+  for (const au of authUsersRes.data?.users ?? []) {
+    const rawProviders = Array.isArray(au.app_metadata?.providers)
+      ? (au.app_metadata.providers as string[])
+      : au.app_metadata?.provider
+        ? [String(au.app_metadata.provider)]
+        : ["email"];
+    authInfoById.set(au.id, {
+      isEmailVerified: Boolean(au.email_confirmed_at),
+      emailConfirmedAt: au.email_confirmed_at ?? null,
+      providers: rawProviders,
+    });
   }
 
   const shopCounts: Record<string, number> = {};
@@ -45,23 +65,29 @@ export async function GET() {
     totalLeakCaught += Number(row.potential_leak_amount ?? 0);
   }
 
-  const users = (profilesRes.data ?? []).map((p) => ({
-    id: p.id,
-    email: p.email,
-    fullName: p.full_name ?? p.email.split("@")[0],
-    role: p.role ?? "user",
-    isBanned: Boolean(p.is_banned),
-    planTier: p.plan_tier ?? "free",
-    monthlyOrderLimit: p.monthly_order_limit ?? 100,
-    agencyBrandName: p.agency_brand_name ?? "",
-    planStartedAt: p.plan_started_at ?? null,
-    planExpiresAt: p.plan_expires_at ?? null,
-    hasUsedFirstMonthPromo: Boolean(p.has_used_first_month_promo),
-    createdAt: p.created_at,
-    shopCount: shopCounts[p.id] ?? 0,
-    sessionCount: sessionCounts[p.id] ?? 0,
-    isSelf: p.id === currentUserId,
-  }));
+  const users = (profilesRes.data ?? []).map((p) => {
+    const authInfo = authInfoById.get(p.id);
+    return {
+      id: p.id,
+      email: p.email,
+      fullName: p.full_name ?? p.email.split("@")[0],
+      role: p.role ?? "user",
+      isBanned: Boolean(p.is_banned),
+      isEmailVerified: authInfo ? authInfo.isEmailVerified : true,
+      emailConfirmedAt: authInfo?.emailConfirmedAt ?? null,
+      authProviders: authInfo?.providers ?? ["email"],
+      planTier: p.plan_tier ?? "free",
+      monthlyOrderLimit: p.monthly_order_limit ?? 100,
+      agencyBrandName: p.agency_brand_name ?? "",
+      planStartedAt: p.plan_started_at ?? null,
+      planExpiresAt: p.plan_expires_at ?? null,
+      hasUsedFirstMonthPromo: Boolean(p.has_used_first_month_promo),
+      createdAt: p.created_at,
+      shopCount: shopCounts[p.id] ?? 0,
+      sessionCount: sessionCounts[p.id] ?? 0,
+      isSelf: p.id === currentUserId,
+    };
+  });
 
   const totalRevenueVnd = (subsRes.data ?? []).reduce(
     (sum, s) => sum + Number(s.amount_vnd ?? 0),
@@ -73,6 +99,8 @@ export async function GET() {
     proUsers: users.filter((u) => u.planTier === "pro").length,
     agencyUsers: users.filter((u) => u.planTier === "agency").length,
     bannedUsers: users.filter((u) => u.isBanned).length,
+    unverifiedUsers: users.filter((u) => !u.isBanned && !u.isEmailVerified)
+      .length,
     totalSessions: (sessionsRes.data ?? []).length,
     totalGmv,
     totalLeakCaught,

@@ -554,6 +554,37 @@ export function resolveInitialPricingHydration(params: {
   };
 }
 
+export type AdminAccountStatusKey = "banned" | "unverified" | "active";
+
+export function deriveAdminAccountStatus(params: {
+  isBanned: boolean;
+  isEmailVerified: boolean;
+}): {
+  key: AdminAccountStatusKey;
+  label: string;
+  badgeClass: string;
+} {
+  if (params.isBanned) {
+    return {
+      key: "banned",
+      label: "ĐÃ KHÓA (BANNED)",
+      badgeClass: "bg-rose-100 text-rose-700",
+    };
+  }
+  if (!params.isEmailVerified) {
+    return {
+      key: "unverified",
+      label: "Chưa xác minh",
+      badgeClass: "border border-amber-200 bg-amber-100 text-amber-800",
+    };
+  }
+  return {
+    key: "active",
+    label: "Hoạt động",
+    badgeClass: "bg-emerald-50 text-emerald-700",
+  };
+}
+
 export function canAccessPlanFeature(
   planTier: PlanTier | undefined | null,
   role: "user" | "superadmin" | undefined | null,

@@ -15,9 +15,16 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
-import { invalidateBillingAndProfileCache } from "@/lib/db/audit-service";
+import {
+  type AdminStats,
+  type AdminUserRow,
+  fetchAdminDashboardData,
+  invalidateBillingAndProfileCache,
+  peekCachedAdminSnapshot,
+} from "@/lib/db/audit-service";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
+  deriveAdminAccountStatus,
   evaluatePlanExpiry,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
@@ -25,81 +32,36 @@ import {
 } from "@/lib/payments/vietqr";
 import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
-interface AdminUserRow {
-  id: string;
-  email: string;
-  fullName: string;
-  role: UserRole;
-  isBanned: boolean;
-  planTier: PlanTier;
-  monthlyOrderLimit: number;
-  agencyBrandName: string;
-  planStartedAt: string | null;
-  planExpiresAt: string | null;
-  hasUsedFirstMonthPromo: boolean;
-  createdAt: string;
-  shopCount: number;
-  sessionCount: number;
-  isSelf: boolean;
-}
-
-interface AdminStats {
-  totalUsers: number;
-  proUsers: number;
-  agencyUsers: number;
-  bannedUsers: number;
-  totalSessions: number;
-  totalGmv: number;
-  totalLeakCaught: number;
-  totalRevenueVnd: number;
-}
-
 const ADMIN_PAGE_SIZE = 20;
 
-let cachedAdminSnapshot: {
-  stats: AdminStats | null;
-  users: AdminUserRow[];
-} | null = null;
-
 export default function AdminDashboardPage() {
+  const initialSnap = peekCachedAdminSnapshot();
   const [stats, setStats] = useState<AdminStats | null>(
-    () => cachedAdminSnapshot?.stats ?? null
+    () => initialSnap?.stats ?? null
   );
   const [users, setUsers] = useState<AdminUserRow[]>(
-    () => cachedAdminSnapshot?.users ?? []
+    () => initialSnap?.users ?? []
   );
-  const [loading, setLoading] = useState(() => !cachedAdminSnapshot);
+  const [loading, setLoading] = useState(() => !initialSnap);
   const [error, setError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | PlanTier | "banned">("all");
+  const [filter, setFilter] = useState<
+    "all" | PlanTier | "unverified" | "banned"
+  >("all");
   const [page, setPage] = useState(1);
   const [confirmDeleteUser, setConfirmDeleteUser] =
     useState<AdminUserRow | null>(null);
 
-  const loadAdminData = useCallback(async () => {
-    if (!cachedAdminSnapshot) setLoading(true);
+  const loadAdminData = useCallback(async (force = false) => {
+    if (!peekCachedAdminSnapshot()) setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/users", { cache: "no-store" });
-      const data = (await res.json()) as {
-        ok: boolean;
-        stats?: AdminStats;
-        users?: AdminUserRow[];
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        throw new Error(
-          data.error ?? "Không có quyền truy cập trang Quản trị."
-        );
-      }
-      const nextStats = data.stats ?? null;
-      const nextUsers = data.users ?? [];
-      cachedAdminSnapshot = { stats: nextStats, users: nextUsers };
-      setStats(nextStats);
-      setUsers(nextUsers);
+      const snap = await fetchAdminDashboardData({ forceRefresh: force });
+      setStats(snap.stats);
+      setUsers(snap.users);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Lỗi tải dữ liệu quản trị."
@@ -110,7 +72,8 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    void loadAdminData();
+    // Render 0ms from cache if preloaded, and silently pull fresh data from server
+    void loadAdminData(true);
   }, [loadAdminData]);
 
   const flash = (msg: string) => {
@@ -143,7 +106,7 @@ export default function AdminDashboardPage() {
         throw new Error(data.error ?? "Không thể cập nhật người dùng.");
       }
       invalidateBillingAndProfileCache();
-      await loadAdminData();
+      await loadAdminData(true);
       flash(successMsg);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi cập nhật.");
@@ -164,7 +127,8 @@ export default function AdminDashboardPage() {
         throw new Error(data.error ?? "Không thể xóa tài khoản.");
       }
       setConfirmDeleteUser(null);
-      await loadAdminData();
+      invalidateBillingAndProfileCache();
+      await loadAdminData(true);
       flash(`Đã xóa vĩnh viễn tài khoản ${user.email}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi xóa tài khoản.");
@@ -181,7 +145,15 @@ export default function AdminDashboardPage() {
     const q = query.trim().toLowerCase();
     return users.filter((u) => {
       if (filter === "banned" && !u.isBanned) return false;
-      if (filter !== "all" && filter !== "banned" && u.planTier !== filter) {
+      if (filter === "unverified" && (u.isBanned || u.isEmailVerified)) {
+        return false;
+      }
+      if (
+        filter !== "all" &&
+        filter !== "banned" &&
+        filter !== "unverified" &&
+        u.planTier !== filter
+      ) {
         return false;
       }
       if (
@@ -221,7 +193,7 @@ export default function AdminDashboardPage() {
 
           <button
             type="button"
-            onClick={() => void loadAdminData()}
+            onClick={() => void loadAdminData(true)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -254,7 +226,10 @@ export default function AdminDashboardPage() {
                 {stats.totalUsers}
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                {stats.bannedUsers} tài khoản đang bị khóa
+                <span className="font-semibold text-amber-700">
+                  {stats.unverifiedUsers} chưa xác minh
+                </span>{" "}
+                • {stats.bannedUsers} đã khóa
               </div>
             </div>
 
@@ -318,6 +293,10 @@ export default function AdminDashboardPage() {
                   {
                     id: "agency" as const,
                     label: `Agency (${users.filter((u) => u.planTier === "agency").length})`,
+                  },
+                  {
+                    id: "unverified" as const,
+                    label: `Chưa xác minh (${users.filter((u) => !u.isBanned && !u.isEmailVerified).length})`,
                   },
                   {
                     id: "banned" as const,
@@ -399,26 +378,35 @@ export default function AdminDashboardPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1.5">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                                  u.role === "superadmin"
-                                    ? "bg-purple-100 text-purple-800"
-                                    : "bg-slate-100 text-slate-600"
-                                }`}
-                              >
-                                {u.role}
-                              </span>
-                              {u.isBanned ? (
-                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
-                                  ĐÃ KHÓA (BANNED)
-                                </span>
-                              ) : (
-                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                                  Hoạt động
-                                </span>
-                              )}
-                            </div>
+                            {(() => {
+                              const statusMeta = deriveAdminAccountStatus({
+                                isBanned: u.isBanned,
+                                isEmailVerified: u.isEmailVerified,
+                              });
+                              return (
+                                <div className="flex flex-wrap gap-1.5">
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                      u.role === "superadmin"
+                                        ? "bg-purple-100 text-purple-800"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {u.role}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${statusMeta.badgeClass}`}
+                                  >
+                                    {statusMeta.label}
+                                  </span>
+                                  {u.authProviders?.includes("google") && (
+                                    <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                      Google
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums text-slate-700">
                             <div>

@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { PLANS } from "@/lib/payments/vietqr";
+import { deriveAdminAccountStatus, PLANS } from "@/lib/payments/vietqr";
 import {
   filterOrdersByDateRange,
   reconcileOrders,
@@ -15,11 +15,13 @@ import {
   listAuditSessions,
   listAuditSessionsByShop,
   listShops,
+  peekCachedAdminSnapshot,
   peekCachedProfile,
   peekCachedSessionDetail,
   peekCachedSessions,
   peekCachedShops,
   saveAuditSession,
+  signOutUser,
   simulateLocalProUpgrade,
 } from "@/lib/db/audit-service";
 
@@ -112,15 +114,40 @@ describe("SWR Cache Consistency, Quota Enforcement & End-to-End Lifecycle (User 
     expect(upgraded.planTier).toBe("agency");
     expect(peekCachedProfile()?.planTier).toBe("agency");
 
-    // Full invalidation (used on sign-out / account switch) clears everything
-    invalidateAllClientCaches();
+    // Full sign-out clears EVERY cache cleanly (profile, shops, sessions, admin snapshot)
+    await signOutUser();
     expect(peekCachedProfile()).toBeNull();
     expect(peekCachedShops()).toBeNull();
     expect(peekCachedSessions()).toBeNull();
+    expect(peekCachedAdminSnapshot()).toBeNull();
 
     // Ensure listAuditSessions still recovers cleanly after cache clear
     const afterClear = await listAuditSessions();
     expect(Array.isArray(afterClear)).toBe(true);
+  });
+
+  it("classifies Admin account status accurately: Banned > Chưa xác minh > Hoạt động", () => {
+    const unverified = deriveAdminAccountStatus({
+      isBanned: false,
+      isEmailVerified: false,
+    });
+    expect(unverified.key).toBe("unverified");
+    expect(unverified.label).toBe("Chưa xác minh");
+
+    const active = deriveAdminAccountStatus({
+      isBanned: false,
+      isEmailVerified: true,
+    });
+    expect(active.key).toBe("active");
+    expect(active.label).toBe("Hoạt động");
+
+    // Banned overrides unverified
+    const bannedUnverified = deriveAdminAccountStatus({
+      isBanned: true,
+      isEmailVerified: false,
+    });
+    expect(bannedUnverified.key).toBe("banned");
+    expect(bannedUnverified.label).toBe("ĐÃ KHÓA (BANNED)");
   });
 });
 

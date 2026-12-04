@@ -53,10 +53,49 @@ export interface BillingPricingContext {
   prorationCtx: ActiveProProrationContext | null;
 }
 
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  fullName: string;
+  role: "user" | "superadmin";
+  isBanned: boolean;
+  isEmailVerified: boolean;
+  emailConfirmedAt: string | null;
+  authProviders: string[];
+  planTier: "free" | "pro" | "agency";
+  monthlyOrderLimit: number;
+  agencyBrandName: string;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  hasUsedFirstMonthPromo: boolean;
+  createdAt: string;
+  shopCount: number;
+  sessionCount: number;
+  isSelf: boolean;
+}
+
+export interface AdminStats {
+  totalUsers: number;
+  proUsers: number;
+  agencyUsers: number;
+  bannedUsers: number;
+  unverifiedUsers: number;
+  totalSessions: number;
+  totalGmv: number;
+  totalLeakCaught: number;
+  totalRevenueVnd: number;
+}
+
+export interface AdminDashboardSnapshot {
+  stats: AdminStats | null;
+  users: AdminUserRow[];
+}
+
 let profileCache: CacheEntry<UserProfile | null> | null = null;
 let shopsCache: CacheEntry<ShopRecord[]> | null = null;
 let sessionsCache: CacheEntry<AuditSessionRecord[]> | null = null;
 let billingCtxCache: CacheEntry<BillingPricingContext> | null = null;
+let adminSnapshotCache: CacheEntry<AdminDashboardSnapshot> | null = null;
 const shopSessionsCache = new Map<string, CacheEntry<AuditSessionRecord[]>>();
 const shopSkuRowsCache = new Map<string, CacheEntry<ShopSkuCostRow[]>>();
 const shopSkuMapCache = new Map<string, CacheEntry<Record<string, number>>>();
@@ -87,6 +126,7 @@ export function invalidateAllClientCaches(): void {
   shopsCache = null;
   sessionsCache = null;
   billingCtxCache = null;
+  adminSnapshotCache = null;
   shopSessionsCache.clear();
   shopSkuRowsCache.clear();
   shopSkuMapCache.clear();
@@ -96,6 +136,7 @@ export function invalidateAllClientCaches(): void {
 export function invalidateBillingAndProfileCache(): void {
   profileCache = null;
   billingCtxCache = null;
+  adminSnapshotCache = null;
 }
 
 function ensureAuthCacheGuard(): void {
@@ -158,6 +199,39 @@ export function peekCachedSessionDetail(sessionId: string): {
 
 export function peekCachedBillingContext(): BillingPricingContext | null {
   return billingCtxCache?.value ?? null;
+}
+
+export function peekCachedAdminSnapshot(): AdminDashboardSnapshot | null {
+  return adminSnapshotCache?.value ?? null;
+}
+
+export async function fetchAdminDashboardData(opts?: {
+  forceRefresh?: boolean;
+}): Promise<AdminDashboardSnapshot> {
+  if (!opts?.forceRefresh && adminSnapshotCache && isFresh(adminSnapshotCache)) {
+    return adminSnapshotCache.value;
+  }
+
+  return dedupeRequest("fetchAdminDashboardData", async () => {
+    const res = await fetch("/api/admin/users", { cache: "no-store" });
+    const data = (await res.json()) as {
+      ok: boolean;
+      stats?: AdminStats;
+      users?: AdminUserRow[];
+      error?: string;
+    };
+    if (!res.ok || !data.ok) {
+      throw new Error(
+        data.error ?? "Không có quyền truy cập trang Quản trị."
+      );
+    }
+    const snapshot: AdminDashboardSnapshot = {
+      stats: data.stats ?? null,
+      users: data.users ?? [],
+    };
+    adminSnapshotCache = { value: snapshot, fetchedAt: Date.now() };
+    return snapshot;
+  });
 }
 
 // ============================================================================
@@ -394,10 +468,33 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
 
 export async function signOutUser(): Promise<void> {
   invalidateAllClientCaches();
-  const supabase = getSupabaseBrowserClient();
-  if (supabase) {
-    await supabase.auth.signOut();
+
+  // Wipe all user-scoped browser storage immediately to protect shared devices
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.clear();
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith("soisan_")) {
+          keysToRemove.push(k);
+        }
+      }
+      for (const k of keysToRemove) {
+        window.localStorage.removeItem(k);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
   }
+
+  const supabase = getSupabaseBrowserClient();
+  await Promise.allSettled([
+    supabase ? supabase.auth.signOut() : Promise.resolve(),
+    typeof window !== "undefined"
+      ? fetch("/api/auth/signout", { method: "POST", cache: "no-store" })
+      : Promise.resolve(),
+  ]);
 }
 
 // ============================================================================

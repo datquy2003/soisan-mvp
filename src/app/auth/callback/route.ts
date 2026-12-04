@@ -1,16 +1,61 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+
+const BAN_CHECK_COOKIE = "soisan_mw_ok";
+
+function sanitizeNextPath(rawNext: string | null): string {
+  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+    return "/dashboard";
+  }
+  return rawNext;
+}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/dashboard";
+  const next = sanitizeNextPath(searchParams.get("next"));
 
   if (code) {
     const supabase = await getSupabaseServerClient();
     if (supabase) {
-      const { error } = await supabase.auth.exchangeCodeForSession(code);
-      if (!error) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error && data.user) {
+        const admin = getSupabaseAdminClient();
+        const dbClient = admin ?? supabase;
+
+        // Check if this Google / Email user is banned in profiles table
+        const { data: profile } = await dbClient
+          .from("profiles")
+          .select("is_banned, full_name")
+          .eq("id", data.user.id)
+          .single();
+
+        if (profile?.is_banned) {
+          await supabase.auth.signOut();
+          const bannedRedirect = NextResponse.redirect(
+            `${origin}/login?error=account_banned`
+          );
+          bannedRedirect.cookies.delete(BAN_CHECK_COOKIE);
+          return bannedRedirect;
+        }
+
+        // Sync display name from Google OAuth metadata if profile only has email prefix
+        const googleName =
+          (data.user.user_metadata?.full_name as string | undefined) ??
+          (data.user.user_metadata?.name as string | undefined);
+        const emailPrefix = data.user.email?.split("@")[0] ?? "";
+        if (
+          admin &&
+          googleName &&
+          (!profile?.full_name || profile.full_name === emailPrefix)
+        ) {
+          await admin
+            .from("profiles")
+            .update({ full_name: googleName.trim() })
+            .eq("id", data.user.id);
+        }
+
         return NextResponse.redirect(`${origin}${next}`);
       }
     }

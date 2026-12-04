@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   FileSpreadsheet,
   LayoutDashboard,
@@ -13,10 +13,15 @@ import {
   Cloud,
   HardDrive,
   Shield,
+  Loader2,
 } from "lucide-react";
 import {
+  fetchAdminDashboardData,
+  fetchBillingPricingContext,
   getCurrentProfile,
   getStorageMode,
+  peekCachedAdminSnapshot,
+  peekCachedBillingContext,
   peekCachedProfile,
   signOutUser,
 } from "@/lib/db/audit-service";
@@ -29,13 +34,13 @@ interface AppHeaderProps {
 
 export function AppHeader({ rightSlot }: AppHeaderProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
   const [profileLoaded, setProfileLoaded] = useState<boolean>(
     () => peekCachedProfile() !== null
   );
+  const [signingOut, setSigningOut] = useState(false);
   const mode = getStorageMode();
 
   useEffect(() => {
@@ -51,11 +56,42 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
     };
   }, [pathname]);
 
+  // Background Silent Prefetch after login so FIRST click into /pricing and /admin opens in ~0ms!
+  useEffect(() => {
+    if (!profile || mode !== "supabase") return;
+    const timer = window.setTimeout(() => {
+      if (!peekCachedBillingContext()) {
+        void fetchBillingPricingContext().catch(() => undefined);
+      }
+      if (profile.role === "superadmin" && !peekCachedAdminSnapshot()) {
+        void fetchAdminDashboardData().catch(() => undefined);
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [profile, mode]);
+
+  const handlePrefetchHref = (href: string) => {
+    if (mode !== "supabase") return;
+    if (href === "/pricing" && !peekCachedBillingContext()) {
+      void fetchBillingPricingContext().catch(() => undefined);
+    } else if (
+      href === "/admin" &&
+      profile?.role === "superadmin" &&
+      !peekCachedAdminSnapshot()
+    ) {
+      void fetchAdminDashboardData().catch(() => undefined);
+    }
+  };
+
   const handleSignOut = async () => {
-    await signOutUser();
-    setProfile(null);
-    router.push("/");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOutUser();
+    } finally {
+      // Full browser hard-reload guarantees 0 bytes of previous account state remain in RAM!
+      window.location.replace("/?signedOut=1");
+    }
   };
 
   const navItems = [
@@ -100,6 +136,8 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onMouseEnter={() => handlePrefetchHref(item.href)}
+                  onFocus={() => handlePrefetchHref(item.href)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     active
                       ? "bg-slate-900 text-white"
@@ -148,6 +186,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
             <div className="flex items-center gap-2">
               <Link
                 href="/pricing"
+                onMouseEnter={() => handlePrefetchHref("/pricing")}
                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
                   profile.planTier === "free"
                     ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -162,11 +201,19 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
               {mode === "supabase" && (
                 <button
                   type="button"
+                  disabled={signingOut}
                   onClick={() => void handleSignOut()}
-                  title="Đăng xuất"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  title="Đăng xuất an toàn & xóa phiên"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  {signingOut ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LogOut className="h-3.5 w-3.5" />
+                  )}
+                  <span className="hidden xl:inline">
+                    {signingOut ? "Đang thoát..." : "Thoát"}
+                  </span>
                 </button>
               )}
             </div>
@@ -194,6 +241,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
             <Link
               key={item.href}
               href={item.href}
+              onTouchStart={() => handlePrefetchHref(item.href)}
               className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
                 active ? "bg-slate-900 text-white" : "text-slate-600"
               }`}
