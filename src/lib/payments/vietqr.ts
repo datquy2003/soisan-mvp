@@ -53,10 +53,10 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     canWhiteLabelExport: false,
     tagline: "Trải nghiệm soi lỗi nhanh cho shop mới bắt đầu",
     features: [
-      "Đối soát tối đa 100 đơn/lần",
+      "Đối soát tối đa 100 đơn/lần & 6 luật Cờ Đỏ",
+      "Miễn phí soi tiền Chờ quyết toán & bắt đơn giam tiền >15 ngày",
       "Quản lý 1 gian hàng & lưu tối đa 2 kỳ lịch sử",
-      "Đầy đủ 6 luật gắn Cờ Đỏ thất thoát",
-      "Copy mẫu Ticket khiếu nại 1 chạm",
+      "Copy mẫu Ticket khiếu nại & giải trình hóa đơn từng đơn",
     ],
   },
   pro: {

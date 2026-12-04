@@ -107,6 +107,17 @@ export function normalizeShopeeStatus(raw: string): OrderStatus {
     .trim();
 
   if (
+    v.includes("dieu chinh") ||
+    v.includes("adjust") ||
+    v.includes("den bu") ||
+    v.includes("phat") ||
+    v.includes("boi thuong") ||
+    v.includes("compensation") ||
+    v.includes("deduction")
+  ) {
+    return "adjustment";
+  }
+  if (
     v.includes("tra hang") ||
     v.includes("hoan tien") ||
     v.includes("hoan hang") ||
@@ -117,9 +128,6 @@ export function normalizeShopeeStatus(raw: string): OrderStatus {
   }
   if (v.includes("huy") || v.includes("cancel")) {
     return "cancelled";
-  }
-  if (v.includes("dieu chinh") || v.includes("adjust")) {
-    return "adjustment";
   }
   return "completed";
 }

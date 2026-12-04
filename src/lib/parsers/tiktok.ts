@@ -97,6 +97,17 @@ export function normalizeTikTokStatus(raw: string): OrderStatus {
     .trim();
 
   if (
+    v.includes("adjust") ||
+    v.includes("dieu chinh") ||
+    v.includes("deduction") ||
+    v.includes("compensation") ||
+    v.includes("den bu") ||
+    v.includes("boi thuong") ||
+    v.includes("phat")
+  ) {
+    return "adjustment";
+  }
+  if (
     v.includes("refund") ||
     v.includes("return") ||
     v.includes("hoan") ||
@@ -106,9 +117,6 @@ export function normalizeTikTokStatus(raw: string): OrderStatus {
   }
   if (v.includes("cancel") || v.includes("huy")) {
     return "cancelled";
-  }
-  if (v.includes("adjust") || v.includes("dieu chinh") || v.includes("deduction")) {
-    return "adjustment";
   }
   return "completed";
 }

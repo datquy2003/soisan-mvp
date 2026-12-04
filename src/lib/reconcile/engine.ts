@@ -1,4 +1,6 @@
 import type {
+  DailyTrendPoint,
+  DateFilterConfig,
   NormalizedOrder,
   OrderFlag,
   ReconciledOrder,
@@ -14,6 +16,51 @@ export function formatVnd(amount: number): string {
 }
 
 /**
+ * Filters normalized orders by date field (settlementDate vs orderDate) and quick presets (7d / 15d / custom).
+ */
+export function filterOrdersByDateRange(
+  orders: NormalizedOrder[],
+  filter?: DateFilterConfig | null
+): NormalizedOrder[] {
+  if (!filter || filter.preset === "all") return orders;
+
+  const getD = (o: NormalizedOrder) =>
+    filter.field === "orderDate"
+      ? o.orderDate || o.settlementDate
+      : o.settlementDate || o.orderDate;
+
+  if (filter.preset === "custom") {
+    return orders.filter((o) => {
+      const d = getD(o);
+      if (!d) return true;
+      if (filter.fromDate && d < filter.fromDate) return false;
+      if (filter.toDate && d > filter.toDate) return false;
+      return true;
+    });
+  }
+
+  // Find latest date in dataset to anchor 7d / 15d relative to the report's period
+  let maxDate = "";
+  for (const o of orders) {
+    const d = getD(o);
+    if (d && d > maxDate) maxDate = d;
+  }
+  if (!maxDate) return orders;
+
+  const daysBack = filter.preset === "7d" ? 6 : 14;
+  const maxMs = new Date(`${maxDate}T00:00:00Z`).getTime();
+  if (Number.isNaN(maxMs)) return orders;
+  const cutoffIso = new Date(maxMs - daysBack * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
+  return orders.filter((o) => {
+    const d = getD(o);
+    return !d || d >= cutoffIso;
+  });
+}
+
+/**
  * Pure, deterministic reconciliation engine.
  * Applies all 6 red-flag rules and aggregates cashflow, fees, taxes, and SKU profitability.
  */
@@ -25,6 +72,7 @@ export function reconcileOrders(
   const adSpend = Math.max(0, Math.round(options.adSpend ?? 0));
   const skuCosts = options.skuCosts ?? {};
   const guestLimit = options.guestRowLimit ?? null;
+  const dateField = options.dateField ?? "settlementDate";
 
   const originalRowCount = inputOrders.length;
   const truncatedByGuestLimit =
@@ -55,7 +103,22 @@ export function reconcileOrders(
   let completedOrders = 0;
   let returnedOrders = 0;
   let cancelledOrders = 0;
+  let adjustmentCount = 0;
+  let adjustmentCompensationTotal = 0;
+  let adjustmentDeductionTotal = 0;
   let totalGmv = 0;
+
+  const dailyMap = new Map<
+    string,
+    {
+      date: string;
+      orderCount: number;
+      gmv: number;
+      totalFees: number;
+      netPayout: number;
+      netProfit: number;
+    }
+  >();
   let totalSellerVoucher = 0;
   let totalPlatformFeeFixed = 0;
   let totalPlatformFeePayment = 0;
@@ -74,8 +137,11 @@ export function reconcileOrders(
   let periodEnd = "";
 
   for (const order of ordersToProcess) {
-    // Track period dates
-    const effectiveDate = order.settlementDate || order.orderDate;
+    // Track period dates according to selected date anchor
+    const effectiveDate =
+      dateField === "orderDate"
+        ? order.orderDate || order.settlementDate
+        : order.settlementDate || order.orderDate;
     if (effectiveDate) {
       if (!periodStart || effectiveDate < periodStart) periodStart = effectiveDate;
       if (!periodEnd || effectiveDate > periodEnd) periodEnd = effectiveDate;
@@ -84,6 +150,14 @@ export function reconcileOrders(
     if (order.orderStatus === "completed") completedOrders++;
     else if (order.orderStatus === "returned") returnedOrders++;
     else if (order.orderStatus === "cancelled") cancelledOrders++;
+    else if (order.orderStatus === "adjustment") {
+      adjustmentCount++;
+      if (order.netPayout >= 0) {
+        adjustmentCompensationTotal += order.netPayout;
+      } else {
+        adjustmentDeductionTotal += Math.abs(order.netPayout);
+      }
+    }
 
     const totalPlatformFees =
       order.platformFeeFixed +
@@ -250,7 +324,31 @@ export function reconcileOrders(
     };
     reconciledOrders.push(reconciled);
 
-    // Aggregate SKU
+    // Track daily trend points
+    if (effectiveDate) {
+      const dayCur = dailyMap.get(effectiveDate) ?? {
+        date: effectiveDate,
+        orderCount: 0,
+        gmv: 0,
+        totalFees: 0,
+        netPayout: 0,
+        netProfit: 0,
+      };
+      if (order.orderStatus !== "adjustment") {
+        dayCur.orderCount += 1;
+      }
+      dayCur.gmv += order.gmv;
+      dayCur.totalFees += totalFeesWithAffiliate;
+      dayCur.netPayout += order.netPayout;
+      dayCur.netProfit += netProfit;
+      dailyMap.set(effectiveDate, dayCur);
+    }
+
+    // Aggregate SKU (skip pure platform adjustment lines so SKU table stays clean)
+    if (order.orderStatus === "adjustment") {
+      continue;
+    }
+
     const existingSku = skuMap.get(order.skuCode);
     if (existingSku) {
       existingSku.orderCount += 1;
@@ -314,6 +412,14 @@ export function reconcileOrders(
     .filter((o) => o.hasActionableFlag)
     .sort((a, b) => b.estimatedLeakAmount - a.estimatedLeakAmount);
 
+  const adjustmentOrders = reconciledOrders.filter(
+    (o) => o.orderStatus === "adjustment"
+  );
+
+  const dailyTrends: DailyTrendPoint[] = Array.from(dailyMap.values()).sort(
+    (a, b) => a.date.localeCompare(b.date)
+  );
+
   const summary: ReconciliationSummary = {
     platform: options.platform,
     totalOrders: ordersToProcess.length,
@@ -322,6 +428,10 @@ export function reconcileOrders(
     completedOrders,
     returnedOrders,
     cancelledOrders,
+    adjustmentCount,
+    adjustmentCompensationTotal,
+    adjustmentDeductionTotal,
+    adjustmentNetTotal: adjustmentCompensationTotal - adjustmentDeductionTotal,
     totalGmv,
     totalSellerVoucher,
     totalPlatformFeeFixed,
@@ -349,6 +459,8 @@ export function reconcileOrders(
     summary,
     orders: reconciledOrders,
     flaggedOrders,
+    adjustmentOrders,
     skuSummaries,
+    dailyTrends,
   };
 }

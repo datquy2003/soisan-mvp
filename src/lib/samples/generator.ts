@@ -15,7 +15,9 @@ export const SAMPLE_SKU_COSTS: Record<string, number> = {
  * complete with 5 metadata rows on top, Vietnamese column headers, negative fee conventions,
  * and realistic leakage scenarios (return fee leaks, shipping overcharges, voucher+affiliate losing orders).
  */
-export function generateShopeeSampleWorkbookBytes(): Uint8Array {
+export function generateShopeeSampleWorkbookBytes(
+  includeAdjustments = false
+): Uint8Array {
   const metadataRows = [
     ["BÁO CÁO DOANH THU SHOPEE VIỆT NAM (MẪU GIẢ LẬP THỰC TẾ)"],
     ["Tên Shop:", "LocalBrand Fashion VN"],
@@ -75,6 +77,13 @@ export function generateShopeeSampleWorkbookBytes(): Uint8Array {
     ["261120ABC120", "2026-11-22", "2026-11-28", "Hoàn thành", "MU-LUOI-TRAI-NV", "Mũ Lưỡi Trai Thêu Nổi Navy", 1, 119000, 0, -9520, -5800, -7140, -3000, 0, 0, -1785, 91755],
   ];
 
+  if (includeAdjustments) {
+    rows.push(
+      ["ADJ-SP-261125-01", "2026-11-25", "2026-11-26", "Đền bù thất lạc hàng hoàn", "QUAN-KAKI-BE-32", "Đền bù khiếu nại vận chuyển", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65000],
+      ["ADJ-SP-261127-02", "2026-11-27", "2026-11-28", "Điều chỉnh phạt giao hàng trễ", "CHUA-CO-SKU", "Khấu trừ điểm phạt vận hành", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -35000]
+    );
+  }
+
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([...metadataRows, headers, ...rows]);
   XLSX.utils.book_append_sheet(wb, ws, "Doanh thu");
@@ -84,7 +93,9 @@ export function generateShopeeSampleWorkbookBytes(): Uint8Array {
 /**
  * Generates a realistic TikTok Shop Vietnam Settlement Report (.xlsx)
  */
-export function generateTikTokSampleWorkbookBytes(): Uint8Array {
+export function generateTikTokSampleWorkbookBytes(
+  includeAdjustments = false
+): Uint8Array {
   const headers = [
     "Order/adjustment ID",
     "Order created time",
@@ -118,6 +129,13 @@ export function generateTikTokSampleWorkbookBytes(): Uint8Array {
     ["578901234010", "2026-11-16", "2026-11-22", "Order", "AO-POLO-DEN-L", "Áo Polo Nam Cotton Đen L", 2, 558000, -20000, -33480, -27900, -33480, -3000, -55800, 0, -8370, 395970],
   ];
 
+  if (includeAdjustments) {
+    rows.push(
+      ["ADJ-TT-261121-01", "2026-11-21", "2026-11-22", "Logistics reimbursement adjustment", "AO-POLO-DEN-L", "Đền bù hư hỏng vận chuyển", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80000],
+      ["ADJ-TT-261122-02", "2026-11-22", "2026-11-22", "Deduction adjustment", "CHUA-CO-SKU", "Phạt vi phạm SLA giao hàng", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -25000]
+    );
+  }
+
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   XLSX.utils.book_append_sheet(wb, ws, "Order details");
@@ -127,8 +145,8 @@ export function generateTikTokSampleWorkbookBytes(): Uint8Array {
 export function downloadSampleExcel(platform: Platform): void {
   const bytes =
     platform === "shopee"
-      ? generateShopeeSampleWorkbookBytes()
-      : generateTikTokSampleWorkbookBytes();
+      ? generateShopeeSampleWorkbookBytes(true)
+      : generateTikTokSampleWorkbookBytes(true);
   const blob = new Blob([bytes.slice().buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
@@ -172,6 +190,80 @@ export function downloadSampleSkuCogsExcel(): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = "Mau_Bang_Gia_Von_SKU.xlsx";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates a realistic Order Report (.xlsx) matching the sample Settlement report
+ * PLUS 2 normal pending unsettled orders AND 2 overdue (>15 days) held orders!
+ */
+export function generateSampleOrderReportBytes(platform: Platform): Uint8Array {
+  if (platform === "shopee") {
+    const headers = [
+      "Mã đơn hàng",
+      "Trạng thái Đơn hàng",
+      "Ngày đặt hàng",
+      "Thời gian hoàn thành đơn hàng",
+      "SKU phân loại hàng",
+      "Tên sản phẩm",
+      "Tổng giá trị đơn hàng",
+    ];
+    const rows: (string | number)[][] = [
+      // Already settled in Shopee Income sample
+      ["261101ABC101", "Hoàn thành", "2026-11-01", "2026-11-04", "AO-POLO-DEN-L", "Áo Polo Nam Cotton Đen L", 289000],
+      ["261102ABC102", "Hoàn thành", "2026-11-02", "2026-11-05", "QUAN-KAKI-BE-32", "Quần Kaki Nam Dáng Suông Be 32", 379000],
+      ["261120ABC120", "Hoàn thành", "2026-11-22", "2026-11-27", "MU-LUOI-TRAI-NV", "Mũ Lưỡi Trai Thêu Nổi Navy", 119000],
+      // OVERDUE HELD (>15 days since completed on 2026-11-02 / 2026-11-05 vs ref 2026-11-28, NOT in Income report!)
+      ["261029GIAM901", "Hoàn thành", "2026-10-29", "2026-11-02", "SET-THE-THAO-NAM", "Set Thể Thao Nam Thu Đông", 698000],
+      ["261101GIAM902", "Hoàn thành", "2026-11-01", "2026-11-06", "QUAN-KAKI-BE-32", "Quần Kaki Nam Dáng Suông Be 32", 458000],
+      // Normal Pending Unsettled (recently delivered / shipping within <= 15 days)
+      ["261125CHO801", "Hoàn thành", "2026-11-23", "2026-11-26", "AO-POLO-DEN-L", "Áo Polo Nam Cotton Đen L", 289000],
+      ["261127CHO802", "Đang giao", "2026-11-27", "", "TUI-TOTE-CANVAS", "Túi Tote Canvas Dày Cao Cấp", 149000],
+      // Cancelled order (should be ignored cleanly)
+      ["261115HUY701", "Đã hủy", "2026-11-15", "", "MU-LUOI-TRAI-NV", "Mũ Lưỡi Trai Thêu Nổi Navy", 99000],
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    XLSX.utils.book_append_sheet(wb, ws, "orders");
+    return new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  }
+
+  const headers = [
+    "Order ID",
+    "Order Status",
+    "Created Time",
+    "Delivered Time",
+    "Seller SKU",
+    "Product Name",
+    "Order Amount",
+  ];
+  const rows: (string | number)[][] = [
+    ["578901234001", "Completed", "2026-11-02", "2026-11-06", "AO-POLO-DEN-L", "Áo Polo Nam Cotton Đen L", 279000],
+    ["578901234010", "Completed", "2026-11-16", "2026-11-21", "AO-POLO-DEN-L", "Áo Polo Nam Cotton Đen L", 558000],
+    // OVERDUE HELD (>15 days delivered, still missing from Settlement!)
+    ["578900099901", "Delivered", "2026-10-28", "2026-11-01", "SET-THE-THAO-NAM", "Set Thể Thao Nam Thu Đông", 658000],
+    // Normal Pending Unsettled
+    ["578909988802", "In Transit", "2026-11-21", "", "QUAN-KAKI-BE-32", "Quần Kaki Nam Dáng Suông Be 32", 369000],
+  ];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  XLSX.utils.book_append_sheet(wb, ws, "OrderList");
+  return new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+}
+
+export function downloadSampleOrderReportExcel(platform: Platform): void {
+  const bytes = generateSampleOrderReportBytes(platform);
+  const blob = new Blob([bytes.slice().buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download =
+    platform === "shopee"
+      ? "Mau_DanhSach_DonHang_Shopee_VN.xlsx"
+      : "Mau_OrderList_TikTokShop_VN.xlsx";
   a.click();
   URL.revokeObjectURL(url);
 }

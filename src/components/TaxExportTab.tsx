@@ -2,22 +2,34 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, FileSpreadsheet, Search, Landmark, Lock } from "lucide-react";
+import {
+  Download,
+  FileSpreadsheet,
+  Search,
+  Landmark,
+  Lock,
+  Eye,
+} from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { downloadAccountantExcel } from "@/lib/export/accountant-xlsx";
 import { PLANS } from "@/lib/payments/vietqr";
-import type { ReconciliationResult } from "@/lib/reconcile/types";
+import type {
+  ReconciledOrder,
+  ReconciliationResult,
+} from "@/lib/reconcile/types";
 
 interface TaxExportTabProps {
   result: ReconciliationResult;
   canExportExcel?: boolean;
   whiteLabelBrand?: string;
+  onSelectOrder?: (order: ReconciledOrder) => void;
 }
 
 export function TaxExportTab({
   result,
   canExportExcel = false,
   whiteLabelBrand,
+  onSelectOrder,
 }: TaxExportTabProps) {
   const [query, setQuery] = useState("");
   const { summary, orders } = result;
@@ -59,7 +71,7 @@ export function TaxExportTab({
               <strong>Bang_Ke_Thue_Chi_Tiet</strong> — gửi thẳng cho kế toán hoặc đối chiếu sao kê ngân hàng.
             </p>
           </div>
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
             {canExportExcel ? (
               <>
                 <button
@@ -140,9 +152,17 @@ export function TaxExportTab({
       {/* Ledger Preview Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-3.5 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-            <FileSpreadsheet className="h-4 w-4 text-slate-500" />
-            <span>Chi tiết từng đơn hàng ({filteredOrders.length} đơn)</span>
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <FileSpreadsheet className="h-4 w-4 text-slate-500" />
+              <span>Chi tiết từng đơn hàng ({filteredOrders.length} đơn)</span>
+            </div>
+            {onSelectOrder && (
+              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                <Eye className="h-3 w-3 text-slate-400" />
+                <span>Bấm vào bất kỳ đơn nào để mở phiếu bóc tách doanh thu – phí – giá vốn</span>
+              </div>
+            )}
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
@@ -173,8 +193,16 @@ export function TaxExportTab({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredOrders.slice(0, 100).map((o) => (
-                <tr key={o.orderId} className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5 font-mono font-medium text-slate-900">
+                <tr
+                  key={o.orderId}
+                  onClick={() => onSelectOrder?.(o)}
+                  className={
+                    onSelectOrder
+                      ? "cursor-pointer hover:bg-indigo-50/40"
+                      : "hover:bg-slate-50"
+                  }
+                >
+                  <td className="px-4 py-2.5 font-mono font-medium text-slate-900 underline decoration-slate-300 underline-offset-2">
                     {o.orderId}
                   </td>
                   <td className="px-4 py-2.5 text-slate-500">

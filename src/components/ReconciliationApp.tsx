@@ -19,10 +19,16 @@ import {
   extractNormalizedOrders,
   parseExcelWorkbook,
 } from "@/lib/parsers/common";
-import { formatVnd, reconcileOrders } from "@/lib/reconcile/engine";
+import {
+  filterOrdersByDateRange,
+  formatVnd,
+  reconcileOrders,
+} from "@/lib/reconcile/engine";
+import { analyzeUnsettledOrders } from "@/lib/reconcile/unsettled-checker";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 import {
   SAMPLE_SKU_COSTS,
+  generateSampleOrderReportBytes,
   generateShopeeSampleWorkbookBytes,
   generateTikTokSampleWorkbookBytes,
 } from "@/lib/samples/generator";
@@ -36,8 +42,10 @@ import {
 import type { ShopRecord, UserProfile } from "@/lib/db/types";
 import type {
   ColumnMapping,
+  DateFilterConfig,
   ParsedSheetPreview,
   Platform,
+  ReconciledOrder,
 } from "@/lib/reconcile/types";
 import { AppHeader } from "@/components/AppHeader";
 import { UploadPanel } from "@/components/UploadPanel";
@@ -46,9 +54,18 @@ import { CashflowTab } from "@/components/CashflowTab";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
 import { SkuTab } from "@/components/SkuTab";
 import { TaxExportTab } from "@/components/TaxExportTab";
+import { DateFilterBar } from "@/components/DateFilterBar";
+import { OrderDetailDrawer } from "@/components/OrderDetailDrawer";
 
 type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
 const SKU_STORAGE_KEY = "soisan_sku_costs_v1";
+
+const DEFAULT_DATE_FILTER: DateFilterConfig = {
+  field: "settlementDate",
+  preset: "all",
+  fromDate: "",
+  toDate: "",
+};
 
 export function ReconciliationApp() {
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>("shopee");
@@ -58,12 +75,25 @@ export function ReconciliationApp() {
   const [showMapper, setShowMapper] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Optional Order Report (.xlsx / .csv) for Unsettled & >15d Held cross-check (Free for ALL tiers)
+  const [orderReportBuffer, setOrderReportBuffer] = useState<Uint8Array | null>(
+    null
+  );
+  const [orderReportName, setOrderReportName] = useState<string | null>(null);
+
+  // v2.0 Date Filter & Slide-Over Order Drawer state
+  const [dateFilter, setDateFilter] =
+    useState<DateFilterConfig>(DEFAULT_DATE_FILTER);
+  const [selectedOrder, setSelectedOrder] = useState<ReconciledOrder | null>(
+    null
+  );
+
   const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
   const [adSpend, setAdSpend] = useState<number>(0);
   const [highFeeThresholdPct, setHighFeeThresholdPct] = useState<number>(30);
   const [skuCosts, setSkuCosts] = useState<Record<string, number>>({});
 
-  // Cloud / Profile / Shop state (Chặng 3)
+  // Cloud / Profile / Shop state
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [shops, setShops] = useState<ShopRecord[]>([]);
   const [selectedShopId, setSelectedShopId] = useState<string>("");
@@ -145,6 +175,8 @@ export function ReconciliationApp() {
       setErrorMessage(null);
       setSavedSessionId(null);
       setSaveError(null);
+      setDateFilter(DEFAULT_DATE_FILTER);
+      setSelectedOrder(null);
       const parsed = parseExcelWorkbook(bytes, fileName, platformHint);
       if (parsed.rawRows.length === 0) {
         setErrorMessage(
@@ -180,15 +212,42 @@ export function ReconciliationApp() {
     loadWorkbookBytes(new Uint8Array(buffer), file.name, platform, false);
   };
 
+  const handleOrderReportFile = async (file: File | null) => {
+    if (!file) {
+      setOrderReportBuffer(null);
+      setOrderReportName(null);
+      return;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      setOrderReportBuffer(new Uint8Array(buffer));
+      setOrderReportName(file.name);
+      setErrorMessage(null);
+    } catch (err) {
+      setErrorMessage(
+        `Không thể đọc File Đơn hàng: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+      );
+    }
+  };
+
   const handleLoadSample = (platform: Platform) => {
     const bytes =
       platform === "shopee"
-        ? generateShopeeSampleWorkbookBytes()
-        : generateTikTokSampleWorkbookBytes();
+        ? generateShopeeSampleWorkbookBytes(true)
+        : generateTikTokSampleWorkbookBytes(true);
     const fileName =
       platform === "shopee"
         ? "Mau_DoanhThu_Shopee_VN_Thang11.xlsx"
         : "Mau_Settlement_TikTokShop_VN_Thang11.xlsx";
+
+    const sampleOrderBytes = generateSampleOrderReportBytes(platform);
+    const sampleOrderName =
+      platform === "shopee"
+        ? "Mau_DanhSach_DonHang_Shopee_VN.xlsx"
+        : "Mau_OrderList_TikTokShop_VN.xlsx";
+    setOrderReportBuffer(sampleOrderBytes);
+    setOrderReportName(sampleOrderName);
+
     loadWorkbookBytes(bytes, fileName, platform, true);
   };
 
@@ -215,30 +274,94 @@ export function ReconciliationApp() {
       ? profile?.agencyBrandName
       : undefined;
 
-  const result = useMemo(() => {
+  const allNormalizedOrders = useMemo(() => {
+    if (!preview || !mapping) return [];
+    return extractNormalizedOrders(preview.rawRows, mapping, selectedPlatform);
+  }, [preview, mapping, selectedPlatform]);
+
+  // Full period result (used when saving session to Cloud so date filters never truncate saved data)
+  const fullResult = useMemo(() => {
     if (!preview || !mapping) return null;
-    const normalized = extractNormalizedOrders(
-      preview.rawRows,
-      mapping,
-      selectedPlatform
-    );
-    return reconcileOrders(normalized, {
+    return reconcileOrders(allNormalizedOrders, {
       platform: selectedPlatform,
       highFeeRatioThreshold: highFeeThresholdPct / 100,
       adSpend,
       skuCosts,
       guestRowLimit: isPaidPlan ? null : (profile?.monthlyOrderLimit ?? 100),
+      dateField: dateFilter.field,
     });
   }, [
     preview,
     mapping,
+    allNormalizedOrders,
     selectedPlatform,
     highFeeThresholdPct,
     adSpend,
     skuCosts,
     isPaidPlan,
     profile?.monthlyOrderLimit,
+    dateFilter.field,
   ]);
+
+  // Active view result (respects BOTH Free-tier 100-row cap AND DateFilterBar!)
+  const result = useMemo(() => {
+    if (!preview || !mapping) return null;
+    const guestCap = isPaidPlan ? null : (profile?.monthlyOrderLimit ?? 100);
+    const cappedOrders =
+      guestCap !== null && allNormalizedOrders.length > guestCap
+        ? allNormalizedOrders.slice(0, guestCap)
+        : allNormalizedOrders;
+    const dateFiltered = filterOrdersByDateRange(cappedOrders, dateFilter);
+    const computed = reconcileOrders(dateFiltered, {
+      platform: selectedPlatform,
+      highFeeRatioThreshold: highFeeThresholdPct / 100,
+      adSpend,
+      skuCosts,
+      guestRowLimit: null,
+      dateField: dateFilter.field,
+    });
+    // Preserve Free-tier truncation banner metadata from full dataset
+    if (guestCap !== null && allNormalizedOrders.length > guestCap) {
+      return {
+        ...computed,
+        summary: {
+          ...computed.summary,
+          truncatedByGuestLimit: true,
+          originalRowCount: allNormalizedOrders.length,
+        },
+      };
+    }
+    return computed;
+  }, [
+    preview,
+    mapping,
+    allNormalizedOrders,
+    selectedPlatform,
+    highFeeThresholdPct,
+    adSpend,
+    skuCosts,
+    isPaidPlan,
+    profile?.monthlyOrderLimit,
+    dateFilter,
+  ]);
+
+  // Feature #4: Cross-check optional Order Report against ALL settled Order IDs in the file
+  const unsettledResult = useMemo(() => {
+    if (!orderReportBuffer || !orderReportName || allNormalizedOrders.length === 0) {
+      return null;
+    }
+    try {
+      const settledIds = new Set(allNormalizedOrders.map((o) => o.orderId));
+      return analyzeUnsettledOrders({
+        orderReportData: orderReportBuffer,
+        fileName: orderReportName,
+        settledOrderIds: settledIds,
+        platform: selectedPlatform,
+      });
+    } catch {
+      return null;
+    }
+  }, [orderReportBuffer, orderReportName, allNormalizedOrders, selectedPlatform]);
 
   const handleUpdateSkuCost = (skuCode: string, cost: number | null) => {
     const next = { ...skuCosts };
@@ -251,7 +374,7 @@ export function ReconciliationApp() {
   };
 
   const handleSaveSession = async () => {
-    if (!preview || !result) return;
+    if (!preview || !fullResult) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -260,7 +383,7 @@ export function ReconciliationApp() {
         shopId: selectedShop?.id ?? null,
         shopName: selectedShop?.name,
         fileName: preview.fileName,
-        result,
+        result: fullResult,
       });
       // Sync SKU costs & product names into the selected shop automatically (Pro/Agency)
       if (
@@ -273,7 +396,7 @@ export function ReconciliationApp() {
       ) {
         const shopCostsToSync: Record<string, number> = {};
         const productNamesToSync: Record<string, string> = {};
-        for (const sku of result.skuSummaries) {
+        for (const sku of fullResult.skuSummaries) {
           productNamesToSync[sku.skuCode] = sku.productName;
           if (sku.cogsUnit !== null) {
             shopCostsToSync[sku.skuCode] = sku.cogsUnit;
@@ -301,6 +424,10 @@ export function ReconciliationApp() {
     setPreview(null);
     setMapping(null);
     setRawBuffer(null);
+    setOrderReportBuffer(null);
+    setOrderReportName(null);
+    setDateFilter(DEFAULT_DATE_FILTER);
+    setSelectedOrder(null);
     setErrorMessage(null);
     setAdSpend(0);
     setSavedSessionId(null);
@@ -328,18 +455,24 @@ export function ReconciliationApp() {
     </>
   ) : null;
 
+  const totalActionableFlagsBadge = result
+    ? result.summary.flaggedOrdersCount + (unsettledResult?.overdueHeldCount ?? 0)
+    : 0;
+
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader rightSlot={headerActions} />
 
-      {!preview || !result ? (
+      {!preview || !result || !fullResult ? (
         <div>
           {shops.length > 0 && (
             <div className="mx-auto max-w-4xl px-4 pt-6">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-xs">
                 <div className="flex items-center gap-2 text-slate-700">
                   <Store className="h-4 w-4 text-slate-500" />
-                  <span className="font-semibold">Đang soi file cho gian hàng:</span>
+                  <span className="font-semibold">
+                    Đang soi file cho gian hàng:
+                  </span>
                 </div>
                 <select
                   value={selectedShopId}
@@ -351,10 +484,13 @@ export function ReconciliationApp() {
                   }}
                   className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
                 >
-                  <option value="">-- Dùng chung (Chưa chọn gian hàng) --</option>
+                  <option value="">
+                    -- Dùng chung (Chưa chọn gian hàng) --
+                  </option>
                   {shops.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name} ({s.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})
+                      {s.name} (
+                      {s.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})
                     </option>
                   ))}
                 </select>
@@ -364,7 +500,11 @@ export function ReconciliationApp() {
           <UploadPanel
             selectedPlatform={selectedPlatform}
             onSelectPlatform={setSelectedPlatform}
-            onFileSelected={(file, platform) => void handleFileSelected(file, platform)}
+            onFileSelected={(file, platform) =>
+              void handleFileSelected(file, platform)
+            }
+            onOrderReportSelected={(file) => void handleOrderReportFile(file)}
+            stagedOrderReportName={orderReportName}
             onLoadSample={handleLoadSample}
             errorMessage={errorMessage}
           />
@@ -372,11 +512,13 @@ export function ReconciliationApp() {
       ) : (
         <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           {/* File Metadata & Save Bar */}
-          <div className="mb-5 flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs lg:flex-row lg:items-center">
+          <div className="mb-3 flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs lg:flex-row lg:items-center">
             <div className="flex flex-wrap items-center gap-2.5">
               <span
                 className={`rounded-md px-2 py-0.5 font-bold text-white ${
-                  selectedPlatform === "shopee" ? "bg-orange-600" : "bg-slate-900"
+                  selectedPlatform === "shopee"
+                    ? "bg-orange-600"
+                    : "bg-slate-900"
                 }`}
               >
                 {selectedPlatform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}
@@ -406,7 +548,8 @@ export function ReconciliationApp() {
                     <option value="">-- Gắn gian hàng (Tùy chọn) --</option>
                     {shops.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({s.platform === "shopee" ? "Shopee" : "TikTok"})
+                        {s.name} ({s.platform === "shopee" ? "Shopee" : "TikTok"}
+                        )
                       </option>
                     ))}
                   </select>
@@ -436,6 +579,14 @@ export function ReconciliationApp() {
             </div>
           </div>
 
+          {/* Quick Date Range Filter & Date-Anchor Switcher (Feature #2) */}
+          <DateFilterBar
+            filter={dateFilter}
+            onChange={setDateFilter}
+            filteredCount={result.summary.totalOrders}
+            totalCount={fullResult.summary.totalOrders}
+          />
+
           {saveError && (
             <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
               {saveError}{" "}
@@ -452,10 +603,12 @@ export function ReconciliationApp() {
                 <span>
                   Gói miễn phí đang đối soát{" "}
                   <strong>
-                    {result.summary.totalOrders} / {result.summary.originalRowCount}
+                    {fullResult.summary.totalOrders} /{" "}
+                    {result.summary.originalRowCount}
                   </strong>{" "}
                   đơn đầu tiên. Nâng cấp gói{" "}
-                  <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để mở khóa không giới hạn số đơn.
+                  <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để
+                  mở khóa không giới hạn số đơn.
                 </span>
               </div>
               <Link
@@ -479,7 +632,7 @@ export function ReconciliationApp() {
                 id: "flags" as const,
                 label: "2. Đơn Cờ Đỏ & Khiếu nại",
                 icon: AlertOctagon,
-                badge: result.summary.flaggedOrdersCount,
+                badge: totalActionableFlagsBadge,
                 badgeTone: "rose",
               },
               {
@@ -529,6 +682,12 @@ export function ReconciliationApp() {
           {activeTab === "cashflow" && (
             <CashflowTab
               summary={result.summary}
+              dailyTrends={result.dailyTrends}
+              adjustmentOrders={result.adjustmentOrders}
+              dateField={dateFilter.field}
+              unsettledResult={unsettledResult}
+              onAttachOrderReport={(f) => void handleOrderReportFile(f)}
+              onSelectOrder={setSelectedOrder}
               adSpend={adSpend}
               onChangeAdSpend={setAdSpend}
               highFeeThresholdPct={highFeeThresholdPct}
@@ -541,6 +700,9 @@ export function ReconciliationApp() {
             <RedFlagsTab
               platform={selectedPlatform}
               flaggedOrders={result.flaggedOrders}
+              adjustmentOrders={result.adjustmentOrders}
+              unsettledResult={unsettledResult}
+              onSelectOrder={setSelectedOrder}
             />
           )}
           {activeTab === "skus" && (
@@ -560,10 +722,18 @@ export function ReconciliationApp() {
                 "canExportAccountantExcel"
               )}
               whiteLabelBrand={whiteLabelBrand}
+              onSelectOrder={setSelectedOrder}
             />
           )}
         </main>
       )}
+
+      {/* Slide-Over Order Financial Breakdown Drawer (Feature #1) */}
+      <OrderDetailDrawer
+        order={selectedOrder}
+        platform={selectedPlatform}
+        onClose={() => setSelectedOrder(null)}
+      />
 
       {showMapper && preview && mapping && (
         <ColumnMapperModal

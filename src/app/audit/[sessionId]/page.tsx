@@ -15,6 +15,8 @@ import { CashflowTab } from "@/components/CashflowTab";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
 import { SkuTab } from "@/components/SkuTab";
 import { TaxExportTab } from "@/components/TaxExportTab";
+import { DateFilterBar } from "@/components/DateFilterBar";
+import { OrderDetailDrawer } from "@/components/OrderDetailDrawer";
 import {
   getAuditSessionDetail,
   getCurrentProfile,
@@ -26,11 +28,26 @@ import type {
   TicketStatus,
   UserProfile,
 } from "@/lib/db/types";
-import { reconcileOrders } from "@/lib/reconcile/engine";
+import {
+  filterOrdersByDateRange,
+  reconcileOrders,
+} from "@/lib/reconcile/engine";
+import { analyzeUnsettledOrders } from "@/lib/reconcile/unsettled-checker";
 import { canAccessPlanFeature } from "@/lib/payments/vietqr";
-import type { NormalizedOrder } from "@/lib/reconcile/types";
+import type {
+  DateFilterConfig,
+  NormalizedOrder,
+  ReconciledOrder,
+} from "@/lib/reconcile/types";
 
 type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
+
+const DEFAULT_DATE_FILTER: DateFilterConfig = {
+  field: "settlementDate",
+  preset: "all",
+  fromDate: "",
+  toDate: "",
+};
 
 export default function SavedAuditDetailPage() {
   const params = useParams<{ sessionId: string }>();
@@ -45,27 +62,39 @@ export default function SavedAuditDetailPage() {
   const [highFeeThresholdPct, setHighFeeThresholdPct] = useState(30);
   const [skuCosts, setSkuCosts] = useState<Record<string, number>>({});
 
+  // v2.0 features inside saved audit sessions too!
+  const [dateFilter, setDateFilter] =
+    useState<DateFilterConfig>(DEFAULT_DATE_FILTER);
+  const [selectedOrder, setSelectedOrder] = useState<ReconciledOrder | null>(
+    null
+  );
+  const [orderReportBuffer, setOrderReportBuffer] = useState<Uint8Array | null>(
+    null
+  );
+  const [orderReportName, setOrderReportName] = useState<string | null>(null);
+
   useEffect(() => {
     let active = true;
-    void Promise.all([getAuditSessionDetail(sessionId), getCurrentProfile()]).then(
-      ([detail, p]) => {
-        if (!active) return;
-        setProfile(p);
-        if (detail) {
-          setSession(detail.session);
-          setSavedOrders(detail.orders);
-          setAdSpend(detail.session.adSpend);
-          const derivedCosts: Record<string, number> = {};
-          for (const o of detail.orders) {
-            if (o.orderStatus === "completed" && o.cogs > 0 && o.quantity > 0) {
-              derivedCosts[o.skuCode] = Math.round(o.cogs / o.quantity);
-            }
+    void Promise.all([
+      getAuditSessionDetail(sessionId),
+      getCurrentProfile(),
+    ]).then(([detail, p]) => {
+      if (!active) return;
+      setProfile(p);
+      if (detail) {
+        setSession(detail.session);
+        setSavedOrders(detail.orders);
+        setAdSpend(detail.session.adSpend);
+        const derivedCosts: Record<string, number> = {};
+        for (const o of detail.orders) {
+          if (o.orderStatus === "completed" && o.cogs > 0 && o.quantity > 0) {
+            derivedCosts[o.skuCode] = Math.round(o.cogs / o.quantity);
           }
-          setSkuCosts(derivedCosts);
         }
-        setLoading(false);
+        setSkuCosts(derivedCosts);
       }
-    );
+      setLoading(false);
+    });
     return () => {
       active = false;
     };
@@ -87,9 +116,8 @@ export default function SavedAuditDetailPage() {
     return map;
   }, [savedOrders]);
 
-  const result = useMemo(() => {
-    if (!session) return null;
-    const normalized: NormalizedOrder[] = savedOrders.map((o) => ({
+  const allNormalized = useMemo<NormalizedOrder[]>(() => {
+    return savedOrders.map((o) => ({
       orderId: o.orderId,
       skuCode: o.skuCode,
       productName: o.productName,
@@ -109,15 +137,48 @@ export default function SavedAuditDetailPage() {
       taxWithheld: o.taxWithheld,
       netPayout: o.netPayout,
     }));
+  }, [savedOrders]);
 
-    return reconcileOrders(normalized, {
+  const result = useMemo(() => {
+    if (!session) return null;
+    const filtered = filterOrdersByDateRange(allNormalized, dateFilter);
+    return reconcileOrders(filtered, {
       platform: session.platform,
       adSpend,
       highFeeRatioThreshold: highFeeThresholdPct / 100,
       skuCosts,
       guestRowLimit: null,
+      dateField: dateFilter.field,
     });
-  }, [session, savedOrders, adSpend, highFeeThresholdPct, skuCosts]);
+  }, [session, allNormalized, dateFilter, adSpend, highFeeThresholdPct, skuCosts]);
+
+  const unsettledResult = useMemo(() => {
+    if (!session || !orderReportBuffer || !orderReportName || allNormalized.length === 0) {
+      return null;
+    }
+    try {
+      const settledIds = new Set(allNormalized.map((o) => o.orderId));
+      return analyzeUnsettledOrders({
+        orderReportData: orderReportBuffer,
+        fileName: orderReportName,
+        settledOrderIds: settledIds,
+        platform: session.platform,
+      });
+    } catch {
+      return null;
+    }
+  }, [session, orderReportBuffer, orderReportName, allNormalized]);
+
+  const handleAttachOrderReport = async (file: File | null) => {
+    if (!file) {
+      setOrderReportBuffer(null);
+      setOrderReportName(null);
+      return;
+    }
+    const buf = await file.arrayBuffer();
+    setOrderReportBuffer(new Uint8Array(buf));
+    setOrderReportName(file.name);
+  };
 
   const handleUpdateTicketStatus = async (
     orderId: string,
@@ -145,6 +206,10 @@ export default function SavedAuditDetailPage() {
       return next;
     });
   };
+
+  const flagsBadge = result
+    ? result.summary.flaggedOrdersCount + (unsettledResult?.overdueHeldCount ?? 0)
+    : 0;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
@@ -179,7 +244,7 @@ export default function SavedAuditDetailPage() {
         ) : (
           <>
             {/* Session Strip */}
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span
                   className={`rounded-md px-2 py-0.5 font-bold text-white ${
@@ -188,7 +253,9 @@ export default function SavedAuditDetailPage() {
                       : "bg-slate-900"
                   }`}
                 >
-                  {session.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}
+                  {session.platform === "shopee"
+                    ? "Shopee VN"
+                    : "TikTok Shop VN"}
                 </span>
                 <span className="font-bold text-slate-900">
                   {session.fileName}
@@ -205,7 +272,8 @@ export default function SavedAuditDetailPage() {
                 <span className="text-slate-600">
                   Kỳ:{" "}
                   <strong>
-                    {session.periodStart || "N/A"} → {session.periodEnd || "N/A"}
+                    {result.summary.periodStart || "N/A"} →{" "}
+                    {result.summary.periodEnd || "N/A"}
                   </strong>
                 </span>
               </div>
@@ -213,6 +281,13 @@ export default function SavedAuditDetailPage() {
                 Lưu lúc {new Date(session.createdAt).toLocaleString("vi-VN")}
               </span>
             </div>
+
+            <DateFilterBar
+              filter={dateFilter}
+              onChange={setDateFilter}
+              filteredCount={result.summary.totalOrders}
+              totalCount={allNormalized.length}
+            />
 
             {/* 4-Tab Nav */}
             <div className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">
@@ -226,7 +301,7 @@ export default function SavedAuditDetailPage() {
                   id: "flags" as const,
                   label: "2. Đơn Cờ Đỏ & Theo dõi Ticket",
                   icon: AlertOctagon,
-                  badge: result.summary.flaggedOrdersCount,
+                  badge: flagsBadge,
                 },
                 {
                   id: "skus" as const,
@@ -267,6 +342,12 @@ export default function SavedAuditDetailPage() {
             {activeTab === "cashflow" && (
               <CashflowTab
                 summary={result.summary}
+                dailyTrends={result.dailyTrends}
+                adjustmentOrders={result.adjustmentOrders}
+                dateField={dateFilter.field}
+                unsettledResult={unsettledResult}
+                onAttachOrderReport={(f) => void handleAttachOrderReport(f)}
+                onSelectOrder={setSelectedOrder}
                 adSpend={adSpend}
                 onChangeAdSpend={setAdSpend}
                 highFeeThresholdPct={highFeeThresholdPct}
@@ -279,6 +360,9 @@ export default function SavedAuditDetailPage() {
               <RedFlagsTab
                 platform={session.platform}
                 flaggedOrders={result.flaggedOrders}
+                adjustmentOrders={result.adjustmentOrders}
+                unsettledResult={unsettledResult}
+                onSelectOrder={setSelectedOrder}
                 ticketStatusByOrderId={ticketStatusByOrderId}
                 canTrackTicketStatus={canAccessPlanFeature(
                   profile?.planTier,
@@ -315,11 +399,20 @@ export default function SavedAuditDetailPage() {
                     ? profile?.agencyBrandName
                     : undefined
                 }
+                onSelectOrder={setSelectedOrder}
               />
             )}
           </>
         )}
       </main>
+
+      {session && (
+        <OrderDetailDrawer
+          order={selectedOrder}
+          platform={session.platform}
+          onClose={() => setSelectedOrder(null)}
+        />
+      )}
     </div>
   );
 }

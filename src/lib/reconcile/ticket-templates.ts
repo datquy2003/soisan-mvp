@@ -1,5 +1,10 @@
 import { formatVnd } from "@/lib/reconcile/engine";
-import type { FlagCode, Platform, ReconciledOrder } from "@/lib/reconcile/types";
+import type {
+  FlagCode,
+  Platform,
+  ReconciledOrder,
+  UnsettledOrderItem,
+} from "@/lib/reconcile/types";
 
 export interface TicketTemplate {
   title: string;
@@ -75,6 +80,47 @@ Trân trọng cảm ơn!`;
     title,
     body,
     orderCount: matched.length,
+    totalClaimAmount,
+  };
+}
+
+/**
+ * Generates a dedicated claim ticket for delivered orders held unsettled beyond 15 days.
+ */
+export function generateOverdueUnsettledTicket(
+  platform: Platform,
+  overdueOrders: UnsettledOrderItem[]
+): TicketTemplate {
+  const platformName = platform === "shopee" ? "Shopee" : "TikTok Shop";
+  const totalClaimAmount = overdueOrders.reduce(
+    (s, o) => s + o.estimatedAmount,
+    0
+  );
+
+  const title = `[Yêu cầu giải ngân] ${overdueOrders.length} đơn hàng đã giao thành công quá 15 ngày nhưng chưa được quyết toán về ví`;
+
+  const lines = overdueOrders
+    .slice(0, 30)
+    .map(
+      (o, idx) =>
+        `${idx + 1}. Mã đơn: ${o.orderId} | Trạng thái: ${o.orderStatus} | Ngày giao/hoàn thành: ${o.deliveredDate || o.orderDate || "N/A"} (Quá hạn ${o.daysSinceDelivered} ngày) | Giá trị đơn: ${formatVnd(o.estimatedAmount)}`
+    )
+    .join("\n");
+
+  const body = `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+
+Qua đối chiếu chéo Báo cáo Đơn hàng và Báo cáo Quyết toán, Shop phát hiện có ${overdueOrders.length} đơn hàng đã giao thành công quá thời hạn đối soát tiêu chuẩn (>15 ngày) với tổng giá trị ${formatVnd(totalClaimAmount)} nhưng hiện vẫn chưa được giải ngân về Ví Người Bán:
+
+${lines}
+
+Kính đề nghị ${platformName} kiểm tra tình trạng đối soát của các mã đơn trên và tiến hành giải ngân doanh thu về Ví Người Bán cho Shop trong thời gian sớm nhất.
+
+Trân trọng cảm ơn!`;
+
+  return {
+    title,
+    body,
+    orderCount: overdueOrders.length,
     totalClaimAmount,
   };
 }

@@ -114,6 +114,53 @@ export interface SkuSummary {
   missingCogs: boolean;
 }
 
+export interface DailyTrendPoint {
+  date: string;
+  orderCount: number;
+  gmv: number;
+  totalFees: number;
+  netPayout: number;
+  netProfit: number;
+}
+
+export interface UnsettledOrderItem {
+  orderId: string;
+  skuCode: string;
+  productName: string;
+  orderStatus: string;
+  orderDate: string;
+  deliveredDate: string;
+  estimatedAmount: number;
+  daysSinceDelivered: number;
+  isOverdueHeld: boolean;
+}
+
+export interface UnsettledCrossCheckResult {
+  fileName: string;
+  referenceDate: string;
+  overdueThresholdDays: number;
+  totalOrderReportRows: number;
+  alreadySettledCount: number;
+  cancelledIgnoredCount: number;
+  pendingNormalCount: number;
+  pendingNormalAmount: number;
+  overdueHeldCount: number;
+  overdueHeldAmount: number;
+  totalUnsettledCount: number;
+  totalUnsettledAmount: number;
+  overdueOrders: UnsettledOrderItem[];
+  pendingNormalOrders: UnsettledOrderItem[];
+}
+
+export type DateFilterField = "settlementDate" | "orderDate";
+
+export interface DateFilterConfig {
+  field: DateFilterField;
+  preset: "all" | "7d" | "15d" | "custom";
+  fromDate: string;
+  toDate: string;
+}
+
 export interface ReconciliationSummary {
   platform: Platform;
   totalOrders: number;
@@ -122,6 +169,10 @@ export interface ReconciliationSummary {
   completedOrders: number;
   returnedOrders: number;
   cancelledOrders: number;
+  adjustmentCount: number;
+  adjustmentCompensationTotal: number;
+  adjustmentDeductionTotal: number;
+  adjustmentNetTotal: number;
   totalGmv: number;
   totalSellerVoucher: number;
   totalPlatformFeeFixed: number;
@@ -149,7 +200,9 @@ export interface ReconciliationResult {
   summary: ReconciliationSummary;
   orders: ReconciledOrder[];
   flaggedOrders: ReconciledOrder[];
+  adjustmentOrders: ReconciledOrder[];
   skuSummaries: SkuSummary[];
+  dailyTrends: DailyTrendPoint[];
 }
 
 export interface ReconcileOptions {
@@ -162,6 +215,8 @@ export interface ReconcileOptions {
   skuCosts?: Record<string, number>;
   /** Giới hạn số dòng ở chế độ dùng thử (null = không giới hạn) */
   guestRowLimit?: number | null;
+  /** Mốc thời gian dùng để nhóm biểu đồ xu hướng theo ngày & kỳ báo cáo (mặc định settlementDate) */
+  dateField?: DateFilterField;
 }
 
 export const FIELD_LABELS: Record<
