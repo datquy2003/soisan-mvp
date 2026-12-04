@@ -170,7 +170,7 @@ export function UploadPanel({
                 ))}
               </select>
               <Link
-                href="/dashboard"
+                href={`/dashboard?action=create-shop&platform=${selectedPlatform}`}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 title="Thêm hoặc quản lý gian hàng"
               >
@@ -249,7 +249,7 @@ export function UploadPanel({
             </div>
           </div>
           <Link
-            href="/dashboard"
+            href={`/dashboard?action=create-shop&platform=${selectedPlatform}`}
             className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
           >
             <Plus className="h-3.5 w-3.5" />
