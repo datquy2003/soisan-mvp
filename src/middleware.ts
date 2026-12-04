@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { toSessionCookieOptions } from "@/lib/auth/session-cookies";
 
 const BAN_CHECK_COOKIE = "soisan_mw_ok";
 const BAN_CHECK_TTL_MS = 45_000;
@@ -50,7 +51,11 @@ export async function middleware(request: NextRequest) {
           );
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            supabaseResponse.cookies.set(
+              name,
+              value,
+              toSessionCookieOptions(value, options)
+            )
           );
         },
       },
@@ -106,7 +111,6 @@ export async function middleware(request: NextRequest) {
             httpOnly: true,
             sameSite: "lax",
             path: "/",
-            maxAge: 60,
           }
         );
       }

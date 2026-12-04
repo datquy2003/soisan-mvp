@@ -1,5 +1,11 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  broadcastForceSignOut,
+  clearTabSessionMarkers,
+  ensureActiveTabSession,
+  FRESH_AUTH_COOKIE_NAME,
+} from "@/lib/auth/session-lifecycle";
 import type {
   AuditSessionRecord,
   BillingCycleMonths,
@@ -208,6 +214,13 @@ export function peekCachedAdminSnapshot(): AdminDashboardSnapshot | null {
 export async function fetchAdminDashboardData(opts?: {
   forceRefresh?: boolean;
 }): Promise<AdminDashboardSnapshot> {
+  if (isSupabaseConfigured()) {
+    const tabStatus = await ensureActiveTabSession();
+    if (tabStatus === "expired") {
+      return { stats: null, users: [] };
+    }
+  }
+
   if (!opts?.forceRefresh && adminSnapshotCache && isFresh(adminSnapshotCache)) {
     return adminSnapshotCache.value;
   }
@@ -341,6 +354,12 @@ export async function getCurrentProfile(opts?: {
     return localProf;
   }
 
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") {
+    profileCache = { value: null, fetchedAt: Date.now() };
+    return null;
+  }
+
   if (!opts?.forceRefresh && profileCache && isFresh(profileCache)) {
     return profileCache.value;
   }
@@ -466,10 +485,13 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
   }
 }
 
-export async function signOutUser(): Promise<void> {
+export async function signOutUser(opts?: {
+  broadcast?: boolean;
+}): Promise<void> {
   invalidateAllClientCaches();
+  clearTabSessionMarkers();
 
-  // Wipe all user-scoped browser storage immediately to protect shared devices
+  // Wipe all user-scoped browser storage & visible auth cookies immediately to protect shared devices
   if (typeof window !== "undefined") {
     try {
       window.sessionStorage.clear();
@@ -486,6 +508,19 @@ export async function signOutUser(): Promise<void> {
     } catch {
       // Ignore storage access errors
     }
+
+    if (typeof document !== "undefined" && document.cookie) {
+      const securePart =
+        window.location.protocol === "https:" ? "; Secure" : "";
+      for (const rawPart of document.cookie.split(";")) {
+        const eqIdx = rawPart.indexOf("=");
+        if (eqIdx === -1) continue;
+        const name = rawPart.slice(0, eqIdx).trim();
+        if (name.startsWith("sb-") || name === FRESH_AUTH_COOKIE_NAME) {
+          document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${securePart}`;
+        }
+      }
+    }
   }
 
   const supabase = getSupabaseBrowserClient();
@@ -495,6 +530,10 @@ export async function signOutUser(): Promise<void> {
       ? fetch("/api/auth/signout", { method: "POST", cache: "no-store" })
       : Promise.resolve(),
   ]);
+
+  if (opts?.broadcast !== false) {
+    broadcastForceSignOut();
+  }
 }
 
 // ============================================================================
@@ -509,6 +548,11 @@ export async function listShops(opts?: {
     const local = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
     shopsCache = { value: local, fetchedAt: Date.now() };
     return local;
+  }
+
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") {
+    return [];
   }
 
   if (!opts?.forceRefresh && shopsCache && isFresh(shopsCache)) {
@@ -1077,6 +1121,11 @@ export async function listAuditSessions(opts?: {
     return local;
   }
 
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") {
+    return [];
+  }
+
   if (!opts?.forceRefresh && sessionsCache && isFresh(sessionsCache)) {
     return sessionsCache.value;
   }
@@ -1315,6 +1364,11 @@ export async function fetchBillingPricingContext(opts?: {
       eligibleForFirstMonthPromo: !prof?.hasUsedFirstMonthPromo,
       prorationCtx,
     };
+  }
+
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") {
+    return { eligibleForFirstMonthPromo: true, prorationCtx: null };
   }
 
   if (!opts?.forceRefresh && billingCtxCache && isFresh(billingCtxCache)) {

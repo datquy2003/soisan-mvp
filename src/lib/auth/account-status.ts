@@ -1,0 +1,159 @@
+export type AccountAuthStatus =
+  | "not_found"
+  | "banned"
+  | "exists_google_only"
+  | "exists_email_unverified"
+  | "exists_email_verified"
+  | "exists_linked_both";
+
+export type AccountSuggestedAction =
+  | "none"
+  | "google_signin"
+  | "switch_login"
+  | "resend_verification"
+  | "forgot_password";
+
+export interface AccountGuidance {
+  message: string;
+  suggestedAction: AccountSuggestedAction;
+}
+
+export function extractAuthProviders(input: {
+  identities?: Array<{ provider?: string | null }> | null;
+  appMetadataProviders?: unknown;
+  appMetadataProvider?: unknown;
+}): string[] {
+  const set = new Set<string>();
+
+  if (Array.isArray(input.identities)) {
+    for (const item of input.identities) {
+      if (typeof item?.provider === "string" && item.provider.trim()) {
+        set.add(item.provider.trim().toLowerCase());
+      }
+    }
+  }
+
+  if (Array.isArray(input.appMetadataProviders)) {
+    for (const p of input.appMetadataProviders) {
+      if (typeof p === "string" && p.trim()) {
+        set.add(p.trim().toLowerCase());
+      }
+    }
+  }
+
+  if (
+    typeof input.appMetadataProvider === "string" &&
+    input.appMetadataProvider.trim()
+  ) {
+    set.add(input.appMetadataProvider.trim().toLowerCase());
+  }
+
+  return [...set];
+}
+
+export function classifyAccountAuthState(input: {
+  exists: boolean;
+  isBanned?: boolean;
+  emailConfirmedAt?: string | null;
+  providers?: string[];
+}): AccountAuthStatus {
+  if (!input.exists) {
+    return "not_found";
+  }
+  if (input.isBanned) {
+    return "banned";
+  }
+
+  const normalized = new Set(
+    (input.providers ?? []).map((p) => p.trim().toLowerCase())
+  );
+  const hasGoogle = normalized.has("google");
+  const hasEmail = normalized.has("email");
+  const isVerified = Boolean(input.emailConfirmedAt);
+
+  if (hasGoogle && hasEmail) {
+    return "exists_linked_both";
+  }
+  if (hasGoogle && !hasEmail) {
+    return "exists_google_only";
+  }
+  if (!isVerified) {
+    return "exists_email_unverified";
+  }
+  return "exists_email_verified";
+}
+
+export function getAccountGuidance(
+  status: AccountAuthStatus,
+  intent: "signup" | "login_failed"
+): AccountGuidance | null {
+  if (status === "banned") {
+    return {
+      message:
+        "Tài khoản gắn với email này đang bị khóa. Vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
+      suggestedAction: "none",
+    };
+  }
+
+  if (intent === "signup") {
+    switch (status) {
+      case "exists_google_only":
+        return {
+          message:
+            "Gmail này đã tồn tại và đang liên kết với Đăng nhập nhanh Google. Bạn không cần đăng ký lại — hãy bấm «Tiếp tục nhanh bằng Google» để vào ngay, hoặc dùng «Quên mật khẩu?» nếu muốn tạo thêm mật khẩu đăng nhập riêng.",
+          suggestedAction: "google_signin",
+        };
+      case "exists_linked_both":
+        return {
+          message:
+            "Email này đã tồn tại trên hệ thống (đã liên kết cả mật khẩu và Google). Vui lòng chuyển sang tab Đăng nhập bằng Google hoặc mật khẩu của bạn.",
+          suggestedAction: "switch_login",
+        };
+      case "exists_email_verified":
+        return {
+          message:
+            "Email này đã được đăng ký tài khoản trên SoiSàn. Vui lòng chuyển sang tab Đăng nhập (hoặc chọn Quên mật khẩu nếu bạn không nhớ mật khẩu).",
+          suggestedAction: "switch_login",
+        };
+      case "exists_email_unverified":
+        return {
+          message:
+            "Email này đã được đăng ký trước đó nhưng CHƯA xác minh hộp thư. Vui lòng kiểm tra Gmail (cả mục Spam) hoặc bấm nút «Gửi lại email xác minh» ngay bên dưới.",
+          suggestedAction: "resend_verification",
+        };
+      case "not_found":
+      default:
+        return null;
+    }
+  }
+
+  // intent === "login_failed" (after signInWithPassword returned Invalid login credentials)
+  switch (status) {
+    case "exists_google_only":
+      return {
+        message:
+          "Gmail này được tạo bằng Đăng nhập nhanh Google và chưa đặt mật khẩu riêng. Hãy bấm «Tiếp tục nhanh bằng Google (Gmail)» ở trên, hoặc chọn «Quên mật khẩu?» để thiết lập thêm mật khẩu.",
+        suggestedAction: "google_signin",
+      };
+    case "exists_email_unverified":
+      return {
+        message:
+          "Tài khoản này chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) hoặc bấm «Gửi lại email xác minh» bên dưới.",
+        suggestedAction: "resend_verification",
+      };
+    case "exists_email_verified":
+    case "exists_linked_both":
+      return {
+        message:
+          "Mật khẩu không chính xác. Vui lòng kiểm tra lại hoặc bấm «Quên mật khẩu?» để đặt lại mật khẩu mới.",
+        suggestedAction: "forgot_password",
+      };
+    case "not_found":
+    default:
+      return {
+        message:
+          "Email hoặc mật khẩu không chính xác (hoặc tài khoản chưa được đăng ký).",
+        suggestedAction: "none",
+      };
+  }
+}

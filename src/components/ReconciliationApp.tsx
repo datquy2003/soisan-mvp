@@ -124,17 +124,25 @@ export function ReconciliationApp() {
   const [saving, setSaving] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [signedOutBanner, setSignedOutBanner] = useState(false);
+  const [signedOutBanner, setSignedOutBanner] = useState<
+    "manual" | "session_ended" | null
+  >(null);
 
   useEffect(() => {
     let active = true;
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get("signedOut") === "1") {
-      setSignedOutBanner(true);
+      setSignedOutBanner("manual");
       window.history.replaceState(null, "", "/");
       window.setTimeout(() => {
-        if (active) setSignedOutBanner(false);
+        if (active) setSignedOutBanner(null);
       }, 5000);
+    } else if (urlParams.get("sessionEnded") === "1") {
+      setSignedOutBanner("session_ended");
+      window.history.replaceState(null, "", "/");
+      window.setTimeout(() => {
+        if (active) setSignedOutBanner(null);
+      }, 7000);
     }
     const initialShopId = urlParams.get("shopId") ?? "";
     const initialPlatform = urlParams.get("platform");
@@ -542,17 +550,35 @@ export function ReconciliationApp() {
 
       {signedOutBanner && (
         <div className="mx-auto max-w-4xl px-4 pt-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900 shadow-xs">
+          <div
+            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-bold shadow-xs ${
+              signedOutBanner === "manual"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                : "border-amber-300 bg-amber-50 text-amber-900"
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <CheckCircle2
+                className={`h-4 w-4 shrink-0 ${
+                  signedOutBanner === "manual"
+                    ? "text-emerald-600"
+                    : "text-amber-600"
+                }`}
+              />
               <span>
-                Đã đăng xuất an toàn &amp; làm mới sạch toàn bộ phiên làm việc — dữ liệu tài khoản trước đã được xóa khỏi trình duyệt!
+                {signedOutBanner === "manual"
+                  ? "Đã đăng xuất an toàn & làm mới sạch toàn bộ phiên làm việc — dữ liệu tài khoản trước đã được xóa khỏi trình duyệt!"
+                  : "Phiên đăng nhập trước đã tự động đóng khi bạn thoát trang hoặc tắt trình duyệt. Hãy đăng nhập lại nếu bạn muốn đồng bộ Cloud."}
               </span>
             </div>
             <button
               type="button"
-              onClick={() => setSignedOutBanner(false)}
-              className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+              onClick={() => setSignedOutBanner(null)}
+              className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
+                signedOutBanner === "manual"
+                  ? "text-emerald-700 hover:bg-emerald-100"
+                  : "text-amber-800 hover:bg-amber-100"
+              }`}
             >
               Đóng
             </button>

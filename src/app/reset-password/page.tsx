@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { KeyRound, Lock, CheckCircle2, AlertCircle } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { markCurrentTabAuthenticated } from "@/lib/auth/session-lifecycle";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -38,6 +39,7 @@ export default function ResetPasswordPage() {
     try {
       const { error: updateErr } = await supabase.auth.updateUser({ password });
       if (updateErr) throw updateErr;
+      markCurrentTabAuthenticated();
       setDone(true);
       setTimeout(() => {
         router.push("/dashboard");

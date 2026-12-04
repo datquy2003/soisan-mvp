@@ -12,10 +12,18 @@ import {
   CheckCircle2,
   Info,
   KeyRound,
+  ShieldAlert,
+  Send,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { invalidateAllClientCaches } from "@/lib/db/audit-service";
+import { markCurrentTabAuthenticated } from "@/lib/auth/session-lifecycle";
+import {
+  type AccountAuthStatus,
+  type AccountSuggestedAction,
+  getAccountGuidance,
+} from "@/lib/auth/account-status";
 import { AppHeader } from "@/components/AppHeader";
 
 type AuthMode = "login" | "signup" | "forgot";
@@ -47,6 +55,27 @@ function GoogleLogoIcon() {
   );
 }
 
+async function checkAccountAuthStatus(
+  rawEmail: string
+): Promise<AccountAuthStatus | null> {
+  try {
+    const res = await fetch("/api/auth/account-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: rawEmail.trim() }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as {
+      ok?: boolean;
+      status?: AccountAuthStatus;
+    };
+    return payload.ok && payload.status ? payload.status : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const supabaseConfigured = isSupabaseConfigured();
@@ -56,12 +85,17 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggestedAction, setSuggestedAction] =
+    useState<AccountSuggestedAction>("none");
   const [message, setMessage] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const errCode = params.get("error");
+    const reason = params.get("reason");
     if (errCode === "account_banned") {
       setError(
         "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ."
@@ -72,17 +106,24 @@ export default function LoginPage() {
         "Đăng nhập / xác minh không thành công hoặc liên kết đã hết hạn. Vui lòng thử lại."
       );
       window.history.replaceState(null, "", "/login");
+    } else if (reason === "session_expired") {
+      setSessionNotice(
+        "Phiên đăng nhập trước đã tự động đóng khi bạn thoát trang hoặc tắt trình duyệt. Vui lòng đăng nhập lại để đảm bảo an toàn tài khoản."
+      );
+      window.history.replaceState(null, "", "/login");
     }
   }, []);
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setError(null);
+    setSuggestedAction("none");
     setMessage(null);
   };
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    setSuggestedAction("none");
     setMessage(null);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
@@ -121,10 +162,55 @@ export default function LoginPage() {
     }
   };
 
+  const handleResendVerification = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setError("Vui lòng nhập email hợp lệ trước khi gửi lại link xác minh.");
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    setResendingEmail(true);
+    setError(null);
+    try {
+      const { error: resendErr } = await supabase.auth.resend({
+        type: "signup",
+        email: trimmedEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (resendErr) {
+        const lower = resendErr.message.toLowerCase();
+        if (lower.includes("rate limit") || lower.includes("security purposes")) {
+          throw new Error(
+            "Bạn vừa yêu cầu gửi email xong. Vui lòng đợi khoảng 60 giây rồi thử lại."
+          );
+        }
+        throw resendErr;
+      }
+      setSuggestedAction("none");
+      setMessage(
+        `Đã gửi lại email xác minh tới ${trimmedEmail}! Hãy mở hộp thư Gmail (kiểm tra cả mục Spam/Quảng cáo) và bấm liên kết để kích hoạt tài khoản.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể gửi lại email xác minh lúc này."
+      );
+    } finally {
+      setResendingEmail(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuggestedAction("none");
     setMessage(null);
+    setSessionNotice(null);
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
@@ -132,13 +218,14 @@ export default function LoginPage() {
       return;
     }
 
+    const trimmedEmail = email.trim();
     setLoading(true);
     try {
       if (mode === "login") {
         invalidateAllClientCaches();
         const { data, error: signInErr } =
           await supabase.auth.signInWithPassword({
-            email,
+            email: trimmedEmail,
             password,
           });
         if (signInErr) {
@@ -149,11 +236,24 @@ export default function LoginPage() {
             );
           }
           if (lower.includes("email not confirmed")) {
+            setSuggestedAction("resend_verification");
             throw new Error(
-              "Tài khoản chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) và bấm vào liên kết xác nhận trước khi đăng nhập."
+              "Tài khoản chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) hoặc bấm nút gửi lại email xác minh bên dưới."
             );
           }
           if (lower.includes("invalid login credentials")) {
+            // Diagnose whether this email belongs to a Google-only or unverified account
+            const accountStatus = await checkAccountAuthStatus(trimmedEmail);
+            if (accountStatus) {
+              const guidance = getAccountGuidance(
+                accountStatus,
+                "login_failed"
+              );
+              if (guidance) {
+                setSuggestedAction(guidance.suggestedAction);
+                throw new Error(guidance.message);
+              }
+            }
             throw new Error(
               "Email hoặc mật khẩu không chính xác (hoặc tài khoản chưa được đăng ký)."
             );
@@ -176,18 +276,66 @@ export default function LoginPage() {
           }
         }
 
+        // Stamp this browser tab as owning an active ephemeral session
+        markCurrentTabAuthenticated();
         router.push("/dashboard");
         router.refresh();
       } else if (mode === "signup") {
-        const { error: signUpErr } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: fullName.trim() || email.split("@")[0] },
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
-          },
-        });
-        if (signUpErr) throw signUpErr;
+        // 1. Authoritative server check BEFORE signUp so existing Email or Google accounts
+        //    always receive a clear warning instead of Supabase's silent fake success!
+        const existingStatus = await checkAccountAuthStatus(trimmedEmail);
+        if (existingStatus && existingStatus !== "not_found") {
+          const guidance = getAccountGuidance(existingStatus, "signup");
+          if (guidance) {
+            setSuggestedAction(guidance.suggestedAction);
+            throw new Error(guidance.message);
+          }
+        }
+
+        const { data: signUpData, error: signUpErr } =
+          await supabase.auth.signUp({
+            email: trimmedEmail,
+            password,
+            options: {
+              data: {
+                full_name: fullName.trim() || trimmedEmail.split("@")[0],
+              },
+              emailRedirectTo: `${window.location.origin}/auth/callback`,
+            },
+          });
+
+        if (signUpErr) {
+          const lower = signUpErr.message.toLowerCase();
+          if (
+            lower.includes("already registered") ||
+            lower.includes("already exists")
+          ) {
+            setSuggestedAction("switch_login");
+            throw new Error(
+              "Email này đã được đăng ký tài khoản trên SoiSàn. Vui lòng chuyển sang tab Đăng nhập."
+            );
+          }
+          if (lower.includes("rate limit")) {
+            throw new Error(
+              "Bạn thao tác đăng ký quá nhanh. Vui lòng đợi ít phút rồi thử lại."
+            );
+          }
+          throw signUpErr;
+        }
+
+        // 2. Fallback defense: Supabase obfuscates duplicate confirmed emails by returning
+        //    a user object with an empty `identities: []` array and no error.
+        if (
+          signUpData.user &&
+          Array.isArray(signUpData.user.identities) &&
+          signUpData.user.identities.length === 0
+        ) {
+          setSuggestedAction("switch_login");
+          throw new Error(
+            "Email này đã tồn tại trên hệ thống SoiSàn (đã đăng ký bằng Email hoặc đăng nhập Google trước đó). Vui lòng chuyển sang tab Đăng nhập."
+          );
+        }
+
         setMessage(
           "Đăng ký thành công! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) và bấm link xác minh để kích hoạt tài khoản."
         );
@@ -196,7 +344,7 @@ export default function LoginPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            email: email.trim(),
+            email: trimmedEmail,
             origin: window.location.origin,
           }),
         });
@@ -236,14 +384,21 @@ export default function LoginPage() {
                 ? "Đăng nhập SoiSàn Cloud"
                 : mode === "signup"
                   ? "Tạo tài khoản SoiSàn miễn phí"
-                  : "Khôi phục mật khẩu"}
+                  : "Khôi phục / Tạo mật khẩu"}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
               {mode === "forgot"
-                ? "Nhập email bạn đã dùng đăng ký, hệ thống sẽ gửi link tạo mật khẩu mới."
+                ? "Nhập email bạn đã dùng đăng ký (hoặc đăng nhập Google), hệ thống sẽ gửi link tạo mật khẩu mới."
                 : "Lưu bảng giá vốn SKU, quản lý nhiều gian hàng và theo dõi lịch sử đối soát."}
             </p>
           </div>
+
+          {sessionNotice && (
+            <div className="mb-5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span className="leading-relaxed">{sessionNotice}</span>
+            </div>
+          )}
 
           {!supabaseConfigured && (
             <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
@@ -400,16 +555,86 @@ export default function LoginPage() {
             )}
 
             {error && (
-              <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{error}</span>
+              <div className="space-y-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="leading-relaxed">{error}</span>
+                </div>
+
+                {suggestedAction === "google_signin" && (
+                  <div className="flex flex-wrap gap-2 pl-6">
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleSignIn()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 shadow-2xs hover:bg-slate-50"
+                    >
+                      <GoogleLogoIcon />
+                      Đăng nhập bằng Google ngay
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode("forgot")}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2.5 py-1.5 text-[11px] font-bold text-rose-800 hover:bg-rose-200"
+                    >
+                      Đặt mật khẩu riêng
+                    </button>
+                  </div>
+                )}
+
+                {suggestedAction === "switch_login" && (
+                  <div className="flex flex-wrap gap-2 pl-6">
+                    <button
+                      type="button"
+                      onClick={() => switchMode("login")}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                    >
+                      Chuyển sang Đăng nhập
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode("forgot")}
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                    >
+                      Quên mật khẩu?
+                    </button>
+                  </div>
+                )}
+
+                {suggestedAction === "resend_verification" && (
+                  <div className="pl-6">
+                    <button
+                      type="button"
+                      disabled={resendingEmail}
+                      onClick={() => void handleResendVerification()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      <Send className="h-3 w-3" />
+                      {resendingEmail
+                        ? "Đang gửi lại..."
+                        : "Gửi lại email xác minh"}
+                    </button>
+                  </div>
+                )}
+
+                {suggestedAction === "forgot_password" && (
+                  <div className="pl-6">
+                    <button
+                      type="button"
+                      onClick={() => switchMode("forgot")}
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50"
+                    >
+                      Đặt lại mật khẩu ngay
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
             {message && (
               <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{message}</span>
+                <span className="leading-relaxed">{message}</span>
               </div>
             )}
 

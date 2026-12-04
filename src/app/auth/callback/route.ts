@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { FRESH_AUTH_COOKIE_NAME } from "@/lib/auth/session-cookies";
 
 const BAN_CHECK_COOKIE = "soisan_mw_ok";
 
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
             `${origin}/login?error=account_banned`
           );
           bannedRedirect.cookies.delete(BAN_CHECK_COOKIE);
+          bannedRedirect.cookies.delete(FRESH_AUTH_COOKIE_NAME);
           return bannedRedirect;
         }
 
@@ -56,7 +58,17 @@ export async function GET(request: Request) {
             .eq("id", data.user.id);
         }
 
-        return NextResponse.redirect(`${origin}${next}`);
+        const successRedirect = NextResponse.redirect(`${origin}${next}`);
+        // Short-lived one-time handoff cookie (45s) consumed immediately by SessionLifecycleGuard
+        // so OAuth / email-verification / password-reset tabs establish their tab-scoped session.
+        successRedirect.cookies.set(FRESH_AUTH_COOKIE_NAME, "1", {
+          path: "/",
+          sameSite: "lax",
+          httpOnly: false,
+          maxAge: 45,
+          secure: origin.startsWith("https://"),
+        });
+        return successRedirect;
       }
     }
   }
