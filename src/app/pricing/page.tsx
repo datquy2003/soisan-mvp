@@ -40,6 +40,7 @@ import {
   formatExactDateTimeVn,
   formatRemainingDurationVn,
   getVietQrConfig,
+  inferPlanCycleInfo,
   MULTI_MONTH_DISCOUNT_PCT,
   PLANS,
 } from "@/lib/payments/vietqr";
@@ -181,6 +182,16 @@ export default function PricingPage() {
                 <div>
                   <div className="font-extrabold text-emerald-900">
                     Gói hiện tại của bạn: {PLANS[currentTier].name}
+                    {profile.planExpiresAt && (
+                      <span className="ml-2 rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
+                        {
+                          inferPlanCycleInfo(
+                            profile.planStartedAt,
+                            profile.planExpiresAt
+                          ).label
+                        }
+                      </span>
+                    )}
                     {expiryEval?.msRemaining !== null &&
                       expiryEval?.msRemaining !== undefined && (
                         <span className="ml-2 rounded-full bg-emerald-200/80 px-2 py-0.5 text-[11px] font-bold text-emerald-900">

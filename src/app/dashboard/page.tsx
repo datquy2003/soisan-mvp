@@ -35,7 +35,7 @@ import type {
 } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { PLANS } from "@/lib/payments/vietqr";
+import { inferPlanCycleInfo, PLANS } from "@/lib/payments/vietqr";
 import { downloadConsolidatedAgencyExcel } from "@/lib/export/accountant-xlsx";
 
 export default function DashboardPage() {
@@ -174,6 +174,9 @@ export default function DashboardPage() {
             >
               <Crown className="h-4 w-4" />
               Gói hiện tại: {tier.toUpperCase()}
+              {tier !== "free" && profile?.planExpiresAt
+                ? ` (${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt).label})`
+                : ""}
             </Link>
             <Link
               href={

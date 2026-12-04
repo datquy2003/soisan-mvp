@@ -452,6 +452,62 @@ export function formatRemainingDurationVn(ms: number): string {
   return `${Math.max(1, minutes)} phút`;
 }
 
+/**
+ * Infers the human-readable billing cycle duration (e.g. "12 tháng", "3 tháng", "12 giờ (QA)")
+ * from exact planStartedAt & planExpiresAt timestamps so Admin & Pricing UIs never misreport 12m as 1m.
+ */
+export function inferPlanCycleInfo(
+  startedAt: string | null | undefined,
+  expiresAt: string | null | undefined
+): { months: number | null; label: string } {
+  if (!expiresAt) {
+    return { months: null, label: "Không thời hạn" };
+  }
+  const end = new Date(expiresAt);
+  if (Number.isNaN(end.getTime())) {
+    return { months: null, label: "Không xác định" };
+  }
+  if (!startedAt) {
+    return { months: null, label: "Có thời hạn" };
+  }
+  const start = new Date(startedAt);
+  if (Number.isNaN(start.getTime())) {
+    return { months: null, label: "Có thời hạn" };
+  }
+
+  const diffMs = end.getTime() - start.getTime();
+  if (diffMs <= 0) {
+    return { months: null, label: "Đã hết hạn" };
+  }
+
+  // Short QA windows (< 48 hours)
+  const diffMinutes = Math.round(diffMs / 60_000);
+  if (diffMinutes < 90) {
+    return { months: null, label: `${Math.max(1, diffMinutes)} phút (QA)` };
+  }
+  const diffHours = Math.round(diffMs / 3_600_000);
+  if (diffHours < 48) {
+    return { months: null, label: `${diffHours} giờ (QA)` };
+  }
+
+  // Check exact calendar month match first (1, 3, 6, 12 or stacked multiples up to 60 months)
+  const approxMonths = Math.round(
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+      (end.getUTCMonth() - start.getUTCMonth()) +
+      (end.getUTCDate() - start.getUTCDate()) / 30
+  );
+  if (approxMonths >= 1 && approxMonths <= 60) {
+    const exactTarget = addExactMonths(start, approxMonths);
+    const deltaDays = Math.abs(end.getTime() - exactTarget.getTime()) / 86_400_000;
+    if (deltaDays <= 4) {
+      return { months: approxMonths, label: `${approxMonths} tháng` };
+    }
+  }
+
+  const totalDays = Math.max(1, Math.round(diffMs / 86_400_000));
+  return { months: null, label: `${totalDays} ngày` };
+}
+
 export function canAccessPlanFeature(
   planTier: PlanTier | undefined | null,
   role: "user" | "superadmin" | undefined | null,

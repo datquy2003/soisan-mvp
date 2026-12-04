@@ -5,6 +5,7 @@ import {
   computeSubscriptionWindow,
   evaluatePlanExpiry,
   EXPIRY_WARNING_THRESHOLD_MS,
+  inferPlanCycleInfo,
 } from "@/lib/payments/vietqr";
 
 describe("Rule 1 & Rule 2: Multi-Month Pricing & Strictly One-Time 1st-Month Promo", () => {
@@ -225,5 +226,32 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     expect(adminEval.state).toBe("unlimited");
     expect(adminEval.isExpired).toBe(false);
     expect(adminEval.effectiveTier).toBe("agency");
+  });
+
+  it("infers exact billing cycle labels (1/3/6/12m & QA presets) for Admin, Pricing, and Dashboard badges", () => {
+    const start = new Date("2026-12-04T16:12:39.879Z");
+
+    for (const m of [1, 3, 6, 12] as const) {
+      const end = addExactMonths(start, m);
+      const info = inferPlanCycleInfo(start.toISOString(), end.toISOString());
+      expect(info.months).toBe(m);
+      expect(info.label).toBe(`${m} tháng`);
+    }
+
+    // QA presets: 12 hours and 1 minute
+    const qa12h = inferPlanCycleInfo(
+      start.toISOString(),
+      new Date(start.getTime() + 12 * 3_600_000).toISOString()
+    );
+    expect(qa12h.label).toBe("12 giờ (QA)");
+
+    const qa1m = inferPlanCycleInfo(
+      start.toISOString(),
+      new Date(start.getTime() + 60_000).toISOString()
+    );
+    expect(qa1m.label).toBe("1 phút (QA)");
+
+    // Unlimited (no expiry date)
+    expect(inferPlanCycleInfo(null, null).label).toBe("Không thời hạn");
   });
 });

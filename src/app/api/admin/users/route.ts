@@ -21,7 +21,7 @@ export async function GET() {
     admin
       .from("subscriptions")
       .select("amount_vnd, status")
-      .eq("status", "active"),
+      .in("status", ["active", "expired"]),
   ]);
 
   if (profilesRes.error) {

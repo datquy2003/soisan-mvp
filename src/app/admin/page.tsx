@@ -15,7 +15,12 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { formatExactDateTimeVn, PLANS } from "@/lib/payments/vietqr";
+import {
+  evaluatePlanExpiry,
+  formatExactDateTimeVn,
+  formatRemainingDurationVn,
+  inferPlanCycleInfo,
+} from "@/lib/payments/vietqr";
 import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
 interface AdminUserRow {
@@ -391,79 +396,164 @@ export default function AdminDashboardPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <select
-                              disabled={isBusy}
-                              value={u.planTier}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                if (raw === "free") {
-                                  void handlePatchUser(
-                                    u.id,
-                                    { planTier: "free" },
-                                    `Đã chuyển ${u.email} về gói FREE.`
-                                  );
-                                } else if (raw === "pro:warn12h") {
-                                  void handlePatchUser(
-                                    u.id,
-                                    { planTier: "pro", testExpireMinutes: 720 },
-                                    `Đã đặt ${u.email} còn 12 giờ hạn PRO (để test Popup cảnh báo 24h & thưởng +3 ngày).`
-                                  );
-                                } else if (raw === "pro:exp1m") {
-                                  void handlePatchUser(
-                                    u.id,
-                                    { planTier: "pro", testExpireMinutes: 1 },
-                                    `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
-                                  );
-                                } else {
-                                  const [nextPlan, monthsStr] = raw.split(":");
-                                  const months = (Number(monthsStr) ||
-                                    1) as BillingCycleMonths;
-                                  void handlePatchUser(
-                                    u.id,
-                                    {
-                                      planTier: nextPlan as PlanTier,
-                                      billingMonths: months,
-                                    },
-                                    `Đã cấp gói ${nextPlan.toUpperCase()} (${months} tháng) cho ${u.email}.`
-                                  );
-                                }
-                              }}
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-50"
-                            >
-                              <option value="free">FREE (0₫ — 1 shop)</option>
-                              <option value="pro">
-                                Đang chọn: PRO ({formatVnd(PLANS.pro.priceVnd)}/th)
-                              </option>
-                              <option value="pro:1">+ Cấp PRO 1 tháng</option>
-                              <option value="pro:3">+ Cấp PRO 3 tháng</option>
-                              <option value="pro:6">+ Cấp PRO 6 tháng</option>
-                              <option value="pro:12">+ Cấp PRO 12 tháng</option>
-                              <option value="agency">
-                                Đang chọn: AGENCY ({formatVnd(PLANS.agency.priceVnd)}/th)
-                              </option>
-                              <option value="agency:1">+ Cấp AGENCY 1 tháng</option>
-                              <option value="agency:3">+ Cấp AGENCY 3 tháng</option>
-                              <option value="agency:6">+ Cấp AGENCY 6 tháng</option>
-                              <option value="agency:12">+ Cấp AGENCY 12 tháng</option>
-                              <option value="pro:warn12h">
-                                [QA] Đặt PRO còn 12h (Test Popup 24h)
-                              </option>
-                              <option value="pro:exp1m">
-                                [QA] Đặt PRO còn 1 phút (Test hết hạn)
-                              </option>
-                            </select>
-                            <div className="mt-1 text-[10px] text-slate-500">
-                              {u.planExpiresAt
-                                ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
-                                : u.planTier === "free"
-                                  ? "Không thời hạn (Free)"
-                                  : "Chưa đặt hạn"}
-                              {u.hasUsedFirstMonthPromo && (
-                                <span className="ml-1.5 text-rose-600 font-semibold">
-                                  • Đã dùng Sale đầu
-                                </span>
-                              )}
-                            </div>
+                            {(() => {
+                              const cycleInfo = inferPlanCycleInfo(
+                                u.planStartedAt,
+                                u.planExpiresAt
+                              );
+                              const evalPlan = evaluatePlanExpiry({
+                                planTier: u.planTier,
+                                role: u.role,
+                                planExpiresAt: u.planExpiresAt,
+                              });
+                              const tierBadgeCls =
+                                u.planTier === "agency"
+                                  ? "bg-purple-100 text-purple-800 border-purple-200"
+                                  : u.planTier === "pro"
+                                    ? "bg-amber-100 text-amber-900 border-amber-200"
+                                    : "bg-slate-100 text-slate-700 border-slate-200";
+                              return (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-extrabold uppercase ${tierBadgeCls}`}
+                                    >
+                                      {u.planTier}
+                                      {u.planTier !== "free" &&
+                                        ` • ${cycleInfo.label}`}
+                                    </span>
+                                    {evalPlan.msRemaining !== null && (
+                                      <span
+                                        className={`text-[10px] font-bold ${
+                                          evalPlan.isExpired
+                                            ? "text-rose-600"
+                                            : evalPlan.shouldShow24hWarning
+                                              ? "text-amber-700"
+                                              : "text-emerald-700"
+                                        }`}
+                                      >
+                                        {evalPlan.isExpired
+                                          ? "Đã hết hạn"
+                                          : `Còn ${formatRemainingDurationVn(evalPlan.msRemaining)}`}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <select
+                                    disabled={isBusy}
+                                    value=""
+                                    aria-label={`Đổi gói thủ công cho ${u.email}`}
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      if (!raw) return;
+                                      if (raw === "free") {
+                                        void handlePatchUser(
+                                          u.id,
+                                          { planTier: "free" },
+                                          `Đã chuyển ${u.email} về gói FREE.`
+                                        );
+                                      } else if (raw === "pro:warn12h") {
+                                        void handlePatchUser(
+                                          u.id,
+                                          {
+                                            planTier: "pro",
+                                            testExpireMinutes: 720,
+                                          },
+                                          `Đã đặt ${u.email} còn 12 giờ hạn PRO (để test Popup cảnh báo 24h & thưởng +3 ngày).`
+                                        );
+                                      } else if (raw === "pro:exp1m") {
+                                        void handlePatchUser(
+                                          u.id,
+                                          {
+                                            planTier: "pro",
+                                            testExpireMinutes: 1,
+                                          },
+                                          `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
+                                        );
+                                      } else {
+                                        const [nextPlan, monthsStr] =
+                                          raw.split(":");
+                                        const months = Number(
+                                          monthsStr
+                                        ) as BillingCycleMonths;
+                                        if (
+                                          (nextPlan !== "pro" &&
+                                            nextPlan !== "agency") ||
+                                          ![1, 3, 6, 12].includes(months)
+                                        ) {
+                                          return;
+                                        }
+                                        void handlePatchUser(
+                                          u.id,
+                                          {
+                                            planTier: nextPlan,
+                                            billingMonths: months,
+                                          },
+                                          `Đã cấp gói ${nextPlan.toUpperCase()} (${months} tháng) cho ${u.email}.`
+                                        );
+                                      }
+                                    }}
+                                    className="w-full max-w-[235px] cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none disabled:opacity-50"
+                                  >
+                                    <option value="">
+                                      ⚡ Đổi gói / Cấp chu kỳ mới...
+                                    </option>
+                                    <optgroup label="Cấp gói PRO (3 shop + Excel 4 Sheet)">
+                                      <option value="pro:1">
+                                        + Cấp PRO — 1 tháng
+                                      </option>
+                                      <option value="pro:3">
+                                        + Cấp PRO — 3 tháng
+                                      </option>
+                                      <option value="pro:6">
+                                        + Cấp PRO — 6 tháng
+                                      </option>
+                                      <option value="pro:12">
+                                        + Cấp PRO — 12 tháng
+                                      </option>
+                                    </optgroup>
+                                    <optgroup label="Cấp gói AGENCY (15 shop + Gộp + White-label)">
+                                      <option value="agency:1">
+                                        + Cấp AGENCY — 1 tháng
+                                      </option>
+                                      <option value="agency:3">
+                                        + Cấp AGENCY — 3 tháng
+                                      </option>
+                                      <option value="agency:6">
+                                        + Cấp AGENCY — 6 tháng
+                                      </option>
+                                      <option value="agency:12">
+                                        + Cấp AGENCY — 12 tháng
+                                      </option>
+                                    </optgroup>
+                                    <optgroup label="Hạ gói & Công cụ QA Test">
+                                      <option value="free">
+                                        Hạ về FREE (0₫ — 1 shop)
+                                      </option>
+                                      <option value="pro:warn12h">
+                                        [QA] Đặt PRO còn 12h (Test Popup 24h)
+                                      </option>
+                                      <option value="pro:exp1m">
+                                        [QA] Đặt PRO còn 1 phút (Test hết hạn)
+                                      </option>
+                                    </optgroup>
+                                  </select>
+
+                                  <div className="text-[10px] text-slate-500">
+                                    {u.planExpiresAt
+                                      ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
+                                      : u.planTier === "free"
+                                        ? "Không thời hạn (Free)"
+                                        : "Không thời hạn"}
+                                    {u.hasUsedFirstMonthPromo && (
+                                      <span className="ml-1.5 font-semibold text-rose-600">
+                                        • Đã dùng Sale đầu
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="px-4 py-3 text-right">
                             {u.isSelf ? (

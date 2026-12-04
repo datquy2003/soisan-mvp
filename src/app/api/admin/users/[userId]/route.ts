@@ -5,7 +5,7 @@ import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
 interface AdminUpdateUserPayload {
   planTier?: PlanTier;
-  billingMonths?: BillingCycleMonths;
+  billingMonths?: BillingCycleMonths | number | string;
   testExpireMinutes?: number;
   resetFirstMonthPromo?: boolean;
   isBanned?: boolean;
@@ -35,17 +35,24 @@ export async function PATCH(
   if (userId === currentUserId) {
     if (body.isBanned === true || body.role === "user") {
       return NextResponse.json(
-        { ok: false, error: "Không thể tự khóa hoặc hạ quyền tài khoản Superadmin của chính bạn." },
+        {
+          ok: false,
+          error:
+            "Không thể tự khóa hoặc hạ quyền tài khoản Superadmin của chính bạn.",
+        },
         { status: 400 }
       );
     }
   }
 
   const updateFields: Record<string, unknown> = {};
+  let grantedMonths: number | null = null;
+  let shouldExpireOldSubs = false;
 
   if (body.planTier && ["free", "pro", "agency"].includes(body.planTier)) {
     updateFields.plan_tier = body.planTier;
     updateFields.monthly_order_limit = PLANS[body.planTier].monthlyOrderLimit;
+    shouldExpireOldSubs = true;
 
     if (body.planTier === "free") {
       updateFields.plan_started_at = null;
@@ -61,10 +68,23 @@ export async function PATCH(
       ).toISOString();
       updateFields.has_used_first_month_promo = true;
     } else {
-      const months: BillingCycleMonths =
-        body.billingMonths && BILLING_CYCLES.includes(body.billingMonths)
-          ? body.billingMonths
-          : 1;
+      const parsedMonths = Number(body.billingMonths) as BillingCycleMonths;
+      if (
+        body.billingMonths !== undefined &&
+        !BILLING_CYCLES.includes(parsedMonths)
+      ) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Chu kỳ cấp gói thủ công phải là 1, 3, 6 hoặc 12 tháng.",
+          },
+          { status: 400 }
+        );
+      }
+      const months: BillingCycleMonths = BILLING_CYCLES.includes(parsedMonths)
+        ? parsedMonths
+        : 1;
+      grantedMonths = months;
       const now = new Date();
       updateFields.plan_started_at = now.toISOString();
       updateFields.plan_expires_at = addExactMonths(now, months).toISOString();
@@ -84,7 +104,10 @@ export async function PATCH(
     });
     if (authBanErr) {
       return NextResponse.json(
-        { ok: false, error: `Lỗi cập nhật trạng thái Auth: ${authBanErr.message}` },
+        {
+          ok: false,
+          error: `Lỗi cập nhật trạng thái Auth: ${authBanErr.message}`,
+        },
         { status: 500 }
       );
     }
@@ -115,7 +138,25 @@ export async function PATCH(
     );
   }
 
-  return NextResponse.json({ ok: true, profile: data });
+  // Keep subscriptions table in sync when Admin overrides plan manually:
+  // cancel unpaid pending QR invoices and mark old superseded active subscriptions as expired
+  // (historical paid amount_vnd stays intact for revenue reporting).
+  if (shouldExpireOldSubs) {
+    await Promise.all([
+      admin
+        .from("subscriptions")
+        .update({ status: "cancelled" })
+        .eq("user_id", userId)
+        .eq("status", "pending"),
+      admin
+        .from("subscriptions")
+        .update({ status: "expired" })
+        .eq("user_id", userId)
+        .eq("status", "active"),
+    ]);
+  }
+
+  return NextResponse.json({ ok: true, profile: data, grantedMonths });
 }
 
 export async function DELETE(
@@ -130,7 +171,10 @@ export async function DELETE(
 
   if (userId === currentUserId) {
     return NextResponse.json(
-      { ok: false, error: "Không thể tự xóa tài khoản Superadmin đang đăng nhập." },
+      {
+        ok: false,
+        error: "Không thể tự xóa tài khoản Superadmin đang đăng nhập.",
+      },
       { status: 400 }
     );
   }
