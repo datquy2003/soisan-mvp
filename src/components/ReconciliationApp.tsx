@@ -464,51 +464,25 @@ export function ReconciliationApp() {
       <AppHeader rightSlot={headerActions} />
 
       {!preview || !result || !fullResult ? (
-        <div>
-          {shops.length > 0 && (
-            <div className="mx-auto max-w-4xl px-4 pt-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-xs">
-                <div className="flex items-center gap-2 text-slate-700">
-                  <Store className="h-4 w-4 text-slate-500" />
-                  <span className="font-semibold">
-                    Đang soi file cho gian hàng:
-                  </span>
-                </div>
-                <select
-                  value={selectedShopId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setSelectedShopId(nextId);
-                    const found = shops.find((s) => s.id === nextId);
-                    if (found) setSelectedPlatform(found.platform);
-                  }}
-                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
-                >
-                  <option value="">
-                    -- Dùng chung (Chưa chọn gian hàng) --
-                  </option>
-                  {shops.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} (
-                      {s.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-          <UploadPanel
-            selectedPlatform={selectedPlatform}
-            onSelectPlatform={setSelectedPlatform}
-            onFileSelected={(file, platform) =>
-              void handleFileSelected(file, platform)
-            }
-            onOrderReportSelected={(file) => void handleOrderReportFile(file)}
-            stagedOrderReportName={orderReportName}
-            onLoadSample={handleLoadSample}
-            errorMessage={errorMessage}
-          />
-        </div>
+        <UploadPanel
+          selectedPlatform={selectedPlatform}
+          onSelectPlatform={setSelectedPlatform}
+          shops={shops}
+          selectedShopId={selectedShopId}
+          onSelectShopId={(nextId) => {
+            setSelectedShopId(nextId);
+            const found = shops.find((s) => s.id === nextId);
+            if (found) setSelectedPlatform(found.platform);
+          }}
+          isLoggedIn={Boolean(profile)}
+          onFileSelected={(file, platform) =>
+            void handleFileSelected(file, platform)
+          }
+          onOrderReportSelected={(file) => void handleOrderReportFile(file)}
+          stagedOrderReportName={orderReportName}
+          onLoadSample={handleLoadSample}
+          errorMessage={errorMessage}
+        />
       ) : (
         <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           {/* File Metadata & Save Bar */}
@@ -538,16 +512,30 @@ export function ReconciliationApp() {
 
             <div className="flex flex-wrap items-center gap-2">
               {shops.length > 0 && (
-                <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
-                  <Store className="h-3.5 w-3.5 text-slate-500" />
+                <div
+                  className={`inline-flex items-center gap-2 rounded-xl border-2 px-3 py-1.5 shadow-2xs ${
+                    selectedShopId
+                      ? "border-emerald-300 bg-emerald-50/80"
+                      : "border-indigo-300 bg-indigo-50/80"
+                  }`}
+                >
+                  <Store
+                    className={`h-4 w-4 shrink-0 ${
+                      selectedShopId ? "text-emerald-700" : "text-indigo-700"
+                    }`}
+                  />
+                  <span className="text-[11px] font-bold text-slate-600">
+                    Gian hàng:
+                  </span>
                   <select
                     value={selectedShopId}
                     onChange={(e) => setSelectedShopId(e.target.value)}
-                    className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                    className="cursor-pointer bg-transparent text-xs font-extrabold text-slate-900 focus:outline-none"
                   >
-                    <option value="">-- Gắn gian hàng (Tùy chọn) --</option>
+                    <option value="">-- Chưa chọn shop (Dùng chung) --</option>
                     {shops.map((s) => (
                       <option key={s.id} value={s.id}>
+                        {s.platform === "shopee" ? "🟠 " : "⚫ "}
                         {s.name} ({s.platform === "shopee" ? "Shopee" : "TikTok"}
                         )
                       </option>

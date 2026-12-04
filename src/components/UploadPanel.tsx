@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import Link from "next/link";
 import {
   FileSpreadsheet,
   Upload,
@@ -12,7 +13,12 @@ import {
   Clock,
   FilePlus2,
   X,
+  Store,
+  Plus,
+  BookOpen,
+  ArrowRight,
 } from "lucide-react";
+import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 import {
   downloadSampleExcel,
@@ -22,6 +28,10 @@ import {
 interface UploadPanelProps {
   selectedPlatform: Platform;
   onSelectPlatform: (p: Platform) => void;
+  shops?: ShopRecord[];
+  selectedShopId?: string;
+  onSelectShopId?: (shopId: string) => void;
+  isLoggedIn?: boolean;
   onFileSelected: (file: File, platform: Platform) => void;
   onOrderReportSelected?: (file: File | null) => void;
   stagedOrderReportName?: string | null;
@@ -32,6 +42,10 @@ interface UploadPanelProps {
 export function UploadPanel({
   selectedPlatform,
   onSelectPlatform,
+  shops = [],
+  selectedShopId = "",
+  onSelectShopId,
+  isLoggedIn = false,
   onFileSelected,
   onOrderReportSelected,
   stagedOrderReportName,
@@ -41,6 +55,8 @@ export function UploadPanel({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const orderReportInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  const selectedShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -52,12 +68,22 @@ export function UploadPanel({
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
       {/* Hero */}
-      <div className="mb-8 text-center">
-        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          100% xử lý trên trình duyệt — Không lưu file Excel gốc lên máy chủ
+      <div className="mb-7 text-center">
+        <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            100% xử lý trên trình duyệt — Không lưu file Excel gốc lên máy chủ
+          </div>
+          <Link
+            href="/guide"
+            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Sổ tay Hướng dẫn 60 giây
+            <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
           Soi file Excel <span className="text-orange-600">Shopee</span> &amp;{" "}
@@ -70,6 +96,167 @@ export function UploadPanel({
           <strong>thuế sàn khấu trừ</strong> sạch đẹp cho kế toán.
         </p>
       </div>
+
+      {/* PROMINENT SHOP SELECTOR CARD (Right before Platform Switcher & Dropzone!) */}
+      {shops.length > 0 && onSelectShopId ? (
+        <div
+          className={`mb-6 rounded-2xl border-2 p-4 sm:p-5 shadow-sm transition ${
+            selectedShop
+              ? "border-emerald-400 bg-gradient-to-r from-emerald-50/90 via-white to-emerald-50/40"
+              : "border-indigo-300 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/40"
+          }`}
+        >
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3.5">
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${
+                  selectedShop
+                    ? selectedShop.platform === "shopee"
+                      ? "bg-orange-600"
+                      : "bg-slate-900"
+                    : "bg-indigo-600"
+                }`}
+              >
+                <Store className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                    Đang soi file cho gian hàng:
+                  </span>
+                  {selectedShop ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                      <CheckCircle2 className="h-3 w-3" />
+                      ĐÃ CHỌN SHOP
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                      Đang để Dùng chung
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-slate-600">
+                  {selectedShop ? (
+                    <>
+                      Tự động nạp <strong>Bảng giá vốn SKU riêng</strong> của{" "}
+                      <strong className="text-slate-900">{selectedShop.name}</strong> &amp; gắn đúng lịch sử khi lưu.
+                    </>
+                  ) : (
+                    <>
+                      Chọn đúng gian hàng bên dưới để tự nạp <strong>Giá vốn SKU đã lưu</strong> &amp; không bị lẫn báo cáo giữa các shop.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <select
+                value={selectedShopId}
+                onChange={(e) => onSelectShopId(e.target.value)}
+                aria-label="Chọn gian hàng đối soát"
+                className={`w-full sm:w-auto sm:min-w-[260px] cursor-pointer rounded-xl border-2 bg-white px-3.5 py-2.5 text-sm font-extrabold text-slate-900 shadow-xs focus:outline-none ${
+                  selectedShop
+                    ? "border-emerald-400 focus:border-emerald-600"
+                    : "border-indigo-300 focus:border-indigo-600"
+                }`}
+              >
+                <option value="">-- Dùng chung (Chưa chọn gian hàng) --</option>
+                {shops.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.platform === "shopee" ? "🟠 Shopee: " : "⚫ TikTok: "}
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                title="Thêm hoặc quản lý gian hàng"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Quản lý shop
+              </Link>
+            </div>
+          </div>
+
+          {/* Instant 1-Click Shop Chips (for ultra-fast switching without opening dropdown) */}
+          <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Chọn nhanh 1 chạm:
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelectShopId("")}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                selectedShopId === ""
+                  ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Dùng chung
+            </button>
+            {shops.slice(0, 6).map((s) => {
+              const active = selectedShopId === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onSelectShopId(s.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-bold transition ${
+                    active
+                      ? s.platform === "shopee"
+                        ? "border-orange-600 bg-orange-600 text-white shadow-xs"
+                        : "border-slate-900 bg-slate-900 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      active
+                        ? "bg-white"
+                        : s.platform === "shopee"
+                          ? "bg-orange-500"
+                          : "bg-slate-800"
+                    }`}
+                  />
+                  <span>{s.name}</span>
+                  <span
+                    className={`text-[10px] font-semibold ${
+                      active ? "text-white/85" : "text-slate-400"
+                    }`}
+                  >
+                    ({s.platform === "shopee" ? "Shopee" : "TikTok"})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : isLoggedIn ? (
+        <div className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/50 px-5 py-3.5 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <Store className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-xs sm:text-sm font-extrabold text-slate-900">
+                Mẹo: Tạo Gian Hàng riêng để không phải nhập lại Giá vốn SKU mỗi kỳ
+              </div>
+              <p className="text-xs text-slate-600">
+                Bạn chưa có gian hàng nào — tạo 1 lần để phân tách lịch sử Shopee &amp; TikTok gọn gàng.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/dashboard"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Tạo gian hàng đầu tiên
+          </Link>
+        </div>
+      ) : null}
 
       {/* Platform Switcher */}
       <div className="mx-auto mb-5 flex max-w-md rounded-xl border border-slate-200 bg-white p-1 shadow-xs">

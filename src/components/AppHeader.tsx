@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   Crown,
+  BookOpen,
   LogIn,
   LogOut,
   Cloud,
@@ -52,6 +53,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
     { href: "/", label: "Soi file ngay", icon: FileSpreadsheet },
     { href: "/dashboard", label: "Lịch sử & Shop", icon: LayoutDashboard },
     { href: "/pricing", label: "Gói Pro", icon: Crown },
+    { href: "/guide", label: "Hướng dẫn", icon: BookOpen },
     ...(profile?.role === "superadmin"
       ? [{ href: "/admin", label: "Quản trị", icon: Shield }]
       : []),
@@ -69,7 +71,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
               <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
                 <span>SoiSàn</span>
                 <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                  v1.2
+                  v2.0
                 </span>
               </div>
               <div className="hidden text-[11px] text-slate-500 sm:block">
@@ -170,7 +172,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
       </div>
 
       {/* Mobile Nav */}
-      <div className="flex border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
+      <div className="flex overflow-x-auto border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active =
@@ -181,7 +183,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold ${
+              className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
                 active ? "bg-slate-900 text-white" : "text-slate-600"
               }`}
             >
