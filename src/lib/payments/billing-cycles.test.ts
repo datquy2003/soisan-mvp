@@ -6,6 +6,7 @@ import {
   evaluatePlanExpiry,
   EXPIRY_WARNING_THRESHOLD_MS,
   inferPlanCycleInfo,
+  resolveInitialPricingHydration,
 } from "@/lib/payments/vietqr";
 
 describe("Rule 1 & Rule 2: Multi-Month Pricing & Strictly One-Time 1st-Month Promo", () => {
@@ -253,5 +254,56 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
 
     // Unlimited (no expiry date)
     expect(inferPlanCycleInfo(null, null).label).toBe("Không thời hạn");
+  });
+
+  it("never flashes fake -30% promo on F5 hard reload for VietQR-paid OR Admin-granted Pro/Agency accounts", () => {
+    // 1. Cold F5 reload (both caches null) -> MUST hold skeleton (billingReady = false) & eligible = false!
+    const coldF5 = resolveInitialPricingHydration({
+      cachedProfile: null,
+      cachedBillingCtx: null,
+    });
+    expect(coldF5.billingReady).toBe(false);
+    expect(coldF5.eligibleForFirstMonthPromo).toBe(false);
+
+    // 2. First visit from "/" -> "/pricing" where profile is already cached (Pro) but billingCtx not fetched yet
+    const partialCachePro = resolveInitialPricingHydration({
+      cachedProfile: { planTier: "pro", hasUsedFirstMonthPromo: true },
+      cachedBillingCtx: null,
+    });
+    expect(partialCachePro.billingReady).toBe(false);
+    expect(partialCachePro.eligibleForFirstMonthPromo).toBe(false);
+
+    // 3. Brand-new Free user / Guest after billingCtx resolves -> shows -30% first-month promo cleanly
+    const freshFree = resolveInitialPricingHydration({
+      cachedProfile: { planTier: "free", hasUsedFirstMonthPromo: false },
+      cachedBillingCtx: { eligibleForFirstMonthPromo: true, prorationCtx: null },
+    });
+    expect(freshFree.billingReady).toBe(true);
+    expect(freshFree.eligibleForFirstMonthPromo).toBe(true);
+
+    // 4. VietQR-paid Pro user -> base price 10.000đ (no -30% promo) + proration preserved
+    const vietQrPro = resolveInitialPricingHydration({
+      cachedProfile: { planTier: "pro", hasUsedFirstMonthPromo: true },
+      cachedBillingCtx: {
+        eligibleForFirstMonthPromo: false,
+        prorationCtx: {
+          currentTier: "pro",
+          paidAmountVnd: 7000,
+          startsAt: "2026-12-04T00:00:00.000Z",
+          expiresAt: "2027-01-04T00:00:00.000Z",
+        },
+      },
+    });
+    expect(vietQrPro.billingReady).toBe(true);
+    expect(vietQrPro.eligibleForFirstMonthPromo).toBe(false);
+    expect(vietQrPro.prorationCtx?.paidAmountVnd).toBe(7000);
+
+    // 5. Admin-granted Pro or Agency user (even if billingCtx somehow reported eligible=true) -> promo strictly blocked!
+    const adminGrantedAgency = resolveInitialPricingHydration({
+      cachedProfile: { planTier: "agency", hasUsedFirstMonthPromo: false },
+      cachedBillingCtx: { eligibleForFirstMonthPromo: true, prorationCtx: null },
+    });
+    expect(adminGrantedAgency.billingReady).toBe(true);
+    expect(adminGrantedAgency.eligibleForFirstMonthPromo).toBe(false);
   });
 });

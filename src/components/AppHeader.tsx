@@ -33,12 +33,18 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
+  const [profileLoaded, setProfileLoaded] = useState<boolean>(
+    () => peekCachedProfile() !== null
+  );
   const mode = getStorageMode();
 
   useEffect(() => {
     let active = true;
     void getCurrentProfile().then((p) => {
-      if (active) setProfile(p);
+      if (active) {
+        setProfile(p);
+        setProfileLoaded(true);
+      }
     });
     return () => {
       active = false;
@@ -136,7 +142,9 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
             )}
           </span>
 
-          {profile ? (
+          {!profileLoaded ? (
+            <div className="h-7 w-28 animate-pulse rounded-lg bg-slate-200/80" />
+          ) : profile ? (
             <div className="flex items-center gap-2">
               <Link
                 href="/pricing"

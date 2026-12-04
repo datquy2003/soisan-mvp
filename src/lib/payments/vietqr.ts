@@ -510,6 +510,50 @@ export function inferPlanCycleInfo(
   return { months: null, label: `${totalDays} ngày` };
 }
 
+/**
+ * Computes safe initial pricing UI hydration state to eliminate any 1-2s F5 flash
+ * of fake "-30% Sale (7.000đ)" on paid or Admin-granted accounts.
+ */
+export function resolveInitialPricingHydration(params: {
+  cachedProfile: {
+    planTier: PlanTier;
+    hasUsedFirstMonthPromo: boolean;
+  } | null;
+  cachedBillingCtx: {
+    eligibleForFirstMonthPromo: boolean;
+    prorationCtx: ActiveProProrationContext | null;
+  } | null;
+}): {
+  billingReady: boolean;
+  eligibleForFirstMonthPromo: boolean;
+  prorationCtx: ActiveProProrationContext | null;
+} {
+  const { cachedProfile, cachedBillingCtx } = params;
+
+  if (cachedBillingCtx) {
+    // Cross-check against profile so paid/admin-granted users never flash promo
+    const profileBlocksPromo = Boolean(
+      cachedProfile &&
+        (cachedProfile.hasUsedFirstMonthPromo ||
+          cachedProfile.planTier !== "free")
+    );
+    return {
+      billingReady: true,
+      eligibleForFirstMonthPromo:
+        cachedBillingCtx.eligibleForFirstMonthPromo && !profileBlocksPromo,
+      prorationCtx: cachedBillingCtx.prorationCtx,
+    };
+  }
+
+  // Cold reload (F5) or first navigation to /pricing: hold price cards in skeleton
+  // until authoritative server billing context returns!
+  return {
+    billingReady: false,
+    eligibleForFirstMonthPromo: false,
+    prorationCtx: null,
+  };
+}
+
 export function canAccessPlanFeature(
   planTier: PlanTier | undefined | null,
   role: "user" | "superadmin" | undefined | null,

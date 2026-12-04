@@ -69,7 +69,8 @@ async function getUserBillingContext(
   }
 
   return {
-    eligible: !hasUsedFlag && pastCount === 0,
+    eligible:
+      !hasUsedFlag && pastCount === 0 && evalState.effectiveTier === "free",
     currentEffectiveTier: evalState.effectiveTier,
     isBanned: Boolean(prof?.is_banned),
     prorationCtx,
