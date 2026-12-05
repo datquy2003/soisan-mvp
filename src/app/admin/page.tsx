@@ -12,9 +12,11 @@ import {
   RefreshCw,
   AlertOctagon,
   FileSpreadsheet,
+  LifeBuoy,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
+import { AdminSupportReportsTab } from "@/components/AdminSupportReportsTab";
 import {
   type AdminStats,
   type AdminUserRow,
@@ -48,6 +50,10 @@ export default function AdminDashboardPage() {
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
+  const [adminTab, setAdminTab] = useState<"users" | "reports">("users");
+  const [openReportsCount, setOpenReportsCount] = useState<number>(
+    () => initialSnap?.stats?.openReportsCount ?? 0
+  );
   const [filter, setFilter] = useState<
     "all" | PlanTier | "unverified" | "banned"
   >("all");
@@ -62,6 +68,9 @@ export default function AdminDashboardPage() {
       const snap = await fetchAdminDashboardData({ forceRefresh: force });
       setStats(snap.stats);
       setUsers(snap.users);
+      if (typeof snap.stats?.openReportsCount === "number") {
+        setOpenReportsCount(snap.stats.openReportsCount);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Lỗi tải dữ liệu quản trị."
@@ -275,8 +284,48 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* User Table */}
+        {/* Admin Section Tabs: Users vs Issue Reports */}
         {!error && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setAdminTab("users")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                adminTab === "users"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              Quản lý tài khoản ({users.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("reports")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                adminTab === "reports"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <LifeBuoy className="h-4 w-4 text-rose-500" />
+              Báo cáo sự cố khách hàng
+              {openReportsCount > 0 && (
+                <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                  {openReportsCount} mới
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Support Reports Inbox Tab (lazy-loaded on demand!) */}
+        {!error && adminTab === "reports" && (
+          <AdminSupportReportsTab onOpenCountChange={setOpenReportsCount} />
+        )}
+
+        {/* User Table */}
+        {!error && adminTab === "users" && (
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center">
               <div className="flex flex-wrap items-center gap-1.5">

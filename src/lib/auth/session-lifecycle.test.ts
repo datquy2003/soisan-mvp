@@ -153,6 +153,7 @@ describe("evaluateTabSessionState", () => {
   it("identifies protected account routes accurately", () => {
     expect(isProtectedRoutePath("/dashboard")).toBe(true);
     expect(isProtectedRoutePath("/admin")).toBe(true);
+    expect(isProtectedRoutePath("/profile")).toBe(true);
     expect(isProtectedRoutePath("/shops/abc")).toBe(true);
     expect(isProtectedRoutePath("/audit/xyz")).toBe(true);
     expect(isProtectedRoutePath("/")).toBe(false);

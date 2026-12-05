@@ -7,24 +7,34 @@ export async function GET() {
 
   const { admin, currentUserId } = guard;
 
-  const [profilesRes, shopsRes, sessionsRes, subsRes, authUsersRes] =
-    await Promise.all([
-      admin
-        .from("profiles")
-        .select(
-          "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
-        )
-        .order("created_at", { ascending: false }),
-      admin.from("shops").select("user_id"),
-      admin
-        .from("audit_sessions")
-        .select("user_id, total_gmv, potential_leak_amount"),
-      admin
-        .from("subscriptions")
-        .select("amount_vnd, status")
-        .in("status", ["active", "expired"]),
-      admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-    ]);
+  const [
+    profilesRes,
+    shopsRes,
+    sessionsRes,
+    subsRes,
+    authUsersRes,
+    openReportsRes,
+  ] = await Promise.all([
+    admin
+      .from("profiles")
+      .select(
+        "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
+      )
+      .order("created_at", { ascending: false }),
+    admin.from("shops").select("user_id"),
+    admin
+      .from("audit_sessions")
+      .select("user_id, total_gmv, potential_leak_amount"),
+    admin
+      .from("subscriptions")
+      .select("amount_vnd, status")
+      .in("status", ["active", "expired"]),
+    admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+    admin
+      .from("support_reports")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["open", "in_progress"]),
+  ]);
 
   if (profilesRes.error) {
     return NextResponse.json(
@@ -101,6 +111,7 @@ export async function GET() {
     bannedUsers: users.filter((u) => u.isBanned).length,
     unverifiedUsers: users.filter((u) => !u.isBanned && !u.isEmailVerified)
       .length,
+    openReportsCount: openReportsRes.error ? 0 : (openReportsRes.count ?? 0),
     totalSessions: (sessionsRes.data ?? []).length,
     totalGmv,
     totalLeakCaught,

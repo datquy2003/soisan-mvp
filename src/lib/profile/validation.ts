@@ -1,0 +1,258 @@
+export type SupportReportCategory =
+  | "excel_parse"
+  | "reconcile_math"
+  | "billing_payment"
+  | "account_auth"
+  | "feature_request"
+  | "other";
+
+export type SupportReportStatus =
+  | "open"
+  | "in_progress"
+  | "resolved"
+  | "closed";
+
+export const SUPPORT_CATEGORY_META: Record<
+  SupportReportCategory,
+  { label: string; badgeClass: string }
+> = {
+  excel_parse: {
+    label: "Lỗi đọc file Excel",
+    badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  },
+  reconcile_math: {
+    label: "Lỗi tính phí / đối soát",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  billing_payment: {
+    label: "Thanh toán / Gói Pro",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  account_auth: {
+    label: "Tài khoản / Đăng nhập",
+    badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+  },
+  feature_request: {
+    label: "Góp ý tính năng",
+    badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+  },
+  other: {
+    label: "Sự cố khác",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+  },
+};
+
+export const SUPPORT_STATUS_META: Record<
+  SupportReportStatus,
+  { label: string; badgeClass: string }
+> = {
+  open: {
+    label: "Mới tiếp nhận",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+  in_progress: {
+    label: "Đang xử lý",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  resolved: {
+    label: "Đã giải quyết",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  closed: {
+    label: "Đã đóng",
+    badgeClass: "bg-slate-100 text-slate-600 border-slate-200",
+  },
+};
+
+export const VALID_SUPPORT_CATEGORIES = new Set<SupportReportCategory>([
+  "excel_parse",
+  "reconcile_math",
+  "billing_payment",
+  "account_auth",
+  "feature_request",
+  "other",
+]);
+
+export const VALID_SUPPORT_STATUSES = new Set<SupportReportStatus>([
+  "open",
+  "in_progress",
+  "resolved",
+  "closed",
+]);
+
+export const MAX_AVATAR_DATA_URL_LENGTH = 160_000;
+
+export function getInitials(fullName?: string | null, email?: string | null): string {
+  const raw = (fullName ?? "").trim();
+  if (raw) {
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return raw.slice(0, 2).toUpperCase();
+  }
+  const mailPrefix = (email ?? "").split("@")[0]?.trim() ?? "";
+  return mailPrefix ? mailPrefix.slice(0, 2).toUpperCase() : "SS";
+}
+
+export function sanitizeShopUrl(
+  rawInput: string | null | undefined,
+  label = "Link gian hàng"
+): { ok: true; value: string } | { ok: false; error: string } {
+  const trimmed = (rawInput ?? "").trim();
+  if (!trimmed) {
+    return { ok: true, value: "" };
+  }
+
+  if (trimmed.length > 500) {
+    return { ok: false, error: `${label} quá dài (tối đa 500 ký tự).` };
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith("javascript:") ||
+    lower.startsWith("data:") ||
+    lower.startsWith("vbscript:") ||
+    lower.startsWith("file:")
+  ) {
+    return { ok: false, error: `${label} không hợp lệ vì lý do bảo mật.` };
+  }
+
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { ok: false, error: `${label} phải sử dụng giao thức http/https.` };
+    }
+    if (!parsed.hostname || !parsed.hostname.includes(".")) {
+      return {
+        ok: false,
+        error: `${label} chưa đúng định dạng tên miền (VD: https://shopee.vn/ten_shop).`,
+      };
+    }
+    return { ok: true, value: parsed.toString() };
+  } catch {
+    return {
+      ok: false,
+      error: `${label} không đúng định dạng URL hợp lệ.`,
+    };
+  }
+}
+
+export function sanitizePhoneNumber(
+  rawInput: string | null | undefined
+): { ok: true; value: string } | { ok: false; error: string } {
+  const trimmed = (rawInput ?? "").trim();
+  if (!trimmed) {
+    return { ok: true, value: "" };
+  }
+
+  // Strip spaces, dots, hyphens, parentheses
+  const compact = trimmed.replace(/[\s.\-()]/g, "");
+  if (!/^\+?\d{9,15}$/.test(compact)) {
+    return {
+      ok: false,
+      error:
+        "Số điện thoại không hợp lệ (nhập 9–15 chữ số, VD: 0912345678 hoặc bỏ trống).",
+    };
+  }
+
+  return { ok: true, value: compact };
+}
+
+export function validateAvatarUrl(
+  rawInput: string | null | undefined
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (rawInput === null || rawInput === undefined) {
+    return { ok: true, value: null };
+  }
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+
+  if (trimmed.length > MAX_AVATAR_DATA_URL_LENGTH) {
+    return {
+      ok: false,
+      error:
+        "Ảnh đại diện vượt quá dung lượng cho phép. Vui lòng chọn ảnh nhẹ hơn.",
+    };
+  }
+
+  // Allow safe compressed raster data URLs (webp, jpeg, png) — explicitly forbid SVG (XSS vector)
+  if (/^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return { ok: true, value: trimmed };
+  }
+
+  // Allow trusted HTTPS image URLs (e.g. Google OAuth avatar)
+  if (/^https:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:" && parsed.hostname.includes(".")) {
+        return { ok: true, value: parsed.toString() };
+      }
+    } catch {
+      return { ok: false, error: "Đường dẫn ảnh đại diện không hợp lệ." };
+    }
+  }
+
+  return {
+    ok: false,
+    error: "Định dạng ảnh đại diện không được hỗ trợ (chỉ nhận JPG, PNG, WebP).",
+  };
+}
+
+export function validateSupportReportInput(input: {
+  category?: unknown;
+  title?: unknown;
+  description?: unknown;
+  pagePath?: unknown;
+}):
+  | {
+      ok: true;
+      data: {
+        category: SupportReportCategory;
+        title: string;
+        description: string;
+        pagePath: string;
+      };
+    }
+  | { ok: false; error: string } {
+  const category = String(input.category ?? "other") as SupportReportCategory;
+  if (!VALID_SUPPORT_CATEGORIES.has(category)) {
+    return { ok: false, error: "Loại sự cố không hợp lệ." };
+  }
+
+  const title = String(input.title ?? "").trim();
+  if (title.length < 4 || title.length > 150) {
+    return {
+      ok: false,
+      error: "Tiêu đề báo cáo cần từ 4 đến 150 ký tự.",
+    };
+  }
+
+  const description = String(input.description ?? "").trim();
+  if (description.length < 10 || description.length > 2000) {
+    return {
+      ok: false,
+      error: "Mô tả chi tiết cần từ 10 đến 2.000 ký tự để Admin dễ kiểm tra.",
+    };
+  }
+
+  const rawPath = String(input.pagePath ?? "/").trim();
+  const pagePath =
+    rawPath.startsWith("/") && rawPath.length <= 200 ? rawPath : "/";
+
+  return {
+    ok: true,
+    data: {
+      category,
+      title,
+      description,
+      pagePath,
+    },
+  };
+}

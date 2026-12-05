@@ -86,6 +86,7 @@ export interface AdminStats {
   agencyUsers: number;
   bannedUsers: number;
   unverifiedUsers: number;
+  openReportsCount?: number;
   totalSessions: number;
   totalGmv: number;
   totalLeakCaught: number;
@@ -143,6 +144,15 @@ export function invalidateBillingAndProfileCache(): void {
   profileCache = null;
   billingCtxCache = null;
   adminSnapshotCache = null;
+}
+
+export function setCachedProfile(nextProfile: UserProfile | null): void {
+  profileCache = { value: nextProfile, fetchedAt: Date.now() };
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("soisan-profile-updated", { detail: nextProfile })
+    );
+  }
 }
 
 function ensureAuthCacheGuard(): void {
@@ -323,6 +333,10 @@ export async function getCurrentProfile(opts?: {
       id: "local-demo-user",
       email: "demo@soisan.vn",
       fullName: "Chủ Shop Demo (Cục bộ)",
+      avatarUrl: null,
+      phone: "",
+      shopeeUrl: "",
+      tiktokUrl: "",
       role: "superadmin",
       isBanned: false,
       planTier: "free",
@@ -333,16 +347,23 @@ export async function getCurrentProfile(opts?: {
       hasUsedFirstMonthPromo: false,
       createdAt: new Date().toISOString(),
     });
+    const normalizedLocal: UserProfile = {
+      ...localProf,
+      avatarUrl: localProf.avatarUrl ?? null,
+      phone: localProf.phone ?? "",
+      shopeeUrl: localProf.shopeeUrl ?? "",
+      tiktokUrl: localProf.tiktokUrl ?? "",
+    };
 
     const evalLocal = evaluatePlanExpiry({
-      planTier: localProf.planTier,
-      role: localProf.role,
-      planExpiresAt: localProf.planExpiresAt,
+      planTier: normalizedLocal.planTier,
+      role: normalizedLocal.role,
+      planExpiresAt: normalizedLocal.planExpiresAt,
     });
 
     if (evalLocal.isExpired) {
       const downgraded: UserProfile = {
-        ...localProf,
+        ...normalizedLocal,
         planTier: "free",
         monthlyOrderLimit: 100,
       };
@@ -350,8 +371,8 @@ export async function getCurrentProfile(opts?: {
       profileCache = { value: downgraded, fetchedAt: Date.now() };
       return downgraded;
     }
-    profileCache = { value: localProf, fetchedAt: Date.now() };
-    return localProf;
+    profileCache = { value: normalizedLocal, fetchedAt: Date.now() };
+    return normalizedLocal;
   }
 
   const tabStatus = await ensureActiveTabSession();
@@ -382,6 +403,11 @@ export async function getCurrentProfile(opts?: {
       .eq("id", user.id)
       .single();
 
+    const oauthAvatar =
+      (user.user_metadata?.avatar_url as string | undefined) ??
+      (user.user_metadata?.picture as string | undefined) ??
+      null;
+
     if (!data) {
       const fallback: UserProfile = {
         id: user.id,
@@ -389,6 +415,10 @@ export async function getCurrentProfile(opts?: {
         fullName:
           (user.user_metadata?.full_name as string | undefined) ??
           (user.email?.split("@")[0] || "Chủ Shop"),
+        avatarUrl: oauthAvatar,
+        phone: "",
+        shopeeUrl: "",
+        tiktokUrl: "",
         role: "user",
         isBanned: false,
         planTier: "free",
@@ -420,6 +450,11 @@ export async function getCurrentProfile(opts?: {
       id: data.id,
       email: data.email,
       fullName: data.full_name ?? data.email.split("@")[0],
+      avatarUrl:
+        (data.avatar_url as string | null | undefined) ?? oauthAvatar,
+      phone: (data.phone as string | null | undefined) ?? "",
+      shopeeUrl: (data.shopee_url as string | null | undefined) ?? "",
+      tiktokUrl: (data.tiktok_url as string | null | undefined) ?? "",
       role: data.role ?? "user",
       isBanned: Boolean(data.is_banned),
       planTier: evalCloud.effectiveTier,
@@ -1483,6 +1518,10 @@ export function simulateLocalProUpgrade(
     id: "local-demo-user",
     email: "demo@soisan.vn",
     fullName: "Chủ Shop Demo (Cục bộ)",
+    avatarUrl: null,
+    phone: "",
+    shopeeUrl: "",
+    tiktokUrl: "",
     role: "superadmin",
     isBanned: false,
     planTier: "free",

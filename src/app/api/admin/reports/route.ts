@@ -1,0 +1,73 @@
+import { NextResponse } from "next/server";
+import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
+import type { SupportReportRecord } from "@/lib/db/types";
+
+export async function GET() {
+  const guard = await requireSuperadmin();
+  if (!guard.ok) return guard.response;
+
+  const { admin } = guard;
+
+  const [reportsRes, profilesRes] = await Promise.all([
+    admin
+      .from("support_reports")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(300),
+    admin.from("profiles").select("id, phone, shopee_url, tiktok_url"),
+  ]);
+
+  if (reportsRes.error) {
+    if (reportsRes.error.message.toLowerCase().includes("support_reports")) {
+      return NextResponse.json({
+        ok: true,
+        reports: [],
+        migrationPending: true,
+      });
+    }
+    return NextResponse.json(
+      { ok: false, error: reportsRes.error.message },
+      { status: 500 }
+    );
+  }
+
+  // Enrich reports with latest phone / Shopee / TikTok URLs from profiles (gracefully handles missing columns)
+  const contactById = new Map<
+    string,
+    { phone: string; shopeeUrl: string; tiktokUrl: string }
+  >();
+  if (!profilesRes.error && profilesRes.data) {
+    for (const p of profilesRes.data) {
+      contactById.set(p.id, {
+        phone: (p.phone as string | null) ?? "",
+        shopeeUrl: (p.shopee_url as string | null) ?? "",
+        tiktokUrl: (p.tiktok_url as string | null) ?? "",
+      });
+    }
+  }
+
+  const reports: SupportReportRecord[] = (reportsRes.data ?? []).map((row) => {
+    const contact = contactById.get(row.user_id);
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      userEmail: String(row.user_email ?? ""),
+      userName: String(row.user_name ?? ""),
+      userPhone: contact?.phone || String(row.user_phone ?? ""),
+      userShopeeUrl: contact?.shopeeUrl || "",
+      userTiktokUrl: contact?.tiktokUrl || "",
+      planTier: (row.plan_tier as SupportReportRecord["planTier"]) ?? "free",
+      category: (row.category as SupportReportRecord["category"]) ?? "other",
+      title: String(row.title ?? ""),
+      description: String(row.description ?? ""),
+      pagePath: String(row.page_path ?? "/"),
+      status: (row.status as SupportReportRecord["status"]) ?? "open",
+      adminReply: (row.admin_reply as string | null) ?? null,
+      repliedAt: (row.replied_at as string | null) ?? null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at ?? row.created_at),
+    };
+  });
+
+  return NextResponse.json({ ok: true, reports });
+}

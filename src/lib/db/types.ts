@@ -4,6 +4,11 @@ import type {
   Platform,
 } from "@/lib/reconcile/types";
 
+import type {
+  SupportReportCategory,
+  SupportReportStatus,
+} from "@/lib/profile/validation";
+
 export type PlanTier = "free" | "pro" | "agency";
 export type PaidPlanCode = "pro" | "agency";
 export type BillingCycleMonths = 1 | 3 | 6 | 12;
@@ -14,6 +19,10 @@ export interface UserProfile {
   id: string;
   email: string;
   fullName: string;
+  avatarUrl: string | null;
+  phone: string;
+  shopeeUrl: string;
+  tiktokUrl: string;
   role: UserRole;
   isBanned: boolean;
   planTier: PlanTier;
@@ -23,6 +32,26 @@ export interface UserProfile {
   planExpiresAt: string | null;
   hasUsedFirstMonthPromo: boolean;
   createdAt: string;
+}
+
+export interface SupportReportRecord {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  userPhone: string;
+  userShopeeUrl?: string;
+  userTiktokUrl?: string;
+  planTier: PlanTier;
+  category: SupportReportCategory;
+  title: string;
+  description: string;
+  pagePath: string;
+  status: SupportReportStatus;
+  adminReply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ShopRecord {

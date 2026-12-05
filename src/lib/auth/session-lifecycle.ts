@@ -85,6 +85,7 @@ export function isProtectedRoutePath(pathname: string): boolean {
   return (
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/admin") ||
+    pathname.startsWith("/profile") ||
     pathname.startsWith("/shops") ||
     pathname.startsWith("/audit")
   );
