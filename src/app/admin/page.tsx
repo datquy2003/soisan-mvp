@@ -81,6 +81,10 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "reports") {
+      setAdminTab("reports");
+    }
     // Render 0ms from cache if preloaded, and silently pull fresh data from server
     void loadAdminData(true);
   }, [loadAdminData]);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Clock, AlertTriangle, X, ArrowRight } from "lucide-react";
@@ -97,10 +98,13 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
         </div>
       </div>
 
-      {/* 1-day before expiry Popup Modal */}
-      {!dismissedModal && pathname !== "/pricing" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+      {/* 1-day before expiry Popup Modal (rendered in document.body to avoid header backdrop-filter clipping) */}
+      {!dismissedModal &&
+        pathname !== "/pricing" &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
+            <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-5 py-4">
               <div className="flex items-center gap-2 text-amber-900">
                 <AlertTriangle className="h-5 w-5 text-amber-600" />
@@ -165,8 +169,9 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
               </div>
             </div>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }

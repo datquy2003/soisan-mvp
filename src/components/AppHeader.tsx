@@ -205,8 +205,14 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
         ? "Gia hạn / Lên Agency"
         : "Quản lý gói Agency";
 
+  const openReportsCount =
+    profile?.role === "superadmin"
+      ? (peekCachedAdminSnapshot()?.stats?.openReportsCount ?? 0)
+      : 0;
+
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+    <>
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2 text-left">
@@ -417,6 +423,25 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
                         )}
                     </Link>
 
+                    {profile.role === "superadmin" && (
+                      <Link
+                        href="/admin?tab=reports"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-purple-50/80 px-3 py-2 text-xs font-bold text-purple-900 transition hover:bg-purple-100"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Shield className="h-4 w-4 text-purple-600" />
+                          <span>Hộp thư sự cố (Admin)</span>
+                        </span>
+                        {openReportsCount > 0 && (
+                          <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            {openReportsCount}
+                          </span>
+                        )}
+                      </Link>
+                    )}
+
                     <button
                       type="button"
                       role="menuitem"
@@ -493,14 +518,15 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
 
       {/* 24h Pre-Expiry Warning Strip & Popup */}
       <PlanExpiryModal profile={profile} />
+      </header>
 
-      {/* In-place Issue Report Modal (never loses active Excel reconciliation work!) */}
+      {/* In-place Issue Report Modal (portaled to document.body, never clipped by header!) */}
       <IssueReportModal
         open={reportModalOpen}
         onClose={() => setReportModalOpen(false)}
         profile={profile}
         currentPath={pathname}
       />
-    </header>
+    </>
   );
 }
