@@ -63,7 +63,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     code: "pro",
     rank: 1,
     name: "Chủ Shop (Pro)",
-    priceVnd: 10000,
+    priceVnd: 100000,
     monthlyOrderLimit: 999999,
     maxShops: 3,
     maxSavedSessions: 999999,
@@ -87,7 +87,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     code: "agency",
     rank: 2,
     name: "Kế toán / Agency",
-    priceVnd: 20000,
+    priceVnd: 200000,
     monthlyOrderLimit: 999999,
     maxShops: 15,
     maxSavedSessions: 999999,
@@ -512,7 +512,7 @@ export function inferPlanCycleInfo(
 
 /**
  * Computes safe initial pricing UI hydration state to eliminate any 1-2s F5 flash
- * of fake "-30% Sale (7.000đ)" on paid or Admin-granted accounts.
+ * of fake "-30% Sale (70.000đ)" on paid or Admin-granted accounts.
  */
 export function resolveInitialPricingHydration(params: {
   cachedProfile: {

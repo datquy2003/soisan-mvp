@@ -180,7 +180,7 @@ export default function PricingPage() {
         </div>
 
         {!billingReady ? (
-          /* Clean Skeleton Shimmer on cold F5 load — prevents any flash of fake -30% Sale (7.000đ) for Pro/Agency users! */
+          /* Clean Skeleton Shimmer on cold F5 load — prevents any flash of fake -30% Sale (70.000đ) for Pro/Agency users! */
           <div className="space-y-6 animate-pulse">
             <div className="mx-auto h-16 max-w-2xl rounded-2xl bg-slate-200/70" />
             <div className="grid gap-6 lg:grid-cols-3">
