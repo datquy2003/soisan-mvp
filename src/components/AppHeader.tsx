@@ -22,12 +22,20 @@ import {
 } from "lucide-react";
 import {
   fetchAdminDashboardData,
+  fetchAdminSupportReports,
   fetchBillingPricingContext,
+  fetchProfilePageData,
   getCurrentProfile,
   getStorageMode,
+  listAuditSessions,
+  listShops,
+  peekCachedAdminReports,
   peekCachedAdminSnapshot,
   peekCachedBillingContext,
   peekCachedProfile,
+  peekCachedProfileDetails,
+  peekCachedSessions,
+  peekCachedShops,
   signOutUser,
 } from "@/lib/db/audit-service";
 import type { UserProfile } from "@/lib/db/types";
@@ -142,15 +150,23 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
     };
   }, [menuOpen]);
 
-  // Background Silent Prefetch after login so FIRST click into /pricing and /admin opens in ~0ms!
+  // Background Silent Prefetch after login so FIRST click into /pricing, /dashboard, /profile and /admin opens in ~0ms!
   useEffect(() => {
     if (!profile || mode !== "supabase") return;
     const timer = window.setTimeout(() => {
       if (!peekCachedBillingContext()) {
         void fetchBillingPricingContext().catch(() => undefined);
       }
-      if (profile.role === "superadmin" && !peekCachedAdminSnapshot()) {
-        void fetchAdminDashboardData().catch(() => undefined);
+      if (!peekCachedShops()) {
+        void listShops().catch(() => undefined);
+      }
+      if (profile.role === "superadmin") {
+        if (!peekCachedAdminSnapshot()) {
+          void fetchAdminDashboardData().catch(() => undefined);
+        }
+        if (!peekCachedAdminReports()) {
+          void fetchAdminSupportReports().catch(() => undefined);
+        }
       }
     }, 350);
     return () => window.clearTimeout(timer);
@@ -160,6 +176,15 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
     if (mode !== "supabase") return;
     if (href === "/pricing" && !peekCachedBillingContext()) {
       void fetchBillingPricingContext().catch(() => undefined);
+    } else if (href === "/dashboard") {
+      if (!peekCachedShops()) void listShops().catch(() => undefined);
+      if (!peekCachedSessions()) void listAuditSessions().catch(() => undefined);
+    } else if (href.startsWith("/profile") && !peekCachedProfileDetails()) {
+      void fetchProfilePageData().catch(() => undefined);
+    } else if (href === "/admin?tab=reports" && profile?.role === "superadmin") {
+      if (!peekCachedAdminReports()) {
+        void fetchAdminSupportReports().catch(() => undefined);
+      }
     } else if (
       href === "/admin" &&
       profile?.role === "superadmin" &&
@@ -215,10 +240,15 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2 text-left">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm font-black text-white">
-              SS
-            </div>
+          <Link href="/" className="flex items-center gap-2.5 text-left">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/soisan-logo.png"
+              alt="SoiSàn Logo"
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-2xs ring-1 ring-slate-900/10"
+            />
             <div>
               <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
                 <span>SoiSàn</span>
@@ -387,6 +417,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
                     <Link
                       href="/profile?tab=info"
                       role="menuitem"
+                      onMouseEnter={() => handlePrefetchHref("/profile")}
                       onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                     >
@@ -397,6 +428,7 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
                     <Link
                       href="/profile?tab=password"
                       role="menuitem"
+                      onMouseEnter={() => handlePrefetchHref("/profile")}
                       onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                     >
@@ -427,6 +459,9 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
                       <Link
                         href="/admin?tab=reports"
                         role="menuitem"
+                        onMouseEnter={() =>
+                          handlePrefetchHref("/admin?tab=reports")
+                        }
                         onClick={() => setMenuOpen(false)}
                         className="flex items-center justify-between gap-2 rounded-xl bg-purple-50/80 px-3 py-2 text-xs font-bold text-purple-900 transition hover:bg-purple-100"
                       >

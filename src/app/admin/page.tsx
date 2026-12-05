@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Shield,
   Users,
@@ -16,14 +17,31 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
-import { AdminSupportReportsTab } from "@/components/AdminSupportReportsTab";
 import {
   type AdminStats,
   type AdminUserRow,
   fetchAdminDashboardData,
+  fetchAdminSupportReports,
   invalidateBillingAndProfileCache,
+  peekCachedAdminReports,
   peekCachedAdminSnapshot,
+  setAdminSnapshotCache,
 } from "@/lib/db/audit-service";
+
+const AdminSupportReportsTab = dynamic(
+  () =>
+    import("@/components/AdminSupportReportsTab").then(
+      (m) => m.AdminSupportReportsTab
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-xs font-semibold text-slate-500">
+        Đang mở hộp thư báo cáo sự cố...
+      </div>
+    ),
+  }
+);
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
   deriveAdminAccountStatus,
@@ -87,11 +105,35 @@ export default function AdminDashboardPage() {
     }
     // Render 0ms from cache if preloaded, and silently pull fresh data from server
     void loadAdminData(true);
+    // Warm support reports cache in background so clicking the Reports tab opens in 0ms
+    const timer = window.setTimeout(() => {
+      if (!peekCachedAdminReports()) {
+        void fetchAdminSupportReports().catch(() => undefined);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [loadAdminData]);
 
   const flash = (msg: string) => {
     setActionNotice(msg);
     setTimeout(() => setActionNotice(null), 3000);
+  };
+
+  const recomputeStats = (
+    nextUsers: AdminUserRow[],
+    base: AdminStats | null
+  ): AdminStats | null => {
+    if (!base) return null;
+    return {
+      ...base,
+      totalUsers: nextUsers.length,
+      proUsers: nextUsers.filter((u) => u.planTier === "pro").length,
+      agencyUsers: nextUsers.filter((u) => u.planTier === "agency").length,
+      bannedUsers: nextUsers.filter((u) => u.isBanned).length,
+      unverifiedUsers: nextUsers.filter(
+        (u) => !u.isBanned && !u.isEmailVerified
+      ).length,
+    };
   };
 
   const handlePatchUser = async (
@@ -114,12 +156,40 @@ export default function AdminDashboardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { ok: boolean; error?: string };
+      const data = (await res.json()) as {
+        ok: boolean;
+        profile?: Record<string, unknown>;
+        error?: string;
+      };
       if (!res.ok || !data.ok) {
         throw new Error(data.error ?? "Không thể cập nhật người dùng.");
       }
+
+      // Patch local row & SWR cache immediately from PATCH response (ZERO blocking reload!)
+      const p = data.profile;
+      const nextUsers = users.map((row) =>
+        row.id === userId && p
+          ? {
+              ...row,
+              planTier: (p.plan_tier as PlanTier) ?? row.planTier,
+              monthlyOrderLimit: Number(
+                p.monthly_order_limit ?? row.monthlyOrderLimit
+              ),
+              planStartedAt: (p.plan_started_at as string | null) ?? null,
+              planExpiresAt: (p.plan_expires_at as string | null) ?? null,
+              hasUsedFirstMonthPromo: Boolean(
+                p.has_used_first_month_promo ?? row.hasUsedFirstMonthPromo
+              ),
+              isBanned: Boolean(p.is_banned ?? row.isBanned),
+              role: (p.role as UserRole) ?? row.role,
+            }
+          : row
+      );
+      const nextStats = recomputeStats(nextUsers, stats);
+      setUsers(nextUsers);
+      setStats(nextStats);
       invalidateBillingAndProfileCache();
-      await loadAdminData(true);
+      setAdminSnapshotCache({ stats: nextStats, users: nextUsers });
       flash(successMsg);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi cập nhật.");
@@ -140,8 +210,12 @@ export default function AdminDashboardPage() {
         throw new Error(data.error ?? "Không thể xóa tài khoản.");
       }
       setConfirmDeleteUser(null);
+      const nextUsers = users.filter((u) => u.id !== user.id);
+      const nextStats = recomputeStats(nextUsers, stats);
+      setUsers(nextUsers);
+      setStats(nextStats);
       invalidateBillingAndProfileCache();
-      await loadAdminData(true);
+      setAdminSnapshotCache({ stats: nextStats, users: nextUsers });
       flash(`Đã xóa vĩnh viễn tài khoản ${user.email}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi xóa tài khoản.");
@@ -305,6 +379,11 @@ export default function AdminDashboardPage() {
             </button>
             <button
               type="button"
+              onMouseEnter={() => {
+                if (!peekCachedAdminReports()) {
+                  void fetchAdminSupportReports().catch(() => undefined);
+                }
+              }}
               onClick={() => setAdminTab("reports")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
                 adminTab === "reports"
@@ -544,6 +623,24 @@ export default function AdminDashboardPage() {
                                           },
                                           `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
                                         );
+                                      } else if (raw === "agency:warn12h") {
+                                        void handlePatchUser(
+                                          u.id,
+                                          {
+                                            planTier: "agency",
+                                            testExpireMinutes: 720,
+                                          },
+                                          `Đã đặt ${u.email} còn 12 giờ hạn AGENCY (để test Popup cảnh báo 24h & thưởng +3 ngày).`
+                                        );
+                                      } else if (raw === "agency:exp1m") {
+                                        void handlePatchUser(
+                                          u.id,
+                                          {
+                                            planTier: "agency",
+                                            testExpireMinutes: 1,
+                                          },
+                                          `Đã đặt ${u.email} hết hạn AGENCY sau 1 phút (để test tự hạ về Free).`
+                                        );
                                       } else {
                                         const [nextPlan, monthsStr] =
                                           raw.split(":");
@@ -609,6 +706,12 @@ export default function AdminDashboardPage() {
                                       </option>
                                       <option value="pro:exp1m">
                                         [QA] Đặt PRO còn 1 phút (Test hết hạn)
+                                      </option>
+                                      <option value="agency:warn12h">
+                                        [QA] Đặt AGENCY còn 12h (Test Popup 24h)
+                                      </option>
+                                      <option value="agency:exp1m">
+                                        [QA] Đặt AGENCY còn 1 phút (Test hết hạn)
                                       </option>
                                     </optgroup>
                                   </select>

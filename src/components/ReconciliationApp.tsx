@@ -172,6 +172,17 @@ export function ReconciliationApp() {
     };
   }, []);
 
+  // Sync profile live if plan expires to the second or profile is edited in /profile
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
+      setProfile(next);
+    };
+    window.addEventListener("soisan-profile-updated", onUpdated);
+    return () =>
+      window.removeEventListener("soisan-profile-updated", onUpdated);
+  }, []);
+
   // Load shop-specific SKU costs when user switches shop
   useEffect(() => {
     if (!selectedShopId) return;

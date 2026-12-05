@@ -13,6 +13,7 @@ import type {
   SavedOrderRecord,
   ShopRecord,
   SubscriptionRecord,
+  SupportReportRecord,
   TicketStatus,
   UserProfile,
 } from "@/lib/db/types";
@@ -98,11 +99,27 @@ export interface AdminDashboardSnapshot {
   users: AdminUserRow[];
 }
 
+export interface AdminReportsSnapshot {
+  reports: SupportReportRecord[];
+  migrationPending: boolean;
+}
+
+export interface ProfilePageSnapshot {
+  profile: UserProfile;
+  authMeta: {
+    isEmailVerified: boolean;
+    providers: string[];
+    hasPassword: boolean;
+  };
+}
+
 let profileCache: CacheEntry<UserProfile | null> | null = null;
+let profileDetailsCache: CacheEntry<ProfilePageSnapshot> | null = null;
 let shopsCache: CacheEntry<ShopRecord[]> | null = null;
 let sessionsCache: CacheEntry<AuditSessionRecord[]> | null = null;
 let billingCtxCache: CacheEntry<BillingPricingContext> | null = null;
 let adminSnapshotCache: CacheEntry<AdminDashboardSnapshot> | null = null;
+let adminReportsCache: CacheEntry<AdminReportsSnapshot> | null = null;
 const shopSessionsCache = new Map<string, CacheEntry<AuditSessionRecord[]>>();
 const shopSkuRowsCache = new Map<string, CacheEntry<ShopSkuCostRow[]>>();
 const shopSkuMapCache = new Map<string, CacheEntry<Record<string, number>>>();
@@ -130,10 +147,12 @@ function dedupeRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 export function invalidateAllClientCaches(): void {
   profileCache = null;
+  profileDetailsCache = null;
   shopsCache = null;
   sessionsCache = null;
   billingCtxCache = null;
   adminSnapshotCache = null;
+  adminReportsCache = null;
   shopSessionsCache.clear();
   shopSkuRowsCache.clear();
   shopSkuMapCache.clear();
@@ -142,17 +161,112 @@ export function invalidateAllClientCaches(): void {
 
 export function invalidateBillingAndProfileCache(): void {
   profileCache = null;
+  profileDetailsCache = null;
   billingCtxCache = null;
   adminSnapshotCache = null;
 }
 
 export function setCachedProfile(nextProfile: UserProfile | null): void {
   profileCache = { value: nextProfile, fetchedAt: Date.now() };
+  if (nextProfile && profileDetailsCache?.value) {
+    profileDetailsCache = {
+      value: { ...profileDetailsCache.value, profile: nextProfile },
+      fetchedAt: Date.now(),
+    };
+  }
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("soisan-profile-updated", { detail: nextProfile })
     );
   }
+}
+
+export function setAdminSnapshotCache(snapshot: AdminDashboardSnapshot): void {
+  adminSnapshotCache = { value: snapshot, fetchedAt: Date.now() };
+}
+
+export function peekCachedAdminReports(): AdminReportsSnapshot | null {
+  return adminReportsCache?.value ?? null;
+}
+
+export function setAdminReportsCache(snapshot: AdminReportsSnapshot): void {
+  adminReportsCache = { value: snapshot, fetchedAt: Date.now() };
+}
+
+export function peekCachedProfileDetails(): ProfilePageSnapshot | null {
+  return profileDetailsCache?.value ?? null;
+}
+
+export async function fetchProfilePageData(opts?: {
+  forceRefresh?: boolean;
+}): Promise<ProfilePageSnapshot | null> {
+  if (!isSupabaseConfigured()) return null;
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") return null;
+
+  if (
+    !opts?.forceRefresh &&
+    profileDetailsCache &&
+    isFresh(profileDetailsCache)
+  ) {
+    return profileDetailsCache.value;
+  }
+
+  return dedupeRequest("fetchProfilePageData", async () => {
+    const res = await fetch("/api/profile", { cache: "no-store" });
+    if (res.status === 401) return null;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      profile?: UserProfile;
+      authMeta?: ProfilePageSnapshot["authMeta"];
+    };
+    if (!res.ok || !data.ok || !data.profile) return null;
+    const snap: ProfilePageSnapshot = {
+      profile: data.profile,
+      authMeta: data.authMeta ?? {
+        isEmailVerified: true,
+        providers: ["email"],
+        hasPassword: true,
+      },
+    };
+    profileDetailsCache = { value: snap, fetchedAt: Date.now() };
+    profileCache = { value: data.profile, fetchedAt: Date.now() };
+    return snap;
+  });
+}
+
+export async function fetchAdminSupportReports(opts?: {
+  forceRefresh?: boolean;
+}): Promise<AdminReportsSnapshot> {
+  if (isSupabaseConfigured()) {
+    const tabStatus = await ensureActiveTabSession();
+    if (tabStatus === "expired") {
+      return { reports: [], migrationPending: false };
+    }
+  }
+
+  if (!opts?.forceRefresh && adminReportsCache && isFresh(adminReportsCache)) {
+    return adminReportsCache.value;
+  }
+
+  return dedupeRequest("fetchAdminSupportReports", async () => {
+    const res = await fetch("/api/admin/reports", { cache: "no-store" });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      reports?: SupportReportRecord[];
+      migrationPending?: boolean;
+      error?: string;
+    };
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error ?? "Không thể tải danh sách báo cáo sự cố.");
+    }
+    const snap: AdminReportsSnapshot = {
+      reports: data.reports ?? [],
+      migrationPending: Boolean(data.migrationPending),
+    };
+    adminReportsCache = { value: snap, fetchedAt: Date.now() };
+    return snap;
+  });
 }
 
 function ensureAuthCacheGuard(): void {

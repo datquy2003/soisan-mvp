@@ -28,9 +28,11 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import { IssueReportModal } from "@/components/IssueReportModal";
 import {
+  fetchProfilePageData,
   getCurrentProfile,
   getStorageMode,
   peekCachedProfile,
+  peekCachedProfileDetails,
   setCachedProfile,
 } from "@/lib/db/audit-service";
 import type { SupportReportRecord, UserProfile } from "@/lib/db/types";
@@ -109,23 +111,35 @@ export default function ProfilePage() {
   const router = useRouter();
   const mode = getStorageMode();
 
-  const [tab, setTab] = useState<ProfileTab>("info");
-  const [profile, setProfile] = useState<UserProfile | null>(() =>
-    peekCachedProfile()
-  );
-  const [authMeta, setAuthMeta] = useState<AuthMeta>({
-    isEmailVerified: true,
-    providers: ["email"],
-    hasPassword: true,
-  });
-  const [loading, setLoading] = useState(true);
+  const cachedDetails = peekCachedProfileDetails();
+  const initialProfile = cachedDetails?.profile ?? peekCachedProfile();
 
-  // Shop Info form state
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [shopeeUrl, setShopeeUrl] = useState("");
-  const [tiktokUrl, setTiktokUrl] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [tab, setTab] = useState<ProfileTab>("info");
+  const [profile, setProfile] = useState<UserProfile | null>(
+    () => initialProfile
+  );
+  const [authMeta, setAuthMeta] = useState<AuthMeta>(
+    () =>
+      cachedDetails?.authMeta ?? {
+        isEmailVerified: true,
+        providers: ["email"],
+        hasPassword: true,
+      }
+  );
+  const [loading, setLoading] = useState(() => !initialProfile);
+
+  // Shop Info form state (0ms instant hydration from SWR cache!)
+  const [fullName, setFullName] = useState(() => initialProfile?.fullName ?? "");
+  const [phone, setPhone] = useState(() => initialProfile?.phone ?? "");
+  const [shopeeUrl, setShopeeUrl] = useState(
+    () => initialProfile?.shopeeUrl ?? ""
+  );
+  const [tiktokUrl, setTiktokUrl] = useState(
+    () => initialProfile?.tiktokUrl ?? ""
+  );
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    () => initialProfile?.avatarUrl ?? null
+  );
   const [savingInfo, setSavingInfo] = useState(false);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [infoSuccess, setInfoSuccess] = useState<string | null>(null);
@@ -201,20 +215,15 @@ export default function ProfilePage() {
       }
 
       try {
-        const res = await fetch("/api/profile", { cache: "no-store" });
-        if (res.status === 401) {
-          router.replace("/login");
+        const snap = await fetchProfilePageData({ forceRefresh: true });
+        if (!snap) {
+          if (active) router.replace("/login");
           return;
         }
-        const data = (await res.json()) as {
-          ok?: boolean;
-          profile?: UserProfile;
-          authMeta?: AuthMeta;
-        };
-        if (active && data.ok && data.profile) {
-          hydrateFormFromProfile(data.profile);
-          setCachedProfile(data.profile);
-          if (data.authMeta) setAuthMeta(data.authMeta);
+        if (active) {
+          hydrateFormFromProfile(snap.profile);
+          setCachedProfile(snap.profile);
+          setAuthMeta(snap.authMeta);
         }
       } finally {
         if (active) setLoading(false);

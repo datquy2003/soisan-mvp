@@ -1,11 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clock, AlertTriangle, X, ArrowRight } from "lucide-react";
+import { Clock, AlertTriangle, X, ArrowRight, ShieldAlert } from "lucide-react";
 import type { UserProfile } from "@/lib/db/types";
+import {
+  invalidateBillingAndProfileCache,
+  setCachedProfile,
+} from "@/lib/db/audit-service";
 import {
   evaluatePlanExpiry,
   formatExactDateTimeVn,
@@ -21,14 +25,38 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
   const pathname = usePathname();
   const [now, setNow] = useState<Date>(() => new Date());
   const [dismissedModal, setDismissedModal] = useState(false);
+  const [justExpiredPlanName, setJustExpiredPlanName] = useState<string | null>(
+    null
+  );
+  const syncedExpiryKeyRef = useRef<string | null>(null);
 
-  // Tick every 30s so exact expiry & 24h window update live without page reload
+  // Tick every 30s for smooth countdown, PLUS schedule an exact-second timeout
+  // right at planExpiresAt when <= 2h remain so expiry triggers to the exact second!
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const interval = window.setInterval(() => {
       setNow(new Date());
     }, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+
+    let exactTimer: number | null = null;
+    if (
+      profile &&
+      profile.role !== "superadmin" &&
+      profile.planTier !== "free" &&
+      profile.planExpiresAt
+    ) {
+      const msLeft = new Date(profile.planExpiresAt).getTime() - Date.now();
+      if (msLeft > 0 && msLeft <= 2 * 60 * 60 * 1000) {
+        exactTimer = window.setTimeout(() => {
+          setNow(new Date());
+        }, msLeft + 350);
+      }
+    }
+
+    return () => {
+      window.clearInterval(interval);
+      if (exactTimer !== null) window.clearTimeout(exactTimer);
+    };
+  }, [profile]);
 
   useEffect(() => {
     if (!profile?.planExpiresAt) return;
@@ -44,18 +72,94 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     }
   }, [profile?.planExpiresAt]);
 
-  if (!profile || profile.role === "superadmin" || !profile.planExpiresAt) {
-    return null;
+  // Real-time automatic downgrade the exact second a paid plan expires while user is active
+  const evalState =
+    profile && profile.role !== "superadmin" && profile.planExpiresAt
+      ? evaluatePlanExpiry({
+          planTier: profile.planTier,
+          role: profile.role,
+          planExpiresAt: profile.planExpiresAt,
+          now,
+        })
+      : null;
+
+  useEffect(() => {
+    if (
+      !profile ||
+      !evalState ||
+      !evalState.isExpired ||
+      profile.planTier === "free" ||
+      !profile.planExpiresAt
+    ) {
+      return;
+    }
+
+    const expiryKey = `${profile.id}:${profile.planExpiresAt}`;
+    if (syncedExpiryKeyRef.current === expiryKey) return;
+    syncedExpiryKeyRef.current = expiryKey;
+
+    const expiredLabel = PLANS[profile.planTier].name;
+    setJustExpiredPlanName(expiredLabel);
+
+    // 1. Immediately downgrade in-memory profile & notify Header + active pages in 0ms
+    const downgraded: UserProfile = {
+      ...profile,
+      planTier: "free",
+      monthlyOrderLimit: 100,
+    };
+    invalidateBillingAndProfileCache();
+    setCachedProfile(downgraded);
+
+    // 2. Persist exact downgrade to PostgreSQL (profiles + subscriptions status='expired')
+    void fetch("/api/subscriptions/sync-expiry", {
+      method: "POST",
+      cache: "no-store",
+    }).catch(() => undefined);
+  }, [profile, evalState]);
+
+  // Show expired confirmation strip if plan just expired during this live session
+  if (justExpiredPlanName) {
+    return (
+      <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-950">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
+            <span>
+              Gói <strong>{justExpiredPlanName}</strong> của bạn đã hết hạn — tài khoản đã tự động chuyển về gói{" "}
+              <strong>Miễn phí (Free)</strong>.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {pathname !== "/pricing" && (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
+              >
+                Gia hạn lại ngay
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setJustExpiredPlanName(null)}
+              aria-label="Đóng thông báo hết hạn"
+              className="rounded-lg p-1 text-rose-600 hover:bg-rose-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
-  const evalState = evaluatePlanExpiry({
-    planTier: profile.planTier,
-    role: profile.role,
-    planExpiresAt: profile.planExpiresAt,
-    now,
-  });
-
-  if (!evalState.shouldShow24hWarning || evalState.msRemaining === null) {
+  if (
+    !profile ||
+    !evalState ||
+    !evalState.shouldShow24hWarning ||
+    evalState.msRemaining === null ||
+    !profile.planExpiresAt
+  ) {
     return null;
   }
 
@@ -105,70 +209,70 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
             <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-5 py-4">
-              <div className="flex items-center gap-2 text-amber-900">
-                <AlertTriangle className="h-5 w-5 text-amber-600" />
-                <h3 className="text-sm font-extrabold">
-                  Thông báo: Gói cước sắp hết hạn trong chưa đầy 24 giờ!
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={handleDismiss}
-                className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-4 p-6 text-xs text-slate-600">
-              <p className="leading-relaxed">
-                Gói <strong className="text-slate-900">{planName}</strong> của bạn sẽ hết hạn sau{" "}
-                <strong className="text-rose-600">{remainingText}</strong>.
-              </p>
-
-              <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                {profile.planStartedAt && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Đăng ký lúc:</span>
-                    <span className="font-mono font-semibold text-slate-800">
-                      {formatExactDateTimeVn(profile.planStartedAt)}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Hết hạn chính xác lúc:</span>
-                  <span className="font-mono font-bold text-rose-600">
-                    {exactExpiryText}
-                  </span>
+              <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-5 py-4">
+                <div className="flex items-center gap-2 text-amber-900">
+                  <AlertTriangle className="h-5 w-5 text-amber-600" />
+                  <h3 className="text-sm font-extrabold">
+                    Thông báo: Gói cước sắp hết hạn trong chưa đầy 24 giờ!
+                  </h3>
                 </div>
-              </div>
-
-              <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[11px] font-medium text-emerald-900">
-                🎁 <strong>Quà thưởng gia hạn đúng hạn:</strong> Gia hạn ngay trong khung 24h trước khi hết giờ bạn sẽ được{" "}
-                <strong className="text-emerald-700">TẶNG THÊM +3 NGÀY SỬ DỤNG MIỄN PHÍ</strong>{" "}
-                (cộng dồn nối tiếp vào giờ hết hạn hiện tại, không mất bất kỳ phút nào + giảm thêm tới <strong>25%</strong> gói 3/6/12 tháng)!
-              </p>
-
-              <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleDismiss}
-                  className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-600 hover:bg-slate-50"
+                  className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
                 >
-                  Nhắc lại sau
+                  <X className="h-4 w-4" />
                 </button>
-                <Link
-                  href="/pricing"
-                  onClick={handleDismiss}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-bold text-white hover:bg-slate-800"
-                >
-                  Gia hạn ngay
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+              </div>
+
+              <div className="space-y-4 p-6 text-xs text-slate-600">
+                <p className="leading-relaxed">
+                  Gói <strong className="text-slate-900">{planName}</strong> của bạn sẽ hết hạn sau{" "}
+                  <strong className="text-rose-600">{remainingText}</strong>.
+                </p>
+
+                <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  {profile.planStartedAt && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Đăng ký lúc:</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        {formatExactDateTimeVn(profile.planStartedAt)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Hết hạn chính xác lúc:</span>
+                    <span className="font-mono font-bold text-rose-600">
+                      {exactExpiryText}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[11px] font-medium text-emerald-900">
+                  🎁 <strong>Quà thưởng gia hạn đúng hạn:</strong> Gia hạn ngay trong khung 24h trước khi hết giờ bạn sẽ được{" "}
+                  <strong className="text-emerald-700">TẶNG THÊM +3 NGÀY SỬ DỤNG MIỄN PHÍ</strong>{" "}
+                  (cộng dồn nối tiếp vào giờ hết hạn hiện tại, không mất bất kỳ phút nào + giảm thêm tới <strong>25%</strong> gói 3/6/12 tháng)!
+                </p>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleDismiss}
+                    className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Nhắc lại sau
+                  </button>
+                  <Link
+                    href="/pricing"
+                    onClick={handleDismiss}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-bold text-white hover:bg-slate-800"
+                  >
+                    Gia hạn ngay
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
           </div>,
           document.body
         )}

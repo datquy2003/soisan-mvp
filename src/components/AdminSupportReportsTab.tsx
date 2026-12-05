@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import type { SupportReportRecord } from "@/lib/db/types";
 import {
+  fetchAdminSupportReports,
+  peekCachedAdminReports,
+  setAdminReportsCache,
+} from "@/lib/db/audit-service";
+import {
   SUPPORT_CATEGORY_META,
   SUPPORT_STATUS_META,
   type SupportReportStatus,
@@ -26,62 +31,80 @@ interface AdminSupportReportsTabProps {
   onOpenCountChange?: (openCount: number) => void;
 }
 
+function buildDraftMaps(list: SupportReportRecord[]) {
+  const replies: Record<string, string> = {};
+  const statuses: Record<string, SupportReportStatus> = {};
+  for (const r of list) {
+    replies[r.id] = r.adminReply ?? "";
+    statuses[r.id] = r.status;
+  }
+  return { replies, statuses };
+}
+
 export function AdminSupportReportsTab({
   onOpenCountChange,
 }: AdminSupportReportsTabProps) {
-  const [reports, setReports] = useState<SupportReportRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [migrationPending, setMigrationPending] = useState(false);
+  const cachedSnap = peekCachedAdminReports();
+  const initialList = cachedSnap?.reports ?? [];
+  const initialDrafts = buildDraftMaps(initialList);
+
+  const [reports, setReports] = useState<SupportReportRecord[]>(
+    () => initialList
+  );
+  const [loading, setLoading] = useState(() => !cachedSnap);
+  const [refreshing, setRefreshing] = useState(false);
+  const [migrationPending, setMigrationPending] = useState(
+    () => cachedSnap?.migrationPending ?? false
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | SupportReportStatus>(
     "all"
   );
   const [query, setQuery] = useState("");
-  const [draftReplies, setDraftReplies] = useState<Record<string, string>>({});
+  const [draftReplies, setDraftReplies] = useState<Record<string, string>>(
+    () => initialDrafts.replies
+  );
   const [draftStatuses, setDraftStatuses] = useState<
     Record<string, SupportReportStatus>
-  >({});
+  >(() => initialDrafts.statuses);
   const [savingId, setSavingId] = useState<string | null>(null);
 
-  const loadReports = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/admin/reports", { cache: "no-store" });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        reports?: SupportReportRecord[];
-        migrationPending?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error ?? "Không thể tải danh sách báo cáo sự cố.");
-      }
-      const list = data.reports ?? [];
-      setReports(list);
-      setMigrationPending(Boolean(data.migrationPending));
-      const repliesInit: Record<string, string> = {};
-      const statusInit: Record<string, SupportReportStatus> = {};
-      for (const r of list) {
-        repliesInit[r.id] = r.adminReply ?? "";
-        statusInit[r.id] = r.status;
-      }
-      setDraftReplies(repliesInit);
-      setDraftStatuses(statusInit);
+  const syncOpenCount = useCallback(
+    (list: SupportReportRecord[]) => {
       const openCount = list.filter(
         (r) => r.status === "open" || r.status === "in_progress"
       ).length;
       onOpenCountChange?.(openCount);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Lỗi tải báo cáo sự cố.");
-    } finally {
-      setLoading(false);
-    }
-  }, [onOpenCountChange]);
+    },
+    [onOpenCountChange]
+  );
+
+  const loadReports = useCallback(
+    async (force = false) => {
+      if (!peekCachedAdminReports()) setLoading(true);
+      else setRefreshing(true);
+      setError(null);
+      try {
+        const snap = await fetchAdminSupportReports({ forceRefresh: force });
+        setReports(snap.reports);
+        setMigrationPending(snap.migrationPending);
+        const drafts = buildDraftMaps(snap.reports);
+        setDraftReplies(drafts.replies);
+        setDraftStatuses(drafts.statuses);
+        syncOpenCount(snap.reports);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Lỗi tải báo cáo sự cố.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [syncOpenCount]
+  );
 
   useEffect(() => {
-    void loadReports();
+    void loadReports(true);
   }, [loadReports]);
 
   const filteredReports = useMemo(() => {
@@ -99,28 +122,89 @@ export function AdminSupportReportsTab({
     });
   }, [reports, statusFilter, query]);
 
+  /**
+   * Optimistic in-place save: updates UI & SWR cache in 0ms and persists via a single PATCH
+   * without triggering a redundant second GET /api/admin/reports roundtrip!
+   */
   const handleSaveReport = async (reportId: string) => {
+    const prevReports = reports;
+    const nextStatus = draftStatuses[reportId] ?? "in_progress";
+    const nextReplyTrimmed = (draftReplies[reportId] ?? "").trim();
+    const nowIso = new Date().toISOString();
+
+    const optimisticList = prevReports.map((item) =>
+      item.id === reportId
+        ? {
+            ...item,
+            status: nextStatus,
+            adminReply: nextReplyTrimmed || null,
+            repliedAt: nextReplyTrimmed ? nowIso : null,
+            updatedAt: nowIso,
+          }
+        : item
+    );
+
+    // 1. Instant 0ms UI feedback
+    setReports(optimisticList);
+    setAdminReportsCache({ reports: optimisticList, migrationPending });
+    syncOpenCount(optimisticList);
     setSavingId(reportId);
     setError(null);
+
     try {
-      const nextStatus = draftStatuses[reportId] ?? "in_progress";
-      const nextReply = draftReplies[reportId] ?? "";
       const res = await fetch(`/api/admin/reports/${reportId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: nextStatus,
-          adminReply: nextReply,
+          adminReply: nextReplyTrimmed,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        report?: {
+          status?: SupportReportStatus;
+          admin_reply?: string | null;
+          replied_at?: string | null;
+          updated_at?: string;
+        };
+        error?: string;
+      };
       if (!res.ok || !data.ok) {
         throw new Error(data.error ?? "Không thể cập nhật báo cáo.");
       }
+
+      // 2. Sync authoritative server timestamps into local state & cache (ZERO extra GET!)
+      if (data.report) {
+        const syncedList = optimisticList.map((item) =>
+          item.id === reportId
+            ? {
+                ...item,
+                status: data.report?.status ?? item.status,
+                adminReply:
+                  data.report?.admin_reply !== undefined
+                    ? data.report.admin_reply
+                    : item.adminReply,
+                repliedAt:
+                  data.report?.replied_at !== undefined
+                    ? data.report.replied_at
+                    : item.repliedAt,
+                updatedAt: data.report?.updated_at ?? item.updatedAt,
+              }
+            : item
+        );
+        setReports(syncedList);
+        setAdminReportsCache({ reports: syncedList, migrationPending });
+        syncOpenCount(syncedList);
+      }
+
       setNotice("Đã lưu phản hồi & cập nhật trạng thái báo cáo!");
-      window.setTimeout(() => setNotice(null), 3000);
-      await loadReports();
+      window.setTimeout(() => setNotice(null), 2500);
     } catch (err) {
+      // Roll back cleanly if server rejected the update
+      setReports(prevReports);
+      setAdminReportsCache({ reports: prevReports, migrationPending });
+      syncOpenCount(prevReports);
       setError(err instanceof Error ? err.message : "Lỗi cập nhật báo cáo.");
     } finally {
       setSavingId(null);
@@ -181,10 +265,12 @@ export function AdminSupportReportsTab({
           </div>
           <button
             type="button"
-            onClick={() => void loadReports()}
+            onClick={() => void loadReports(true)}
             className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading || refreshing ? "animate-spin" : ""}`}
+            />
             Tải lại
           </button>
         </div>

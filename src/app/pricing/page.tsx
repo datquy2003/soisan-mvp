@@ -101,6 +101,16 @@ export default function PricingPage() {
     void refreshState(true);
   }, [refreshState]);
 
+  // Re-sync live if current paid plan expires while user is viewing /pricing
+  useEffect(() => {
+    const onUpdated = () => {
+      void refreshState(true);
+    };
+    window.addEventListener("soisan-profile-updated", onUpdated);
+    return () =>
+      window.removeEventListener("soisan-profile-updated", onUpdated);
+  }, [refreshState]);
+
   // Poll Supabase subscription status every 3.5s while QR modal is open
   useEffect(() => {
     if (!activeCheckout || activated || mode !== "supabase") return;

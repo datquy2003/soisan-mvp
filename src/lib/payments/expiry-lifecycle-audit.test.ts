@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import {
+  canAccessPlanFeature,
+  computeProUnusedCreditVnd,
+  computeSubscriptionWindow,
+  evaluatePlanExpiry,
+  formatRemainingDurationVn,
+  PLANS,
+} from "./vietqr";
+
+describe("Complete 12h / 24h Pre-Expiry Popup & Exact-Second Expiration Audit (Pro & Agency)", () => {
+  const baseNow = new Date("2026-12-10T10:00:00.000Z");
+
+  it("triggers 24h warning popup & +3 bonus days at EXACTLY 12 hours remaining for BOTH Pro and Agency", () => {
+    const expiresIn12h = new Date(
+      baseNow.getTime() + 12 * 60 * 60 * 1000
+    ).toISOString();
+
+    for (const tier of ["pro", "agency"] as const) {
+      const ev = evaluatePlanExpiry({
+        planTier: tier,
+        role: "user",
+        planExpiresAt: expiresIn12h,
+        now: baseNow,
+      });
+
+      expect(ev.isExpired).toBe(false);
+      expect(ev.effectiveTier).toBe(tier);
+      expect(ev.shouldShow24hWarning).toBe(true);
+      expect(ev.msRemaining).toBe(12 * 60 * 60 * 1000);
+      expect(formatRemainingDurationVn(ev.msRemaining!)).toBe("12 giờ 0 phút");
+
+      // Paid features still fully active during the 12h warning window
+      expect(
+        canAccessPlanFeature(ev.effectiveTier, "user", "canExportAccountantExcel")
+      ).toBe(true);
+
+      // Renewing during the 12h warning window MUST grant +3 bonus days stacked cleanly onto expiresIn12h
+      const win = computeSubscriptionWindow({
+        now: baseNow,
+        currentTier: tier,
+        currentStartedAt: new Date(
+          baseNow.getTime() - 29.5 * 24 * 60 * 60 * 1000
+        ).toISOString(),
+        currentExpiresAt: expiresIn12h,
+        incomingTier: tier,
+        billingMonths: 1,
+      });
+      expect(win.bonusDaysAdded).toBe(3);
+      expect(win.stackedRenewal).toBe(true);
+      // Stacked from expiresIn12h (keeps the remaining 12h + 1 month + 3 bonus days!)
+      expect(win.endsAt.getTime()).toBeGreaterThan(
+        new Date(expiresIn12h).getTime() + 33 * 24 * 60 * 60 * 1000
+      );
+    }
+  });
+
+  it("does NOT show popup at 24h + 1s remaining, and DOES show popup at 23h 59m 59s and 1m remaining", () => {
+    const over24h = new Date(
+      baseNow.getTime() + 24 * 60 * 60 * 1000 + 1000
+    ).toISOString();
+    const under24h = new Date(
+      baseNow.getTime() + 24 * 60 * 60 * 1000 - 1000
+    ).toISOString();
+    const oneMin = new Date(baseNow.getTime() + 60 * 1000).toISOString();
+
+    expect(
+      evaluatePlanExpiry({
+        planTier: "pro",
+        role: "user",
+        planExpiresAt: over24h,
+        now: baseNow,
+      }).shouldShow24hWarning
+    ).toBe(false);
+
+    expect(
+      evaluatePlanExpiry({
+        planTier: "pro",
+        role: "user",
+        planExpiresAt: under24h,
+        now: baseNow,
+      }).shouldShow24hWarning
+    ).toBe(true);
+
+    const oneMinEval = evaluatePlanExpiry({
+      planTier: "agency",
+      role: "user",
+      planExpiresAt: oneMin,
+      now: baseNow,
+    });
+    expect(oneMinEval.shouldShow24hWarning).toBe(true);
+    expect(oneMinEval.isExpired).toBe(false);
+    expect(formatRemainingDurationVn(oneMinEval.msRemaining!)).toBe("1 phút");
+  });
+
+  it("STRICTLY terminates Pro & Agency to Free at exact expiry second (0ms & -1s) and re-locks ALL paid features", () => {
+    const exactNowIso = baseNow.toISOString();
+    const oneSecAgoIso = new Date(baseNow.getTime() - 1000).toISOString();
+
+    for (const tier of ["pro", "agency"] as const) {
+      for (const expiryIso of [exactNowIso, oneSecAgoIso]) {
+        const ev = evaluatePlanExpiry({
+          planTier: tier,
+          role: "user",
+          planExpiresAt: expiryIso,
+          now: baseNow,
+        });
+
+        expect(ev.isExpired).toBe(true);
+        expect(ev.effectiveTier).toBe("free");
+        expect(ev.shouldShow24hWarning).toBe(false);
+        expect(ev.msRemaining).toBeLessThanOrEqual(0);
+
+        // Verify ALL 5 paid features immediately lock back down
+        expect(
+          canAccessPlanFeature(ev.effectiveTier, "user", "canSaveShopSkuCogs")
+        ).toBe(false);
+        expect(
+          canAccessPlanFeature(ev.effectiveTier, "user", "canTrackTicketStatus")
+        ).toBe(false);
+        expect(
+          canAccessPlanFeature(
+            ev.effectiveTier,
+            "user",
+            "canExportAccountantExcel"
+          )
+        ).toBe(false);
+        expect(
+          canAccessPlanFeature(
+            ev.effectiveTier,
+            "user",
+            "canConsolidatedExport"
+          )
+        ).toBe(false);
+        expect(
+          canAccessPlanFeature(ev.effectiveTier, "user", "canWhiteLabelExport")
+        ).toBe(false);
+
+        // Free quotas re-enforced immediately
+        expect(PLANS[ev.effectiveTier].monthlyOrderLimit).toBe(100);
+        expect(PLANS[ev.effectiveTier].maxShops).toBe(1);
+        expect(PLANS[ev.effectiveTier].maxSavedSessions).toBe(2);
+      }
+    }
+
+    // Expired Pro MUST yield 0đ unused proration credit
+    expect(
+      computeProUnusedCreditVnd({
+        currentTier: "pro",
+        paidAmountVnd: 100000,
+        startsAt: "2026-11-10T10:00:00.000Z",
+        expiresAt: oneSecAgoIso,
+        now: baseNow,
+      })
+    ).toBe(0);
+
+    // Renewing AFTER expiry starts cleanly from now with 0 bonus days
+    const postExpiryWin = computeSubscriptionWindow({
+      now: baseNow,
+      currentTier: "pro",
+      currentStartedAt: "2026-11-10T10:00:00.000Z",
+      currentExpiresAt: oneSecAgoIso,
+      incomingTier: "pro",
+      billingMonths: 1,
+    });
+    expect(postExpiryWin.stackedRenewal).toBe(false);
+    expect(postExpiryWin.bonusDaysAdded).toBe(0);
+    expect(postExpiryWin.startsAt.toISOString()).toBe(baseNow.toISOString());
+  });
+
+  it("never expires Superadmin accounts even if planExpiresAt is in the past", () => {
+    const pastIso = new Date(baseNow.getTime() - 86_400_000).toISOString();
+    const ev = evaluatePlanExpiry({
+      planTier: "agency",
+      role: "superadmin",
+      planExpiresAt: pastIso,
+      now: baseNow,
+    });
+    expect(ev.isExpired).toBe(false);
+    expect(ev.shouldShow24hWarning).toBe(false);
+    expect(ev.effectiveTier).toBe("agency");
+  });
+});

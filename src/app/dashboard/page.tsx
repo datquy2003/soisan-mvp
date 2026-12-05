@@ -115,6 +115,17 @@ export default function DashboardPage() {
     void refreshData();
   }, []);
 
+  // Sync profile live when plan expires to the second (immediately re-locks paid buttons)
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
+      setProfile(next);
+    };
+    window.addEventListener("soisan-profile-updated", onUpdated);
+    return () =>
+      window.removeEventListener("soisan-profile-updated", onUpdated);
+  }, []);
+
   // Scroll shop creation card into center view & auto-focus text input when Spotlight is active
   useEffect(() => {
     if (!spotlightCreateShop) return;

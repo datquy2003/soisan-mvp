@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
+import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
+import type { PlanTier } from "@/lib/db/types";
 
 export async function GET() {
   const guard = await requireSuperadmin();
@@ -75,8 +77,20 @@ export async function GET() {
     totalLeakCaught += Number(row.potential_leak_amount ?? 0);
   }
 
+  const now = new Date();
+  const expiredUserIds: string[] = [];
+
   const users = (profilesRes.data ?? []).map((p) => {
     const authInfo = authInfoById.get(p.id);
+    const evalState = evaluatePlanExpiry({
+      planTier: (p.plan_tier as PlanTier) ?? "free",
+      role: (p.role as "user" | "superadmin") ?? "user",
+      planExpiresAt: p.plan_expires_at ?? null,
+      now,
+    });
+    if (evalState.isExpired && p.plan_tier !== "free") {
+      expiredUserIds.push(p.id);
+    }
     return {
       id: p.id,
       email: p.email,
@@ -86,8 +100,10 @@ export async function GET() {
       isEmailVerified: authInfo ? authInfo.isEmailVerified : true,
       emailConfirmedAt: authInfo?.emailConfirmedAt ?? null,
       authProviders: authInfo?.providers ?? ["email"],
-      planTier: p.plan_tier ?? "free",
-      monthlyOrderLimit: p.monthly_order_limit ?? 100,
+      planTier: evalState.effectiveTier,
+      monthlyOrderLimit: evalState.isExpired
+        ? 100
+        : (p.monthly_order_limit ?? 100),
       agencyBrandName: p.agency_brand_name ?? "",
       planStartedAt: p.plan_started_at ?? null,
       planExpiresAt: p.plan_expires_at ?? null,
@@ -98,6 +114,22 @@ export async function GET() {
       isSelf: p.id === currentUserId,
     };
   });
+
+  // Automatically sync any expired paid profiles back to Free in DB in one batch
+  if (expiredUserIds.length > 0) {
+    await Promise.allSettled([
+      admin
+        .from("profiles")
+        .update({ plan_tier: "free", monthly_order_limit: 100 })
+        .in("id", expiredUserIds),
+      admin
+        .from("subscriptions")
+        .update({ status: "expired" })
+        .in("user_id", expiredUserIds)
+        .eq("status", "active")
+        .lte("ends_at", now.toISOString()),
+    ]);
+  }
 
   const totalRevenueVnd = (subsRes.data ?? []).reduce(
     (sum, s) => sum + Number(s.amount_vnd ?? 0),

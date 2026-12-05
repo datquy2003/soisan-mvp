@@ -376,9 +376,20 @@ export default function LoginPage() {
       <main className="mx-auto max-w-md px-4 py-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xs">
           <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-base font-black text-white">
-              {mode === "forgot" ? <KeyRound className="h-5 w-5" /> : "SS"}
-            </div>
+            {mode === "forgot" ? (
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
+                <KeyRound className="h-5 w-5" />
+              </div>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src="/soisan-logo.png"
+                alt="SoiSàn Logo"
+                width={48}
+                height={48}
+                className="mx-auto mb-3 h-12 w-12 rounded-xl object-cover shadow-xs ring-1 ring-slate-900/10"
+              />
+            )}
             <h1 className="text-xl font-extrabold text-slate-900">
               {mode === "login"
                 ? "Đăng nhập SoiSàn Cloud"
