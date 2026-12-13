@@ -10,7 +10,6 @@ import {
   BookOpen,
   LogIn,
   LogOut,
-  Cloud,
   HardDrive,
   Shield,
   Loader2,
@@ -306,30 +305,15 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
         <div className="flex items-center gap-2">
           {rightSlot}
 
-          <span
-            title={
-              mode === "supabase"
-                ? "Đang kết nối Supabase Cloud (RLS bật)"
-                : "Chưa cấu hình .env.local — dữ liệu lưu tạm trên trình duyệt"
-            }
-            className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium lg:inline-flex ${
-              mode === "supabase"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                : "border-slate-200 bg-slate-100 text-slate-600"
-            }`}
-          >
-            {mode === "supabase" ? (
-              <>
-                <Cloud className="h-3 w-3" />
-                Cloud Sync
-              </>
-            ) : (
-              <>
-                <HardDrive className="h-3 w-3" />
-                Chế độ cục bộ
-              </>
-            )}
-          </span>
+          {mode !== "supabase" && (
+            <span
+              title="Chưa cấu hình .env.local — dữ liệu lưu tạm trên trình duyệt"
+              className="hidden items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 lg:inline-flex"
+            >
+              <HardDrive className="h-3 w-3" />
+              Cục bộ
+            </span>
+          )}
 
           {!profileLoaded ? (
             <div className="h-9 w-36 animate-pulse rounded-full bg-slate-200/80" />

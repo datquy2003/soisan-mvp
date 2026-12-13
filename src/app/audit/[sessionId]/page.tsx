@@ -296,28 +296,11 @@ export default function SavedAuditDetailPage() {
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader />
-      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Link
-            href="/dashboard"
-            className="group inline-flex items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-xs font-extrabold text-slate-900 shadow-xs transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
-          >
-            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-slate-800 transition group-hover:-translate-x-0.5 group-hover:bg-white/20 group-hover:text-white">
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </span>
-            <span>Quay lại Lịch sử đối soát</span>
-          </Link>
-          {session && (
-            <span className="hidden text-xs font-medium text-slate-400 sm:inline">
-              / <strong className="text-slate-700">{session.fileName}</strong>
-            </span>
-          )}
-        </div>
-
+      <main className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
         {loading ? (
           <div className="space-y-4 animate-pulse">
             <div className="h-12 rounded-xl bg-slate-200/70" />
-            <div className="h-11 rounded-xl bg-slate-200/70" />
+            <div className="h-10 rounded-xl bg-slate-200/70" />
             <div className="h-80 rounded-2xl bg-slate-200/70" />
           </div>
         ) : !session || !result ? (
@@ -334,38 +317,55 @@ export default function SavedAuditDetailPage() {
           </div>
         ) : (
           <>
-            {/* Session Strip */}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs">
-              <div className="flex flex-wrap items-center gap-2.5">
+            {/* Unified Single-Row Session Toolbar */}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs shadow-2xs">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <Link
+                  href="/dashboard"
+                  className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" />
+                  <span>Lịch sử</span>
+                </Link>
+
+                <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
+
                 <span
-                  className={`rounded-md px-2 py-0.5 font-bold text-white ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-bold ${
                     session.platform === "shopee"
-                      ? "bg-orange-600"
-                      : "bg-slate-900"
+                      ? "border-orange-200 bg-orange-50 text-orange-700"
+                      : "border-slate-200 bg-slate-100 text-slate-800"
                   }`}
                 >
-                  {session.platform === "shopee"
-                    ? "Shopee VN"
-                    : "TikTok Shop VN"}
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      session.platform === "shopee"
+                        ? "bg-orange-500"
+                        : "bg-slate-900"
+                    }`}
+                  />
+                  {session.platform === "shopee" ? "Shopee" : "TikTok Shop"}
                 </span>
-                <span className="font-bold text-slate-900">
+
+                <span
+                  title={session.fileName}
+                  className="max-w-[220px] truncate font-bold text-slate-900 sm:max-w-[300px]"
+                >
                   {session.fileName}
                 </span>
+
                 {session.shopName && (
                   <>
                     <span className="text-slate-300">•</span>
                     <span className="text-slate-600">
-                      Shop: <strong>{session.shopName}</strong>
+                      <strong>{session.shopName}</strong>
                     </span>
                   </>
                 )}
-                <span className="text-slate-300">•</span>
-                <span className="text-slate-600">
-                  Kỳ:{" "}
-                  <strong>
-                    {result.summary.periodStart || "N/A"} →{" "}
-                    {result.summary.periodEnd || "N/A"}
-                  </strong>
+                <span className="hidden text-slate-300 sm:inline">•</span>
+                <span className="text-[11px] text-slate-500">
+                  {result.summary.periodStart || "N/A"} →{" "}
+                  {result.summary.periodEnd || "N/A"}
                 </span>
               </div>
               <span className="text-[11px] text-slate-400">
@@ -380,35 +380,35 @@ export default function SavedAuditDetailPage() {
               totalCount={allNormalized.length}
             />
 
-            {/* 5-Tab Nav */}
-            <div className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">
+            {/* Clean 5-Tab Nav (Synced with Home Reconciliation) */}
+            <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200">
               {[
                 {
                   id: "cashflow" as const,
-                  label: "1. Tổng quan Dòng tiền",
+                  label: "1. Tổng quan",
                   icon: BarChart3,
                 },
                 {
                   id: "flags" as const,
-                  label: "2. Đơn Cờ Đỏ & Theo dõi Ticket",
+                  label: "2. Cờ Đỏ & Ticket",
                   icon: AlertOctagon,
                   badge: flagsBadge,
                 },
                 {
                   id: "skus" as const,
-                  label: "3. Hiệu quả SKU",
+                  label: "3. Giá vốn SKU",
                   icon: Package,
                 },
                 {
-                  id: "tax" as const,
-                  label: "4. Thuế & Xuất Excel",
-                  icon: FileSpreadsheet,
-                },
-                {
                   id: "ledger" as const,
-                  label: "5. Bảng Chi Tiết Kế Toán",
+                  label: "4. Sổ chi tiết đơn",
                   icon: TableProperties,
                   badge: result.summary.payoutMismatchCount,
+                },
+                {
+                  id: "tax" as const,
+                  label: "5. Thuế & Xuất Excel",
+                  icon: FileSpreadsheet,
                 },
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -418,13 +418,13 @@ export default function SavedAuditDetailPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
                       active
                         ? "border-slate-900 text-slate-900"
                         : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-3.5 w-3.5" />
                     <span>{tab.label}</span>
                     {typeof tab.badge === "number" && tab.badge > 0 && (
                       <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">

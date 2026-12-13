@@ -27,7 +27,7 @@ const SECTION_TABS: { id: GuideSection; label: string }[] = [
   { id: "all", label: "Tất cả (Đọc 60 giây)" },
   { id: "steps", label: "1. Quy trình 3 bước" },
   { id: "export", label: "2. Cách lấy file từ Sàn" },
-  { id: "features", label: "3. Ý nghĩa 4 Tab & Cờ Đỏ" },
+  { id: "features", label: "3. Ý nghĩa 5 Tab & Cờ Đỏ" },
   { id: "faq", label: "4. Hỏi đáp nhanh" },
 ];
 
@@ -51,7 +51,7 @@ const QUICK_STEPS = [
   {
     step: "Bước 3",
     title: "Copy Ticket đòi tiền & Xuất Excel Kế toán",
-    desc: "Qua Tab 2 bấm Copy mẫu Ticket 1 chạm gửi Hỗ trợ sàn đòi lại phí/ship bị trừ sai. Qua Tab 4 tải file Excel 4 Sheet gửi kế toán kê thuế.",
+    desc: "Qua Tab 2 bấm Copy mẫu Ticket 1 chạm gửi Hỗ trợ sàn đòi lại phí/ship bị trừ sai. Soi chi tiết từng đơn tại Tab 4 và tải file Excel 4 Sheet ở Tab 5 gửi kế toán kê thuế.",
     tip: "Bấm Lưu phiên đối soát để theo dõi đơn nào Đã gửi sàn / Đã hoàn tiền về ví.",
     icon: FileWarning,
     color: "bg-emerald-600 text-white",
@@ -122,11 +122,11 @@ const FEATURE_LOOKUP = [
     action: "Tải file mẫu Giá vốn 2 cột (.xlsx), điền giá nhập rồi bấm Import để cập nhật hàng loạt.",
   },
   {
-    tag: "Tab 4 & Agency",
+    tag: "Tab 5 & Agency",
     title: "Thuế sàn khấu trừ hộ (1.5%) & Xuất Excel Kế toán",
     meaning:
       "Tổng hợp riêng thuế GTGT + TNCN sàn đã nộp thay và xuất sổ 4 Sheet sạch đẹp (hoặc gộp 3 Sheet đa shop cho gói Agency).",
-    action: "Tải file .xlsx ở Tab 4 gửi thẳng cho kế toán đối chiếu sao kê ngân hàng cuối tháng.",
+    action: "Tải file .xlsx ở Tab 5 gửi thẳng cho kế toán đối chiếu sao kê ngân hàng cuối tháng.",
   },
 ];
 
