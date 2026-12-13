@@ -8,6 +8,7 @@ export type FlagCode =
   | "HIGH_FEE_RATIO"
   | "RETURN_FEE_LEAK"
   | "SHIPPING_OVERCHARGE"
+  | "PAYOUT_MISMATCH"
   | "MISSING_COGS";
 
 export type FlagSeverity = "critical" | "high" | "medium" | "info";
@@ -30,6 +31,9 @@ export type CanonicalField =
   | "orderStatus"
   | "gmv"
   | "sellerVoucher"
+  | "sellerCoinCashback"
+  | "returnFee"
+  | "platformSubsidy"
   | "platformFeeFixed"
   | "platformFeePayment"
   | "platformFeeService"
@@ -65,6 +69,12 @@ export interface NormalizedOrder {
   gmv: number;
   /** Mã giảm giá do Shop tự tài trợ (>= 0) */
   sellerVoucher: number;
+  /** Hoàn xu người bán tài trợ (>= 0) */
+  sellerCoinCashback?: number;
+  /** Phí hoàn hàng / cước trả hàng tách riêng (>= 0) */
+  returnFee?: number;
+  /** Sàn trợ giá / hoàn bù trợ giá của sàn (>= 0) */
+  platformSubsidy?: number;
   /** Phí cố định / Hoa hồng sàn (>= 0 khi bị thu, < 0 khi sàn hoàn lại) */
   platformFeeFixed: number;
   /** Phí thanh toán */
@@ -84,9 +94,16 @@ export interface NormalizedOrder {
 }
 
 export interface ReconciledOrder extends NormalizedOrder {
+  sellerCoinCashback: number;
+  returnFee: number;
+  platformSubsidy: number;
   totalPlatformFees: number;
   totalFeesWithAffiliate: number;
   feeRatio: number;
+  /** Tiền phải thu lý thuyết theo công thức kế toán [17] */
+  expectedNetPayout: number;
+  /** Chênh lệch = Tiền phải thu [17] - Tiền sàn trả [18] (> 0 là sàn trả thiếu) */
+  payoutDiscrepancy: number;
   cogsUnit: number | null;
   totalCogs: number;
   netProfit: number;
@@ -175,6 +192,9 @@ export interface ReconciliationSummary {
   adjustmentNetTotal: number;
   totalGmv: number;
   totalSellerVoucher: number;
+  totalSellerCoinCashback: number;
+  totalReturnFee: number;
+  totalPlatformSubsidy: number;
   totalPlatformFeeFixed: number;
   totalPlatformFeePayment: number;
   totalPlatformFeeService: number;
@@ -183,7 +203,10 @@ export interface ReconciliationSummary {
   totalAffiliateFee: number;
   totalShippingLoss: number;
   totalTaxWithheld: number;
+  totalExpectedNetPayout: number;
   totalNetPayout: number;
+  totalPayoutDiscrepancy: number;
+  payoutMismatchCount: number;
   totalCogs: number;
   adSpend: number;
   totalNetProfit: number;
@@ -232,6 +255,7 @@ export const FIELD_LABELS: Record<
   orderStatus: { label: "Trạng thái / Loại giao dịch", group: "basic" },
   gmv: { label: "Doanh thu / Giá sản phẩm (GMV)", required: true, group: "money" },
   sellerVoucher: { label: "Mã giảm giá của Shop", group: "money" },
+  platformSubsidy: { label: "Sàn trợ giá / Hoàn bù từ sàn", group: "money" },
   netPayout: { label: "Tổng tiền thực nhận về ví", required: true, group: "money" },
   platformFeeFixed: { label: "Phí cố định / Hoa hồng sàn", group: "fee" },
   platformFeePayment: { label: "Phí thanh toán", group: "fee" },
@@ -239,5 +263,7 @@ export const FIELD_LABELS: Record<
   platformFeeInfra: { label: "Phí hạ tầng / Xử lý đơn hàng", group: "fee" },
   affiliateFee: { label: "Hoa hồng Affiliate", group: "fee" },
   shippingDiff: { label: "Chênh lệch phí vận chuyển", group: "fee" },
+  sellerCoinCashback: { label: "Hoàn xu người bán", group: "fee" },
+  returnFee: { label: "Phí hoàn hàng", group: "fee" },
   taxWithheld: { label: "Thuế sàn khấu trừ (GTGT + TNCN)", group: "fee" },
 };

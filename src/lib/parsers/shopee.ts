@@ -48,6 +48,28 @@ export const SHOPEE_COLUMN_ALIASES: Record<CanonicalField, string[]> = {
     "seller voucher",
     "tro gia cua shop",
   ],
+  sellerCoinCashback: [
+    "hoan xu nguoi ban",
+    "hoan xu cua nguoi ban",
+    "hoan xu shop",
+    "seller coin cashback",
+    "coin cashback",
+  ],
+  returnFee: [
+    "phi hoan hang",
+    "phi tra hang",
+    "phi van chuyen hoan hang",
+    "return fee",
+    "reverse shipping fee",
+  ],
+  platformSubsidy: [
+    "san tro gia",
+    "tro gia tu shopee",
+    "tro gia cua san",
+    "shopee rebate",
+    "platform subsidy",
+    "voucher cua shopee",
+  ],
   platformFeeFixed: [
     "phi co dinh",
     "commission fee",

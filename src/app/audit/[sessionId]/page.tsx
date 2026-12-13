@@ -10,6 +10,7 @@ import {
   AlertOctagon,
   Package,
   FileSpreadsheet,
+  TableProperties,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
@@ -61,7 +62,27 @@ const OrderDetailDrawer = dynamic(() =>
   import("@/components/OrderDetailDrawer").then((m) => m.OrderDetailDrawer)
 );
 
-type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
+const AccountantLedgerTab = dynamic(
+  () =>
+    import("@/components/AccountantLedgerTab").then(
+      (m) => m.AccountantLedgerTab
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-20 rounded-xl bg-slate-200/70" />
+          ))}
+        </div>
+        <div className="h-96 rounded-2xl bg-slate-200/70" />
+      </div>
+    ),
+  }
+);
+
+type ActiveTab = "cashflow" | "flags" | "skus" | "tax" | "ledger";
 type UnsettledMod = typeof import("@/lib/reconcile/unsettled-checker");
 
 const DEFAULT_DATE_FILTER: DateFilterConfig = {
@@ -359,7 +380,7 @@ export default function SavedAuditDetailPage() {
               totalCount={allNormalized.length}
             />
 
-            {/* 4-Tab Nav */}
+            {/* 5-Tab Nav */}
             <div className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">
               {[
                 {
@@ -382,6 +403,12 @@ export default function SavedAuditDetailPage() {
                   id: "tax" as const,
                   label: "4. Thuế & Xuất Excel",
                   icon: FileSpreadsheet,
+                },
+                {
+                  id: "ledger" as const,
+                  label: "5. Bảng Chi Tiết Kế Toán",
+                  icon: TableProperties,
+                  badge: result.summary.payoutMismatchCount,
                 },
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -455,6 +482,27 @@ export default function SavedAuditDetailPage() {
             {activeTab === "tax" && (
               <TaxExportTab
                 result={result}
+                canExportExcel={canAccessPlanFeature(
+                  profile?.planTier,
+                  profile?.role,
+                  "canExportAccountantExcel"
+                )}
+                whiteLabelBrand={
+                  canAccessPlanFeature(
+                    profile?.planTier,
+                    profile?.role,
+                    "canWhiteLabelExport"
+                  )
+                    ? profile?.agencyBrandName
+                    : undefined
+                }
+                onSelectOrder={setSelectedOrder}
+              />
+            )}
+            {activeTab === "ledger" && (
+              <AccountantLedgerTab
+                platform={session.platform}
+                orders={result.orders}
                 canExportExcel={canAccessPlanFeature(
                   profile?.planTier,
                   profile?.role,

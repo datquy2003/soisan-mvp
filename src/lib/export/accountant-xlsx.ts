@@ -1,5 +1,9 @@
 import * as XLSX from "xlsx";
-import type { ReconciliationResult } from "@/lib/reconcile/types";
+import type {
+  Platform,
+  ReconciledOrder,
+  ReconciliationResult,
+} from "@/lib/reconcile/types";
 import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
 
 /**
@@ -61,7 +65,9 @@ export function buildAccountantWorkbook(
     "Tổng phí sàn + Aff": o.totalFeesWithAffiliate,
     "Chênh lệch ship": o.shippingDiff,
     "Thuế sàn trừ": o.taxWithheld,
-    "Thực nhận về ví": o.netPayout,
+    "Tiền phải thu [17]": o.expectedNetPayout,
+    "Tiền sàn trả [18]": o.netPayout,
+    "Chênh lệch [19]": o.payoutDiscrepancy,
     "Giá vốn": o.totalCogs,
     "Lãi ròng": o.netProfit,
     "Ước tính thất thoát": o.estimatedLeakAmount,
@@ -103,29 +109,94 @@ export function buildAccountantWorkbook(
 
   // Sheet 4: Bảng kê thuế & đối soát chi tiết từng đơn
   const ledgerRows = orders.map((o) => ({
-    "Mã đơn hàng": o.orderId,
+    "[1] Mã đơn hàng": o.orderId,
     "Ngày đặt": o.orderDate,
     "Ngày quyết toán": o.settlementDate,
-    "Trạng thái": o.rawStatus,
+    "[21] Trạng thái": o.rawStatus,
     "Mã SKU": o.skuCode,
     "SL": o.quantity,
-    "GMV": o.gmv,
-    "Voucher Shop": o.sellerVoucher,
-    "Phí cố định": o.platformFeeFixed,
-    "Phí thanh toán": o.platformFeePayment,
-    "Phí dịch vụ": o.platformFeeService,
-    "Phí hạ tầng": o.platformFeeInfra,
-    "Hoa hồng Affiliate": o.affiliateFee,
-    "Chênh lệch ship": o.shippingDiff,
-    "Thuế sàn khấu trừ hộ": o.taxWithheld,
-    "Thực nhận về ví": o.netPayout,
-    "Giá vốn": o.totalCogs,
-    "Lãi ròng": o.netProfit,
+    "[5] Phí thanh toán": o.platformFeePayment,
+    "[6] Phí cố định": o.platformFeeFixed,
+    "[7A] Phí dịch vụ": o.platformFeeService,
+    "[7B] Phí hạ tầng": o.platformFeeInfra,
+    "[7C] Hoa hồng Affiliate": o.affiliateFee,
+    "[7D] Thuế sàn khấu trừ hộ": o.taxWithheld,
+    "[10] Chênh lệch ship": o.shippingDiff,
+    "[11] Hoàn xu người bán": o.sellerCoinCashback,
+    "[12] Phí hoàn hàng": o.returnFee,
+    "[13] Voucher Shop": o.sellerVoucher,
+    "[14] Sàn trợ giá": o.platformSubsidy,
+    "[15] Giá vốn": o.totalCogs,
+    "[16] Tiền hàng (GMV)": o.gmv,
+    "[17] Tiền phải thu": o.expectedNetPayout,
+    "[18] Tiền sàn trả": o.netPayout,
+    "[19] Chênh lệch": o.payoutDiscrepancy,
+    "[20] Lợi nhuận": o.netProfit,
+    "Biên lợi nhuận (%)": `${(o.profitMargin * 100).toFixed(2)}%`,
   }));
   const wsLedger = XLSX.utils.json_to_sheet(ledgerRows);
   XLSX.utils.book_append_sheet(wb, wsLedger, "Bang_Ke_Thue_Chi_Tiet");
 
   return wb;
+}
+
+/**
+ * Exports only a selected subset of orders from the Accountant Ledger tab for targeted dispute/audit filing.
+ */
+export function downloadSelectedOrdersExcel(
+  platform: Platform,
+  selectedOrders: ReconciledOrder[],
+  brandName?: string
+): void {
+  const wb = XLSX.utils.book_new();
+  const rows = selectedOrders.map((o) => ({
+    "[1] Mã đơn hàng": o.orderId,
+    "Ngày đặt": o.orderDate,
+    "Ngày quyết toán": o.settlementDate,
+    "Mã SKU": o.skuCode,
+    "Tên sản phẩm": o.productName,
+    "SL": o.quantity,
+    "[5] Phí thanh toán": o.platformFeePayment,
+    "[6] Phí cố định": o.platformFeeFixed,
+    "[7A] Phí dịch vụ": o.platformFeeService,
+    "[7B] Phí hạ tầng": o.platformFeeInfra,
+    "[7C] Affiliate": o.affiliateFee,
+    "[7D] Tiền thuế": o.taxWithheld,
+    "[10] Chênh PVC": o.shippingDiff,
+    "[11] Hoàn xu người bán": o.sellerCoinCashback,
+    "[12] Phí hoàn hàng": o.returnFee,
+    "[13] Voucher Shop": o.sellerVoucher,
+    "[14] Sàn trợ giá": o.platformSubsidy,
+    "[15] Giá vốn": o.totalCogs,
+    "[16] Tiền hàng (GMV)": o.gmv,
+    "[17] Tiền phải thu": o.expectedNetPayout,
+    "[18] Tiền sàn trả": o.netPayout,
+    "[19] Chênh lệch": o.payoutDiscrepancy,
+    "[20] Lợi nhuận": o.netProfit,
+    "Biên lợi nhuận (%)": `${(o.profitMargin * 100).toFixed(2)}%`,
+    "[21] Trạng thái sàn": o.rawStatus,
+    "Cảnh báo Cờ Đỏ": o.flags
+      .filter((f) => f.code !== "MISSING_COGS")
+      .map((f) => f.title)
+      .join(" | "),
+  }));
+  const ws = XLSX.utils.json_to_sheet(
+    rows.length > 0 ? rows : [{ "Thông báo": "Chưa chọn đơn hàng nào." }]
+  );
+  XLSX.utils.book_append_sheet(wb, ws, "Don_Chon_Doi_Soat");
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const prefix = brandName?.trim()
+    ? brandName
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+    : "SoiSan";
+  XLSX.writeFile(
+    wb,
+    `${prefix}_ChiTiet_${selectedOrders.length}Don_${platform}_${dateTag}.xlsx`
+  );
 }
 
 export function downloadAccountantExcel(

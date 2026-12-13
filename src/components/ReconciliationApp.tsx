@@ -9,6 +9,7 @@ import {
   Package,
   FileSpreadsheet,
   Table2,
+  TableProperties,
   RotateCcw,
   Lock,
   Save,
@@ -72,7 +73,27 @@ const OrderDetailDrawer = dynamic(() =>
   import("@/components/OrderDetailDrawer").then((m) => m.OrderDetailDrawer)
 );
 
-type ActiveTab = "cashflow" | "flags" | "skus" | "tax";
+const AccountantLedgerTab = dynamic(
+  () =>
+    import("@/components/AccountantLedgerTab").then(
+      (m) => m.AccountantLedgerTab
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-20 rounded-xl bg-slate-200/70" />
+          ))}
+        </div>
+        <div className="h-96 rounded-2xl bg-slate-200/70" />
+      </div>
+    ),
+  }
+);
+
+type ActiveTab = "cashflow" | "flags" | "skus" | "tax" | "ledger";
 type CommonParserMod = typeof import("@/lib/parsers/common");
 type UnsettledMod = typeof import("@/lib/reconcile/unsettled-checker");
 
@@ -742,7 +763,7 @@ export function ReconciliationApp() {
             </div>
           )}
 
-          {/* 4-Tab Navigation */}
+          {/* 5-Tab Navigation */}
           <div className="mb-6 flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">
             {[
               {
@@ -768,6 +789,13 @@ export function ReconciliationApp() {
                 id: "tax" as const,
                 label: "4. Thuế & Xuất Excel Kế toán",
                 icon: FileSpreadsheet,
+              },
+              {
+                id: "ledger" as const,
+                label: "5. Bảng Chi Tiết Kế Toán",
+                icon: TableProperties,
+                badge: result.summary.payoutMismatchCount,
+                badgeTone: "rose",
               },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -838,6 +866,19 @@ export function ReconciliationApp() {
           {activeTab === "tax" && (
             <TaxExportTab
               result={result}
+              canExportExcel={canAccessPlanFeature(
+                profile?.planTier,
+                profile?.role,
+                "canExportAccountantExcel"
+              )}
+              whiteLabelBrand={whiteLabelBrand}
+              onSelectOrder={setSelectedOrder}
+            />
+          )}
+          {activeTab === "ledger" && (
+            <AccountantLedgerTab
+              platform={selectedPlatform}
+              orders={result.orders}
               canExportExcel={canAccessPlanFeature(
                 profile?.planTier,
                 profile?.role,

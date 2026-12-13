@@ -141,6 +141,9 @@ function scoreHeadersForPlatform(
     orderStatus: null,
     gmv: null,
     sellerVoucher: null,
+    sellerCoinCashback: null,
+    returnFee: null,
+    platformSubsidy: null,
     platformFeeFixed: null,
     platformFeePayment: null,
     platformFeeService: null,
@@ -332,6 +335,11 @@ export function extractNormalizedOrders(
   const flipAffiliate = detectNegativeFeeConvention(rawRows, mapping.affiliateFee);
   const flipTax = detectNegativeFeeConvention(rawRows, mapping.taxWithheld);
   const flipVoucher = detectNegativeFeeConvention(rawRows, mapping.sellerVoucher);
+  const flipCoinCashback = detectNegativeFeeConvention(
+    rawRows,
+    mapping.sellerCoinCashback
+  );
+  const flipReturnFee = detectNegativeFeeConvention(rawRows, mapping.returnFee);
 
   const normalizeCharge = (rawVal: unknown, shouldFlip: boolean): number => {
     const num = parseVndNumber(rawVal);
@@ -388,6 +396,22 @@ export function extractNormalizedOrders(
         mapping.sellerVoucher
           ? normalizeCharge(row[mapping.sellerVoucher], flipVoucher)
           : 0
+      ),
+      sellerCoinCashback: Math.max(
+        0,
+        mapping.sellerCoinCashback
+          ? normalizeCharge(row[mapping.sellerCoinCashback], flipCoinCashback)
+          : 0
+      ),
+      returnFee: Math.max(
+        0,
+        mapping.returnFee
+          ? normalizeCharge(row[mapping.returnFee], flipReturnFee)
+          : 0
+      ),
+      platformSubsidy: Math.max(
+        0,
+        mapping.platformSubsidy ? parseVndNumber(row[mapping.platformSubsidy]) : 0
       ),
       platformFeeFixed: mapping.platformFeeFixed
         ? normalizeCharge(row[mapping.platformFeeFixed], flipFixed)

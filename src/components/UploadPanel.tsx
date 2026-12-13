@@ -413,7 +413,7 @@ export function UploadPanel({
           <div>
             <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
               <Sparkles className="h-4 w-4 text-amber-500" />
-              Chưa có file thật? Chạy thử ngay với bộ dữ liệu mẫu v2.0 đầy đủ
+              Chưa có file thật? Chạy thử ngay với bộ dữ liệu mẫu đầy đủ
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               Tích hợp sẵn: Đơn hoàn sót phí, đơn bán lỗ ngày Sale, khoản đền bù/phạt ngoài đơn &amp; đơn giao xong quá 15 ngày bị giam tiền.

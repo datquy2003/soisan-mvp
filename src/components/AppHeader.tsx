@@ -252,9 +252,6 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
             <div>
               <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
                 <span>SoiSàn</span>
-                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                  v2.0
-                </span>
               </div>
               <div className="hidden text-[11px] text-slate-500 sm:block">
                 Đối soát Shopee &amp; TikTok Shop VN

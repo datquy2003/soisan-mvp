@@ -40,6 +40,25 @@ export const TIKTOK_COLUMN_ALIASES: Record<CanonicalField, string[]> = {
     "giam gia cua nguoi ban",
     "voucher shop",
   ],
+  sellerCoinCashback: [
+    "hoan xu nguoi ban",
+    "seller coin cashback",
+    "coin cashback",
+  ],
+  returnFee: [
+    "phi hoan hang",
+    "return fee",
+    "customer paid return shipping fee",
+    "phi tra hang",
+  ],
+  platformSubsidy: [
+    "san tro gia",
+    "platform discounts",
+    "platform discount",
+    "tiktok shop subsidy",
+    "platform subsidy",
+    "tro gia tu san",
+  ],
   platformFeeFixed: [
     "tiktok shop commission fee",
     "platform commission fee",

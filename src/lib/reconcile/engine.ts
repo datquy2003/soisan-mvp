@@ -120,6 +120,9 @@ export function reconcileOrders(
     }
   >();
   let totalSellerVoucher = 0;
+  let totalSellerCoinCashback = 0;
+  let totalReturnFee = 0;
+  let totalPlatformSubsidy = 0;
   let totalPlatformFeeFixed = 0;
   let totalPlatformFeePayment = 0;
   let totalPlatformFeeService = 0;
@@ -127,7 +130,10 @@ export function reconcileOrders(
   let totalAffiliateFee = 0;
   let totalShippingLoss = 0;
   let totalTaxWithheld = 0;
+  let totalExpectedNetPayout = 0;
   let totalNetPayout = 0;
+  let totalPayoutDiscrepancy = 0;
+  let payoutMismatchCount = 0;
   let totalCogs = 0;
   let flaggedOrdersCount = 0;
   let criticalFlagCount = 0;
@@ -159,6 +165,10 @@ export function reconcileOrders(
       }
     }
 
+    const sellerCoinCashback = Math.max(0, order.sellerCoinCashback ?? 0);
+    const returnFee = Math.max(0, order.returnFee ?? 0);
+    const platformSubsidy = Math.max(0, order.platformSubsidy ?? 0);
+
     const totalPlatformFees =
       order.platformFeeFixed +
       order.platformFeePayment +
@@ -168,6 +178,41 @@ export function reconcileOrders(
     const totalFeesWithAffiliate = totalPlatformFees + order.affiliateFee;
     const feeRatio =
       order.gmv > 0 ? totalFeesWithAffiliate / order.gmv : 0;
+
+    // Theoretical expected payout [17] vs actual platform payout [18] -> discrepancy [19]
+    // Shopee GMV is before sellerVoucher; TikTok GMV ("Subtotal after seller discounts") already deducts sellerVoucher.
+    let expectedNetPayout: number;
+    if (order.orderStatus === "adjustment") {
+      expectedNetPayout = order.netPayout;
+    } else if (
+      order.orderStatus === "returned" ||
+      order.orderStatus === "cancelled"
+    ) {
+      expectedNetPayout = Math.round(
+        platformSubsidy -
+          sellerCoinCashback -
+          totalPlatformFees -
+          order.affiliateFee -
+          returnFee -
+          order.taxWithheld +
+          order.shippingDiff
+      );
+    } else {
+      const voucherDeduction =
+        options.platform === "shopee" ? order.sellerVoucher : 0;
+      expectedNetPayout = Math.round(
+        order.gmv +
+          platformSubsidy -
+          voucherDeduction -
+          sellerCoinCashback -
+          totalPlatformFees -
+          order.affiliateFee -
+          returnFee -
+          order.taxWithheld +
+          order.shippingDiff
+      );
+    }
+    const payoutDiscrepancy = Math.round(expectedNetPayout - order.netPayout);
 
     const hasCogs =
       Object.prototype.hasOwnProperty.call(skuCosts, order.skuCode) &&
@@ -184,7 +229,7 @@ export function reconcileOrders(
     const netProfit = order.netPayout - orderTotalCogs;
     const profitMargin = order.gmv > 0 ? netProfit / order.gmv : 0;
 
-    // Evaluate all 6 deterministic rules
+    // Evaluate all 7 deterministic rules
     const flags: OrderFlag[] = [];
 
     // Rule 1: NEGATIVE_PAYOUT
@@ -204,18 +249,38 @@ export function reconcileOrders(
       order.orderStatus === "returned" &&
       (order.platformFeeFixed > 0 ||
         order.platformFeeService > 0 ||
-        order.shippingDiff < 0)
+        order.shippingDiff < 0 ||
+        returnFee > 0)
     ) {
       const leakedFees =
         Math.max(0, order.platformFeeFixed) +
         Math.max(0, order.platformFeeService) +
-        Math.abs(Math.min(0, order.shippingDiff));
+        Math.abs(Math.min(0, order.shippingDiff)) +
+        returnFee;
+      const returnFeePart =
+        returnFee > 0 ? `, phí hoàn hàng (${formatVnd(returnFee)})` : "";
       flags.push({
         code: "RETURN_FEE_LEAK",
         severity: "critical",
         title: "Đơn hoàn nghi ngờ chưa hoàn phí / trừ cước hoàn",
-        detail: `Đơn hoàn nhưng vẫn phát sinh phí cố định (${formatVnd(order.platformFeeFixed)}), phí dịch vụ (${formatVnd(order.platformFeeService)}) hoặc cước hoàn (${formatVnd(order.shippingDiff)}).`,
+        detail: `Đơn hoàn nhưng vẫn phát sinh phí cố định (${formatVnd(order.platformFeeFixed)}), phí dịch vụ (${formatVnd(order.platformFeeService)}), cước hoàn (${formatVnd(order.shippingDiff)})${returnFeePart}.`,
         estimatedLoss: leakedFees,
+      });
+    }
+
+    // Rule 7: PAYOUT_MISMATCH (Platform underpaid >= 1,000đ vs theoretical expected payout)
+    if (
+      order.orderStatus === "completed" &&
+      order.gmv > 0 &&
+      payoutDiscrepancy >= 1000
+    ) {
+      payoutMismatchCount++;
+      flags.push({
+        code: "PAYOUT_MISMATCH",
+        severity: "critical",
+        title: "Lệch tiền sàn trả (Sàn trả thiếu)",
+        detail: `Tiền phải thu lý thuyết ${formatVnd(expectedNetPayout)} nhưng sàn chỉ trả ${formatVnd(order.netPayout)} (thiếu ${formatVnd(payoutDiscrepancy)}). Kiểm tra khoản trừ ẩn hoặc cột chưa ánh xạ.`,
+        estimatedLoss: payoutDiscrepancy,
       });
     }
 
@@ -297,6 +362,9 @@ export function reconcileOrders(
     // Totals
     totalGmv += order.gmv;
     totalSellerVoucher += order.sellerVoucher;
+    totalSellerCoinCashback += sellerCoinCashback;
+    totalReturnFee += returnFee;
+    totalPlatformSubsidy += platformSubsidy;
     totalPlatformFeeFixed += order.platformFeeFixed;
     totalPlatformFeePayment += order.platformFeePayment;
     totalPlatformFeeService += order.platformFeeService;
@@ -306,14 +374,21 @@ export function reconcileOrders(
       totalShippingLoss += Math.abs(order.shippingDiff);
     }
     totalTaxWithheld += order.taxWithheld;
+    totalExpectedNetPayout += expectedNetPayout;
     totalNetPayout += order.netPayout;
+    totalPayoutDiscrepancy += payoutDiscrepancy;
     totalCogs += orderTotalCogs;
 
     const reconciled: ReconciledOrder = {
       ...order,
+      sellerCoinCashback,
+      returnFee,
+      platformSubsidy,
       totalPlatformFees,
       totalFeesWithAffiliate,
       feeRatio,
+      expectedNetPayout,
+      payoutDiscrepancy,
       cogsUnit,
       totalCogs: orderTotalCogs,
       netProfit,
@@ -434,6 +509,9 @@ export function reconcileOrders(
     adjustmentNetTotal: adjustmentCompensationTotal - adjustmentDeductionTotal,
     totalGmv,
     totalSellerVoucher,
+    totalSellerCoinCashback,
+    totalReturnFee,
+    totalPlatformSubsidy,
     totalPlatformFeeFixed,
     totalPlatformFeePayment,
     totalPlatformFeeService,
@@ -442,7 +520,10 @@ export function reconcileOrders(
     totalAffiliateFee,
     totalShippingLoss,
     totalTaxWithheld,
+    totalExpectedNetPayout,
     totalNetPayout,
+    totalPayoutDiscrepancy,
+    payoutMismatchCount,
     totalCogs,
     adSpend,
     totalNetProfit,

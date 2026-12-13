@@ -45,6 +45,7 @@ type FilterKey = FlagCode | "ALL" | "ADJUSTMENTS";
 
 const FILTER_OPTIONS: { code: FlagCode | "ALL"; label: string }[] = [
   { code: "ALL", label: "Tất cả cờ đỏ" },
+  { code: "PAYOUT_MISMATCH", label: "Lệch tiền sàn trả" },
   { code: "RETURN_FEE_LEAK", label: "Đơn hoàn chưa hoàn phí" },
   { code: "NEGATIVE_PAYOUT", label: "Âm tiền về ví" },
   { code: "NEGATIVE_PROFIT", label: "Đơn bán lỗ" },

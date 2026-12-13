@@ -252,6 +252,40 @@ export function OrderDetailDrawer({
                 </span>
               </div>
 
+              {/* Optional: Platform Subsidy / Seller Coin Cashback / Return Fee */}
+              {order.platformSubsidy > 0 && (
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-slate-600">
+                    • Sàn trợ giá / Hoàn bù từ sàn [14]
+                  </span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">
+                    +{formatVnd(order.platformSubsidy)}
+                  </span>
+                </div>
+              )}
+
+              {order.sellerCoinCashback > 0 && (
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-slate-600">
+                    • Hoàn xu người bán [11]
+                  </span>
+                  <span className="font-semibold text-amber-700 tabular-nums">
+                    -{formatVnd(order.sellerCoinCashback)}
+                  </span>
+                </div>
+              )}
+
+              {order.returnFee > 0 && (
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-slate-600">
+                    • Phí hoàn hàng [12]
+                  </span>
+                  <span className="font-semibold text-rose-700 tabular-nums">
+                    -{formatVnd(order.returnFee)}
+                  </span>
+                </div>
+              )}
+
               {/* 3. Platform Fees Group */}
               <div className="py-2.5 space-y-1.5">
                 <div className="flex items-center justify-between font-semibold text-slate-800">
@@ -357,7 +391,7 @@ export function OrderDetailDrawer({
                 <Wallet className="h-4 w-4 text-sky-700" />
                 <div>
                   <div className="font-extrabold text-sky-950">
-                    = THỰC NHẬN VỀ VÍ SÀN
+                    = TIỀN SÀN TRẢ VỀ VÍ [18]
                   </div>
                   {payoutRatioPct && (
                     <div className="text-[11px] text-sky-700">
@@ -374,6 +408,43 @@ export function OrderDetailDrawer({
                 {formatVnd(order.netPayout)}
               </span>
             </div>
+
+            {/* Expected vs Actual Payout Discrepancy Audit Bar */}
+            {order.orderStatus !== "adjustment" && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-[11px] ${
+                  order.payoutDiscrepancy >= 1000
+                    ? "border-rose-200 bg-rose-50/80 text-rose-900"
+                    : order.payoutDiscrepancy <= -1000
+                      ? "border-sky-200 bg-sky-50/60 text-sky-900"
+                      : "border-emerald-200/70 bg-emerald-50/50 text-emerald-900"
+                }`}
+              >
+                <div>
+                  <span className="font-semibold">
+                    Đối chiếu Tiền phải thu lý thuyết [17]:
+                  </span>{" "}
+                  <strong className="tabular-nums">
+                    {formatVnd(order.expectedNetPayout)}
+                  </strong>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 font-extrabold tabular-nums ${
+                    order.payoutDiscrepancy >= 1000
+                      ? "bg-rose-200/80 text-rose-900"
+                      : order.payoutDiscrepancy <= -1000
+                        ? "bg-sky-200/80 text-sky-900"
+                        : "bg-emerald-100 text-emerald-800"
+                  }`}
+                >
+                  {order.payoutDiscrepancy >= 1000
+                    ? `Chênh lệch [19]: Thiếu ${formatVnd(order.payoutDiscrepancy)}`
+                    : order.payoutDiscrepancy <= -1000
+                      ? `Chênh lệch [19]: Sàn cộng thêm ${formatVnd(Math.abs(order.payoutDiscrepancy))}`
+                      : "Chênh lệch [19]: Khớp chuẩn 0₫"}
+                </span>
+              </div>
+            )}
 
             {/* SoiSàn Exclusive: COGS & Real Net Profit */}
             <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 flex items-center justify-between">

@@ -1,0 +1,1241 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Search,
+  HelpCircle,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  FileSpreadsheet,
+  Lock,
+  AlertTriangle,
+  X,
+  CheckSquare,
+  Info,
+} from "lucide-react";
+import { formatVnd } from "@/lib/reconcile/engine";
+import { generateSelectedOrdersClaimTicket } from "@/lib/reconcile/ticket-templates";
+import { PaginationBar } from "@/components/PaginationBar";
+import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
+
+interface AccountantLedgerTabProps {
+  platform: Platform;
+  orders: ReconciledOrder[];
+  canExportExcel?: boolean;
+  whiteLabelBrand?: string;
+  onSelectOrder?: (order: ReconciledOrder) => void;
+}
+
+type LedgerFilter =
+  | "all"
+  | "mismatch"
+  | "flagged"
+  | "loss"
+  | "returned"
+  | "adjustment";
+
+interface ColumnDef {
+  id: string;
+  code: string;
+  label: string;
+  formula: string;
+  optionalZeroHide?: boolean;
+  align?: "right" | "center";
+  getValue: (o: ReconciledOrder) => number;
+}
+
+const PAGE_SIZE = 25;
+
+function formatCompactNumber(val: number): string {
+  const rounded = Math.round(val);
+  if (rounded === 0) return "";
+  return rounded.toLocaleString("vi-VN");
+}
+
+function formatPctVi(ratio: number): string {
+  return `${(ratio * 100).toFixed(2).replace(".", ",")}%`;
+}
+
+export function AccountantLedgerTab({
+  platform,
+  orders,
+  canExportExcel = true,
+  whiteLabelBrand,
+  onSelectOrder,
+}: AccountantLedgerTabProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filter, setFilter] = useState<LedgerFilter>("all");
+  const [hideZeroColumns, setHideZeroColumns] = useState(true);
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [activeFormulaCol, setActiveFormulaCol] = useState<ColumnDef | null>(
+    null
+  );
+  const [copiedTicket, setCopiedTicket] = useState(false);
+  const [exportingSelected, setExportingSelected] = useState(false);
+
+  const platformExpectedFormula =
+    platform === "shopee"
+      ? "[17] = [16] Tiền hàng + [14] Sàn trợ giá − [13] Voucher Shop − [11] Hoàn xu − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Thuế − [12] Phí hoàn + [10] Chênh PVC (Đơn hoàn không tính [16])."
+      : "[17] = [16] Tiền hàng sau giảm giá Shop + [14] Sàn trợ giá − [11] Hoàn xu − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Thuế − [12] Phí hoàn + [10] Chênh PVC (Đơn hoàn không tính [16]).";
+
+  const allColumns = useMemo<ColumnDef[]>(
+    () => [
+      {
+        id: "platformFeePayment",
+        code: "[5]",
+        label: "Phí thanh toán",
+        formula: "Phí giao dịch / thanh toán sàn thu trên tổng giá trị người mua trả.",
+        getValue: (o) => o.platformFeePayment,
+      },
+      {
+        id: "platformFeeFixed",
+        code: "[6]",
+        label: "Phí cố định",
+        formula: "Phí cố định / Hoa hồng nền tảng sàn thu theo ngành hàng.",
+        getValue: (o) => o.platformFeeFixed,
+      },
+      {
+        id: "platformFeeService",
+        code: "[7A]",
+        label: "Phí dịch vụ",
+        formula: "Phí các gói dịch vụ đăng ký (Freeship Xtra, Voucher Xtra, SFP...).",
+        getValue: (o) => o.platformFeeService,
+      },
+      {
+        id: "platformFeeInfra",
+        code: "[7B]",
+        label: "Phí hạ tầng",
+        formula: "Phí hạ tầng / Phí xử lý đơn hàng cố định trên mỗi đơn.",
+        optionalZeroHide: true,
+        getValue: (o) => o.platformFeeInfra,
+      },
+      {
+        id: "affiliateFee",
+        code: "[7C]",
+        label: "Affiliate",
+        formula: "Hoa hồng Tiếp thị liên kết (KOC / KOL / AMS) khấu trừ trên đơn.",
+        optionalZeroHide: true,
+        getValue: (o) => o.affiliateFee,
+      },
+      {
+        id: "taxWithheld",
+        code: "[7D]",
+        label: "Tiền thuế",
+        formula: "Thuế GTGT + TNCN (thường 1,5%) sàn khấu trừ nộp thay theo Nghị định 117.",
+        getValue: (o) => o.taxWithheld,
+      },
+      {
+        id: "shippingDiff",
+        code: "[10]",
+        label: "Chênh PVC",
+        formula: "Chênh lệch phí vận chuyển thực tế vs ước tính (Số âm = Shop bị trừ thêm tiền ship).",
+        optionalZeroHide: true,
+        getValue: (o) => o.shippingDiff,
+      },
+      {
+        id: "sellerCoinCashback",
+        code: "[11]",
+        label: "Hoàn xu người bán",
+        formula: "Chi phí chương trình Hoàn xu do Shop tự tài trợ cho người mua.",
+        optionalZeroHide: true,
+        getValue: (o) => o.sellerCoinCashback,
+      },
+      {
+        id: "returnFee",
+        code: "[12]",
+        label: "Phí hoàn hàng",
+        formula: "Cước hoàn hàng / phí xử lý trả hàng tách riêng cột (nếu báo cáo sàn có).",
+        optionalZeroHide: true,
+        getValue: (o) => o.returnFee,
+      },
+      {
+        id: "sellerVoucher",
+        code: "[13]",
+        label: "Voucher Shop",
+        formula: "Mã giảm giá / Trợ giá do Shop tự phát hành.",
+        optionalZeroHide: true,
+        getValue: (o) => o.sellerVoucher,
+      },
+      {
+        id: "platformSubsidy",
+        code: "[14]",
+        label: "Sàn trợ giá",
+        formula: "Khoản trợ giá / hoàn bù từ sàn cộng thêm cho Shop (nếu có cột riêng).",
+        optionalZeroHide: true,
+        getValue: (o) => o.platformSubsidy,
+      },
+      {
+        id: "totalCogs",
+        code: "[15]",
+        label: "Giá vốn",
+        formula: "Giá vốn hàng bán = Giá vốn đơn vị SKU (nhập ở Tab 3) × Số lượng (Đơn hoàn = 0₫).",
+        getValue: (o) => o.totalCogs,
+      },
+      {
+        id: "gmv",
+        code: "[16]",
+        label: "Tiền hàng",
+        formula:
+          platform === "shopee"
+            ? "Tổng giá trị sản phẩm / Doanh thu gộp (GMV) trước khi trừ phí sàn & Voucher Shop."
+            : "Subtotal after seller discounts — Doanh thu sau khi đã trừ mã giảm giá của Shop.",
+        getValue: (o) => o.gmv,
+      },
+      {
+        id: "expectedNetPayout",
+        code: "[17]",
+        label: "Tiền phải thu",
+        formula: platformExpectedFormula,
+        getValue: (o) => o.expectedNetPayout,
+      },
+      {
+        id: "netPayout",
+        code: "[18]",
+        label: "Tiền sàn trả",
+        formula: "Số tiền thực tế sàn đã giải ngân / cấn trừ vào Ví Người Bán trong file quyết toán.",
+        getValue: (o) => o.netPayout,
+      },
+      {
+        id: "payoutDiscrepancy",
+        code: "[19]",
+        label: "Chênh lệch",
+        formula:
+          "[19] = [17] Tiền phải thu − [18] Tiền sàn trả. Dương (+) ≥ 1.000₫ là sàn trả THIẾU (tự gắn Cờ Đỏ); Âm (−) là sàn cộng thêm khoản ngoài bảng.",
+        getValue: (o) => o.payoutDiscrepancy,
+      },
+    ],
+    [platform, platformExpectedFormula]
+  );
+
+  // Filter counts across all orders
+  const filterCounts = useMemo(() => {
+    let mismatch = 0;
+    let flagged = 0;
+    let loss = 0;
+    let returned = 0;
+    let adjustment = 0;
+    for (const o of orders) {
+      if (Math.abs(o.payoutDiscrepancy) >= 1000) mismatch++;
+      if (o.hasActionableFlag) flagged++;
+      if (o.orderStatus === "completed" && o.cogsUnit !== null && o.netProfit < 0)
+        loss++;
+      if (o.orderStatus === "returned" || o.orderStatus === "cancelled")
+        returned++;
+      if (o.orderStatus === "adjustment") adjustment++;
+    }
+    return {
+      all: orders.length,
+      mismatch,
+      flagged,
+      loss,
+      returned,
+      adjustment,
+    };
+  }, [orders]);
+
+  // Filtered orders
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (filter === "mismatch" && Math.abs(o.payoutDiscrepancy) < 1000)
+        return false;
+      if (filter === "flagged" && !o.hasActionableFlag) return false;
+      if (
+        filter === "loss" &&
+        !(o.orderStatus === "completed" && o.cogsUnit !== null && o.netProfit < 0)
+      )
+        return false;
+      if (
+        filter === "returned" &&
+        o.orderStatus !== "returned" &&
+        o.orderStatus !== "cancelled"
+      )
+        return false;
+      if (filter === "adjustment" && o.orderStatus !== "adjustment")
+        return false;
+
+      if (q) {
+        const hay = `${o.orderId} ${o.skuCode} ${o.productName} ${o.rawStatus}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, filter, searchQuery]);
+
+  // Reset page & prune stale selected IDs when dataset/filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [filter, searchQuery, orders]);
+
+  useEffect(() => {
+    const validIds = new Set(orders.map((o) => o.orderId));
+    setSelectedIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [orders]);
+
+  // Determine which optional columns actually have non-zero data
+  const { visibleColumns, hiddenZeroCount } = useMemo(() => {
+    if (!hideZeroColumns) {
+      return { visibleColumns: allColumns, hiddenZeroCount: 0 };
+    }
+    let hidden = 0;
+    const vis = allColumns.filter((col) => {
+      if (!col.optionalZeroHide) return true;
+      const hasNonZero = filteredOrders.some((o) => col.getValue(o) !== 0);
+      if (!hasNonZero) {
+        hidden++;
+        return false;
+      }
+      return true;
+    });
+    return { visibleColumns: vis, hiddenZeroCount: hidden };
+  }, [allColumns, filteredOrders, hideZeroColumns]);
+
+  // Aggregated totals across ALL filtered orders (for summary cards & table footer)
+  const totals = useMemo(() => {
+    const colSums: Record<string, number> = {};
+    for (const col of allColumns) colSums[col.id] = 0;
+
+    let netProfit = 0;
+    let gmv = 0;
+    let expectedPayout = 0;
+    let netPayout = 0;
+    let discrepancy = 0;
+    let underpaidCount = 0;
+    let underpaidAmount = 0;
+
+    for (const o of filteredOrders) {
+      for (const col of allColumns) {
+        colSums[col.id] += col.getValue(o);
+      }
+      netProfit += o.netProfit;
+      gmv += o.gmv;
+      expectedPayout += o.expectedNetPayout;
+      netPayout += o.netPayout;
+      discrepancy += o.payoutDiscrepancy;
+      if (o.orderStatus === "completed" && o.gmv > 0 && o.payoutDiscrepancy >= 1000) {
+        underpaidCount++;
+        underpaidAmount += o.payoutDiscrepancy;
+      }
+    }
+
+    return {
+      colSums,
+      netProfit,
+      gmv,
+      expectedPayout,
+      netPayout,
+      discrepancy,
+      underpaidCount,
+      underpaidAmount,
+      profitMargin: gmv > 0 ? netProfit / gmv : 0,
+    };
+  }, [allColumns, filteredOrders]);
+
+  const pagedOrders = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredOrders.slice(start, start + PAGE_SIZE);
+  }, [filteredOrders, page]);
+
+  const selectedOrders = useMemo(
+    () => orders.filter((o) => selectedIds.has(o.orderId)),
+    [orders, selectedIds]
+  );
+
+  const selectedTotals = useMemo(() => {
+    let payout = 0;
+    let leak = 0;
+    for (const o of selectedOrders) {
+      payout += o.netPayout;
+      leak += Math.max(o.estimatedLeakAmount, Math.max(0, o.payoutDiscrepancy));
+    }
+    return { payout, leak };
+  }, [selectedOrders]);
+
+  const allOnPageSelected =
+    pagedOrders.length > 0 &&
+    pagedOrders.every((o) => selectedIds.has(o.orderId));
+
+  const toggleSelectPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        for (const o of pagedOrders) next.delete(o.orderId);
+      } else {
+        for (const o of pagedOrders) next.add(o.orderId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectOne = (orderId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(orderId)) next.delete(orderId);
+      else next.add(orderId);
+      return next;
+    });
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedIds(new Set(filteredOrders.map((o) => o.orderId)));
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const handleCopySelectedTicket = async () => {
+    if (selectedOrders.length === 0) return;
+    const ticket = generateSelectedOrdersClaimTicket(platform, selectedOrders);
+    const fullText = `${ticket.title}\n\n${ticket.body}`;
+    try {
+      await navigator.clipboard.writeText(fullText);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = fullText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedTicket(true);
+    setTimeout(() => setCopiedTicket(false), 2500);
+  };
+
+  const handleExportSelectedExcel = async () => {
+    if (selectedOrders.length === 0 || !canExportExcel) return;
+    setExportingSelected(true);
+    try {
+      const mod = await import("@/lib/export/accountant-xlsx");
+      mod.downloadSelectedOrdersExcel(platform, selectedOrders, whiteLabelBrand);
+    } finally {
+      setExportingSelected(false);
+    }
+  };
+
+  const profitFormulaDef: ColumnDef = {
+    id: "netProfit",
+    code: "[20]",
+    label: "Lợi nhuận",
+    formula:
+      "[20] = [18] Tiền sàn trả − [15] Giá vốn. Dòng dưới là % Biên lợi nhuận = [20] ÷ [16] Tiền hàng.",
+    getValue: (o) => o.netProfit,
+  };
+
+  const statusFormulaDef: ColumnDef = {
+    id: "status",
+    code: "[21]",
+    label: "Trạng thái sàn",
+    formula:
+      "Thẻ trên: Trạng thái đơn hàng (Thành công / Hoàn hàng / Đã hủy / Điều chỉnh). Thẻ dưới: Trạng thái quyết toán về ví sàn.",
+    getValue: () => 0,
+  };
+
+  const filterPills: { key: LedgerFilter; label: string; count: number; alert?: boolean }[] = [
+    { key: "all", label: "Tất cả", count: filterCounts.all },
+    {
+      key: "mismatch",
+      label: "Lệch tiền [19]",
+      count: filterCounts.mismatch,
+      alert: filterCounts.mismatch > 0,
+    },
+    {
+      key: "flagged",
+      label: "Có Cờ Đỏ",
+      count: filterCounts.flagged,
+      alert: filterCounts.flagged > 0,
+    },
+    { key: "loss", label: "Đơn lỗ ròng", count: filterCounts.loss },
+    { key: "returned", label: "Đơn hoàn / Hủy", count: filterCounts.returned },
+    ...(filterCounts.adjustment > 0
+      ? [
+          {
+            key: "adjustment" as const,
+            label: "Đền bù / Phạt",
+            count: filterCounts.adjustment,
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Compact 4-KPI Audit Bar */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">
+            Tiền hàng [16] ({filteredOrders.length.toLocaleString("vi-VN")} đơn)
+          </div>
+          <div className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
+            {formatVnd(totals.gmv)}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">
+            Phải thu [17] vs Sàn trả [18]
+          </div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-lg font-extrabold text-emerald-700 tabular-nums">
+              {formatVnd(totals.netPayout)}
+            </span>
+            <span className="text-[11px] font-medium text-slate-400 tabular-nums">
+              / {formatVnd(totals.expectedPayout)}
+            </span>
+          </div>
+        </div>
+
+        <div
+          className={`rounded-xl border p-3.5 shadow-2xs ${
+            totals.underpaidCount > 0
+              ? "border-rose-300 bg-rose-50/70"
+              : "border-emerald-200 bg-emerald-50/50"
+          }`}
+        >
+          <div
+            className={`text-[11px] font-semibold ${
+              totals.underpaidCount > 0 ? "text-rose-700" : "text-emerald-700"
+            }`}
+          >
+            Chênh lệch tiền sàn trả [19]
+          </div>
+          <div
+            className={`mt-1 text-lg font-extrabold tabular-nums ${
+              totals.underpaidCount > 0 ? "text-rose-700" : "text-emerald-700"
+            }`}
+          >
+            {totals.underpaidCount > 0
+              ? `Thiếu ${formatVnd(totals.underpaidAmount)}`
+              : totals.discrepancy === 0
+                ? "Khớp chuẩn 0₫"
+                : formatVnd(totals.discrepancy)}
+          </div>
+          <div className="mt-0.5 text-[10px] font-medium text-slate-500">
+            {totals.underpaidCount > 0
+              ? `${totals.underpaidCount} đơn sàn trả thiếu ≥ 1.000₫`
+              : "Không phát hiện đơn trả thiếu bất thường"}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">
+            Lợi nhuận ròng [20] &amp; Biên lãi
+          </div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span
+              className={`text-lg font-extrabold tabular-nums ${
+                totals.netProfit < 0 ? "text-rose-600" : "text-slate-900"
+              }`}
+            >
+              {formatVnd(totals.netProfit)}
+            </span>
+            {totals.gmv > 0 && (
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  totals.netProfit < 0
+                    ? "bg-rose-100 text-rose-700"
+                    : "bg-emerald-100 text-emerald-800"
+                }`}
+              >
+                {formatPctVi(totals.profitMargin)}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar: Search + Quick Filters + Zero-Column Toggle */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm mã đơn hàng, mã SKU hoặc tên sản phẩm..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                aria-label="Xóa từ khóa tìm kiếm"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHideZeroColumns((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                hideZeroColumns
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {hideZeroColumns ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+              <span>Ẩn cột 0₫</span>
+              {hideZeroColumns && hiddenZeroCount > 0 && (
+                <span className="rounded-full bg-emerald-200/80 px-1.5 py-0.2 text-[10px] font-extrabold text-emerald-900">
+                  đang ẩn {hiddenZeroCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Chips */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filterPills.map((pill) => {
+              const active = filter === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setFilter(pill.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    active
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : pill.alert
+                        ? "border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <span>{pill.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : pill.alert
+                          ? "bg-rose-200/70 text-rose-900"
+                          : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="text-[11px] text-slate-500">
+            Bấm dấu <HelpCircle className="inline h-3.5 w-3.5 text-slate-400" /> ở tiêu đề cột để xem công thức • Bấm <strong>Mã đơn</strong> để xem phiếu chi tiết
+          </span>
+        </div>
+
+        {/* Formula Inspector Banner (shown when user clicks any ? button) */}
+        {activeFormulaCol && (
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 text-xs text-indigo-950">
+            <div className="flex items-start gap-2">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+              <div>
+                <span className="font-mono font-extrabold text-indigo-700">
+                  {activeFormulaCol.code}
+                </span>{" "}
+                <strong>{activeFormulaCol.label}:</strong>{" "}
+                <span className="text-indigo-900">{activeFormulaCol.formula}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveFormulaCol(null)}
+              className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-800"
+              aria-label="Đóng ghi chú công thức"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Multi-Select Batch Action Bar */}
+      {selectedIds.size > 0 && (
+        <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-900 bg-slate-900 px-4 py-3 text-xs text-white shadow-lg">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 font-extrabold">
+              <CheckSquare className="h-4 w-4 text-emerald-400" />
+              Đã chọn {selectedIds.size} đơn hàng
+            </span>
+            <span className="hidden text-slate-400 sm:inline">•</span>
+            <span className="text-slate-300 tabular-nums">
+              Sàn trả:{" "}
+              <strong className="text-emerald-300">
+                {formatVnd(selectedTotals.payout)}
+              </strong>
+              {selectedTotals.leak > 0 && (
+                <>
+                  {" "}
+                  | Ước tính lệch:{" "}
+                  <strong className="text-rose-300">
+                    {formatVnd(selectedTotals.leak)}
+                  </strong>
+                </>
+              )}
+            </span>
+            {filteredOrders.length > selectedIds.size && (
+              <button
+                type="button"
+                onClick={selectAllFiltered}
+                className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-white/20"
+              >
+                Chọn cả {filteredOrders.length} đơn đang lọc
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopySelectedTicket()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-500"
+            >
+              {copiedTicket ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Đã Copy Ticket ({selectedIds.size} đơn)!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Ticket khiếu nại ({selectedIds.size} đơn)
+                </>
+              )}
+            </button>
+
+            {canExportExcel ? (
+              <button
+                type="button"
+                disabled={exportingSelected}
+                onClick={() => void handleExportSelectedExcel()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                {exportingSelected
+                  ? "Đang xuất..."
+                  : `Xuất Excel (${selectedIds.size} đơn)`}
+              </button>
+            ) : (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Mở Pro để xuất Excel
+              </Link>
+            )}
+
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              Bỏ chọn
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Accountant Grid Table */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        {filteredOrders.length === 0 ? (
+          <div className="p-12 text-center">
+            <p className="text-sm font-bold text-slate-700">
+              Không có đơn hàng nào khớp với bộ lọc hiện tại.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFilter("all");
+                setSearchQuery("");
+              }}
+              className="mt-3 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Đặt lại bộ lọc
+            </button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                {/* Row 1: Column Labels + Formula ? icons */}
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700">
+                  <th
+                    rowSpan={2}
+                    className="sticky left-0 z-20 border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left align-middle shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-[168px]">
+                      <input
+                        type="checkbox"
+                        checked={allOnPageSelected}
+                        onChange={toggleSelectPage}
+                        aria-label="Chọn tất cả đơn trên trang này"
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
+                      />
+                      <div>
+                        <div className="font-bold text-slate-800">
+                          Mã đơn hàng
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] font-extrabold text-slate-500">
+                          [1]
+                        </div>
+                      </div>
+                    </div>
+                  </th>
+
+                  {visibleColumns.map((col) => {
+                    const isActiveTip = activeFormulaCol?.id === col.id;
+                    return (
+                      <th
+                        key={col.id}
+                        className={`whitespace-nowrap border-r border-slate-200/70 px-3 pt-2.5 pb-1 text-right align-bottom ${
+                          col.id === "payoutDiscrepancy"
+                            ? "bg-rose-50/50"
+                            : col.id === "netPayout"
+                              ? "bg-emerald-50/40"
+                              : ""
+                        }`}
+                      >
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <span>{col.label}</span>
+                          <button
+                            type="button"
+                            title={`${col.code} ${col.label}: ${col.formula}`}
+                            onClick={() =>
+                              setActiveFormulaCol(isActiveTip ? null : col)
+                            }
+                            className={`rounded-full p-0.5 transition ${
+                              isActiveTip
+                                ? "bg-indigo-600 text-white"
+                                : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                            }`}
+                            aria-label={`Xem công thức ${col.label}`}
+                          >
+                            <HelpCircle className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </th>
+                    );
+                  })}
+
+                  {/* [20] Profit + Margin */}
+                  <th className="whitespace-nowrap border-r border-slate-200/70 px-3 pt-2.5 pb-1 text-right align-bottom">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <span>Lợi nhuận</span>
+                      <button
+                        type="button"
+                        title={`${profitFormulaDef.code} ${profitFormulaDef.label}: ${profitFormulaDef.formula}`}
+                        onClick={() =>
+                          setActiveFormulaCol(
+                            activeFormulaCol?.id === "netProfit"
+                              ? null
+                              : profitFormulaDef
+                          )
+                        }
+                        className={`rounded-full p-0.5 transition ${
+                          activeFormulaCol?.id === "netProfit"
+                            ? "bg-indigo-600 text-white"
+                            : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                        }`}
+                        aria-label="Xem công thức Lợi nhuận"
+                      >
+                        <HelpCircle className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </th>
+
+                  {/* [21] Platform Status */}
+                  <th className="whitespace-nowrap px-3 pt-2.5 pb-1 text-center align-bottom">
+                    <div className="inline-flex items-center justify-center gap-1">
+                      <span>Trạng thái sàn</span>
+                      <button
+                        type="button"
+                        title={`${statusFormulaDef.code} ${statusFormulaDef.label}: ${statusFormulaDef.formula}`}
+                        onClick={() =>
+                          setActiveFormulaCol(
+                            activeFormulaCol?.id === "status"
+                              ? null
+                              : statusFormulaDef
+                          )
+                        }
+                        className={`rounded-full p-0.5 transition ${
+                          activeFormulaCol?.id === "status"
+                            ? "bg-indigo-600 text-white"
+                            : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                        }`}
+                        aria-label="Xem giải thích Trạng thái sàn"
+                      >
+                        <HelpCircle className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </th>
+                </tr>
+
+                {/* Row 2: Numbered Column Codes [5]..[21] */}
+                <tr className="border-b border-slate-200 bg-slate-100/80 font-mono text-[10px] font-extrabold text-slate-500">
+                  {visibleColumns.map((col) => (
+                    <th
+                      key={`${col.id}-code`}
+                      className={`border-r border-slate-200/70 px-3 py-1.5 text-right ${
+                        col.id === "payoutDiscrepancy"
+                          ? "bg-rose-50/70 text-rose-700"
+                          : col.id === "netPayout"
+                            ? "bg-emerald-50/60 text-emerald-700"
+                            : ""
+                      }`}
+                    >
+                      {col.code}
+                    </th>
+                  ))}
+                  <th className="border-r border-slate-200/70 px-3 py-1.5 text-right">
+                    [20]
+                  </th>
+                  <th className="px-3 py-1.5 text-center">[21]</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-100">
+                {pagedOrders.map((order) => {
+                  const isChecked = selectedIds.has(order.orderId);
+                  const isUnderpaid =
+                    order.orderStatus === "completed" &&
+                    order.gmv > 0 &&
+                    order.payoutDiscrepancy >= 1000;
+                  const isOverpaid = order.payoutDiscrepancy <= -1000;
+                  const rowBg = isChecked
+                    ? "bg-sky-50/70"
+                    : isUnderpaid
+                      ? "bg-rose-50/40"
+                      : "bg-white hover:bg-slate-50/90";
+                  const stickyBg = isChecked
+                    ? "bg-sky-50"
+                    : isUnderpaid
+                      ? "bg-rose-50/80"
+                      : "bg-white group-hover:bg-slate-50";
+
+                  const statusPill =
+                    order.orderStatus === "completed"
+                      ? { label: "Thành công", cls: "bg-emerald-600 text-white" }
+                      : order.orderStatus === "returned"
+                        ? { label: "Hoàn hàng", cls: "bg-rose-600 text-white" }
+                        : order.orderStatus === "adjustment"
+                          ? { label: "Điều chỉnh", cls: "bg-indigo-600 text-white" }
+                          : { label: "Đã hủy", cls: "bg-slate-500 text-white" };
+
+                  const settledPill =
+                    order.settlementDate || order.orderStatus !== "cancelled"
+                      ? {
+                          label: "Đã thanh toán",
+                          cls: "border border-sky-200 bg-sky-50 text-sky-700",
+                        }
+                      : {
+                          label: "Chờ quyết toán",
+                          cls: "border border-amber-200 bg-amber-50 text-amber-800",
+                        };
+
+                  return (
+                    <tr
+                      key={order.orderId}
+                      className={`group transition ${rowBg}`}
+                    >
+                      {/* Sticky Left Column: Checkbox + [1] Order ID */}
+                      <td
+                        className={`sticky left-0 z-10 border-r border-slate-200 px-3 py-2.5 align-middle shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] ${stickyBg}`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelectOne(order.orderId)}
+                            aria-label={`Chọn đơn ${order.orderId}`}
+                            className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
+                          />
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => onSelectOrder?.(order)}
+                              className="inline-flex items-center gap-1 text-left font-mono text-xs font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400"
+                            >
+                              <span>{order.orderId}</span>
+                              {order.hasActionableFlag && (
+                                <AlertTriangle className="h-3 w-3 shrink-0 text-rose-600" />
+                              )}
+                            </button>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+                              <span className="max-w-[110px] truncate font-medium">
+                                {order.skuCode}
+                              </span>
+                              <span>•</span>
+                              <span className="tabular-nums">
+                                {order.settlementDate || order.orderDate || "N/A"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Dynamic Financial Columns [5]..[19] */}
+                      {visibleColumns.map((col) => {
+                        const val = col.getValue(order);
+
+                        if (col.id === "netPayout") {
+                          return (
+                            <td
+                              key={col.id}
+                              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-bold tabular-nums ${
+                                val < 0
+                                  ? "text-rose-600"
+                                  : "text-emerald-600"
+                              }`}
+                            >
+                              {val === 0 ? "0" : formatCompactNumber(val)}
+                            </td>
+                          );
+                        }
+
+                        if (col.id === "expectedNetPayout") {
+                          return (
+                            <td
+                              key={col.id}
+                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-800 tabular-nums"
+                            >
+                              {val === 0 ? "0" : formatCompactNumber(val)}
+                            </td>
+                          );
+                        }
+
+                        if (col.id === "payoutDiscrepancy") {
+                          return (
+                            <td
+                              key={col.id}
+                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums"
+                            >
+                              {isUnderpaid ? (
+                                <span className="inline-block rounded-md bg-rose-100 px-2 py-0.5 font-extrabold text-rose-800">
+                                  +{formatCompactNumber(val)}
+                                </span>
+                              ) : isOverpaid ? (
+                                <span className="inline-block rounded-md bg-sky-100 px-2 py-0.5 font-bold text-sky-800">
+                                  {formatCompactNumber(val)}
+                                </span>
+                              ) : val !== 0 ? (
+                                <span className="text-[11px] text-slate-400">
+                                  {val > 0 ? `+${formatCompactNumber(val)}` : formatCompactNumber(val)}
+                                </span>
+                              ) : (
+                                <span className="text-slate-300">–</span>
+                              )}
+                            </td>
+                          );
+                        }
+
+                        if (col.id === "shippingDiff") {
+                          return (
+                            <td
+                              key={col.id}
+                              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
+                                val < 0
+                                  ? "font-semibold text-rose-700"
+                                  : val > 0
+                                    ? "text-emerald-700"
+                                    : "text-slate-300"
+                              }`}
+                            >
+                              {val === 0 ? "–" : formatCompactNumber(val)}
+                            </td>
+                          );
+                        }
+
+                        if (col.id === "totalCogs") {
+                          const missingCogs =
+                            order.orderStatus === "completed" &&
+                            order.cogsUnit === null;
+                          return (
+                            <td
+                              key={col.id}
+                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums text-slate-700"
+                            >
+                              {missingCogs ? (
+                                <span
+                                  title="Chưa nhập giá vốn cho SKU này ở Tab 3"
+                                  className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
+                                >
+                                  Chưa nhập
+                                </span>
+                              ) : val === 0 ? (
+                                <span className="text-slate-300">–</span>
+                              ) : (
+                                formatCompactNumber(val)
+                              )}
+                            </td>
+                          );
+                        }
+
+                        if (col.id === "gmv") {
+                          return (
+                            <td
+                              key={col.id}
+                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-900 tabular-nums"
+                            >
+                              {val === 0 ? (
+                                <span className="text-slate-300">–</span>
+                              ) : (
+                                formatCompactNumber(val)
+                              )}
+                            </td>
+                          );
+                        }
+
+                        return (
+                          <td
+                            key={col.id}
+                            className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
+                              val === 0 ? "text-slate-300" : "text-slate-700"
+                            }`}
+                          >
+                            {val === 0 ? "–" : formatCompactNumber(val)}
+                          </td>
+                        );
+                      })}
+
+                      {/* [20] Net Profit + Stacked % Margin */}
+                      <td className="whitespace-nowrap border-r border-slate-100 px-3 py-2 text-right tabular-nums">
+                        <div
+                          className={`font-bold ${
+                            order.netProfit < 0
+                              ? "text-rose-600"
+                              : "text-slate-900"
+                          }`}
+                        >
+                          {order.netProfit === 0
+                            ? "0"
+                            : formatCompactNumber(order.netProfit)}
+                        </div>
+                        <div
+                          className={`text-[10px] font-semibold ${
+                            order.netProfit < 0
+                              ? "text-rose-500"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {order.gmv > 0
+                            ? formatPctVi(order.profitMargin)
+                            : order.orderStatus === "adjustment"
+                              ? "Ngoài đơn"
+                              : "—"}
+                        </div>
+                      </td>
+
+                      {/* [21] Two Stacked Status Pills */}
+                      <td className="whitespace-nowrap px-3 py-2 text-center">
+                        <div className="inline-flex flex-col items-center gap-1 min-w-[92px]">
+                          <span
+                            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-bold ${statusPill.cls}`}
+                          >
+                            {statusPill.label}
+                          </span>
+                          <span
+                            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-semibold ${settledPill.cls}`}
+                          >
+                            {settledPill.label}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+
+              {/* Summary Footer Row across ALL filtered orders */}
+              <tfoot>
+                <tr className="border-t-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900">
+                  <td className="sticky left-0 z-10 border-r border-slate-200 bg-slate-100 px-3 py-3 text-left shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]">
+                    <div className="text-[11px] uppercase tracking-wide text-slate-800">
+                      TỔNG CỘNG ({filteredOrders.length.toLocaleString("vi-VN")} đơn)
+                    </div>
+                  </td>
+
+                  {visibleColumns.map((col) => {
+                    const sumVal = totals.colSums[col.id] ?? 0;
+                    const colorCls =
+                      col.id === "netPayout"
+                        ? sumVal < 0
+                          ? "text-rose-700"
+                          : "text-emerald-700"
+                        : col.id === "payoutDiscrepancy"
+                          ? sumVal >= 1000
+                            ? "text-rose-700"
+                            : sumVal <= -1000
+                              ? "text-sky-700"
+                              : "text-slate-600"
+                          : "text-slate-900";
+                    return (
+                      <td
+                        key={`${col.id}-total`}
+                        className={`whitespace-nowrap border-r border-slate-200/70 px-3 py-3 text-right tabular-nums ${colorCls}`}
+                      >
+                        {sumVal === 0 ? "0" : formatCompactNumber(sumVal)}
+                      </td>
+                    );
+                  })}
+
+                  <td className="whitespace-nowrap border-r border-slate-200/70 px-3 py-2.5 text-right tabular-nums">
+                    <div
+                      className={
+                        totals.netProfit < 0
+                          ? "text-rose-700"
+                          : "text-emerald-800"
+                      }
+                    >
+                      {totals.netProfit === 0
+                        ? "0"
+                        : formatCompactNumber(totals.netProfit)}
+                    </div>
+                    {totals.gmv > 0 && (
+                      <div className="text-[10px] font-bold text-slate-500">
+                        {formatPctVi(totals.profitMargin)}
+                      </div>
+                    )}
+                  </td>
+
+                  <td className="px-3 py-3 text-center text-[10px] font-semibold text-slate-500">
+                    ĐVT: VNĐ
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+
+        <PaginationBar
+          currentPage={page}
+          totalItems={filteredOrders.length}
+          pageSize={PAGE_SIZE}
+          itemUnit="đơn"
+          onPageChange={setPage}
+        />
+      </div>
+    </div>
+  );
+}
