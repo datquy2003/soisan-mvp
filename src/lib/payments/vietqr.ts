@@ -101,7 +101,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
       "Toàn bộ tính năng gói Pro không giới hạn đơn",
       "Bắt đơn giao xong bị giam tiền quá 15 ngày cho mọi gian hàng",
       "Quản lý tối đa 15 gian hàng độc lập cho nhiều khách",
-      "Độc quyền: Xuất Báo cáo Excel Gộp toàn bộ gian hàng (3 Sheet)",
+      "Độc quyền: Xuất Báo cáo Excel Gộp 3 Sheet (chọn theo nhóm gian hàng / tháng)",
       "Độc quyền: White-label in tên công ty/kế toán lên file Excel gửi khách",
     ],
   },

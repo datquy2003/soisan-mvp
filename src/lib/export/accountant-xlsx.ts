@@ -217,16 +217,77 @@ export function downloadAccountantExcel(
   XLSX.writeFile(wb, `${prefix}_${baseName}_${result.summary.platform}_${dateTag}.xlsx`);
 }
 
+export const UNASSIGNED_SHOP_KEY = "__UNASSIGNED__";
+
+export interface ConsolidatedAgencyExportOptions {
+  /** Optional custom client / scope label printed in Sheet 1 and embedded into filename */
+  reportScopeLabel?: string;
+}
+
+export function getSessionMonthKey(session: AuditSessionRecord): string {
+  const raw =
+    session.periodEnd || session.periodStart || session.createdAt.slice(0, 10);
+  return /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : "";
+}
+
+export function extractAvailableExportMonths(
+  sessions: AuditSessionRecord[]
+): string[] {
+  const set = new Set<string>();
+  for (const s of sessions) {
+    const m = getSessionMonthKey(s);
+    if (m) set.add(m);
+  }
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+}
+
+export function filterAgencyExportSessions(
+  sessions: AuditSessionRecord[],
+  params: {
+    selectedShopKeys: ReadonlySet<string> | readonly string[];
+    monthFilter?: string;
+  }
+): AuditSessionRecord[] {
+  const shopKeySet =
+    params.selectedShopKeys instanceof Set
+      ? params.selectedShopKeys
+      : new Set(params.selectedShopKeys);
+  const monthFilter = params.monthFilter ?? "ALL";
+
+  return sessions.filter((s) => {
+    const key = s.shopId ?? UNASSIGNED_SHOP_KEY;
+    if (!shopKeySet.has(key)) return false;
+    if (monthFilter !== "ALL" && getSessionMonthKey(s) !== monthFilter) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function sanitizeFileSegment(raw: string): string {
+  return raw
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
 /**
  * Agency-only feature: Consolidated Multi-Shop 3-Sheet Excel Workbook
+ * Supports exporting ALL shops or a selected subset (e.g. shops belonging to 1 specific client).
  */
 export function buildConsolidatedAgencyWorkbook(
   sessions: AuditSessionRecord[],
   shops: ShopRecord[],
-  brandName?: string
+  brandName?: string,
+  options?: ConsolidatedAgencyExportOptions
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
   const displayBrand = brandName?.trim() || "SOISÀN AGENCY";
+  const scopeLabel = options?.reportScopeLabel?.trim() || "";
 
   const totalOrders = sessions.reduce((s, r) => s + r.totalOrders, 0);
   const totalGmv = sessions.reduce((s, r) => s + r.totalGmv, 0);
@@ -242,16 +303,29 @@ export function buildConsolidatedAgencyWorkbook(
   const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
   const overallMargin = totalGmv > 0 ? (totalProfit / totalGmv) * 100 : 0;
 
-  // Sheet 1: Tổng hợp toàn hệ thống
-  const summaryRows = [
-    [`BÁO CÁO TỔNG HỢP ĐA GIAN HÀNG — ${displayBrand.toUpperCase()}`, ""],
+  // Count ONLY shops included in this export so client-scoped exports never leak total agency shop count!
+  const includedShopKeys = new Set(
+    sessions.map((s) => s.shopId ?? `UNASSIGNED_${s.platform}`)
+  );
+  const includedShopCount =
+    sessions.length > 0 ? includedShopKeys.size : shops.length;
+
+  // Sheet 1: Tổng hợp toàn hệ thống / Phạm vi đã chọn
+  const summaryRows: (string | number)[][] = [
+    [
+      scopeLabel
+        ? `BÁO CÁO TỔNG HỢP (${scopeLabel.toUpperCase()}) — ${displayBrand.toUpperCase()}`
+        : `BÁO CÁO TỔNG HỢP ĐA GIAN HÀNG — ${displayBrand.toUpperCase()}`,
+      "",
+    ],
     ["Đơn vị lập báo cáo", displayBrand],
+    ...(scopeLabel ? [["Phạm vi / Khách hàng", scopeLabel]] : []),
     ["Ngày xuất báo cáo", new Date().toISOString().slice(0, 10)],
-    ["Số gian hàng quản lý", shops.length],
+    ["Số gian hàng trong báo cáo", includedShopCount],
     ["Tổng số kỳ đối soát gộp", sessions.length],
     ["Tổng số đơn hàng", totalOrders],
     ["", ""],
-    ["CHỈ TIÊU GỘP TOÀN HỆ THỐNG", "SỐ TIỀN (VNĐ)"],
+    ["CHỈ TIÊU GỘP TRONG BÁO CÁO", "SỐ TIỀN (VNĐ)"],
     ["Tổng Doanh thu gộp (GMV)", totalGmv],
     ["Tổng Phí sàn + Affiliate", -totalFees],
     ["Tổng Thuế sàn khấu trừ hộ", -totalTax],
@@ -372,16 +446,21 @@ export function buildConsolidatedAgencyWorkbook(
 export function downloadConsolidatedAgencyExcel(
   sessions: AuditSessionRecord[],
   shops: ShopRecord[],
-  brandName?: string
+  brandName?: string,
+  options?: ConsolidatedAgencyExportOptions
 ): void {
-  const wb = buildConsolidatedAgencyWorkbook(sessions, shops, brandName);
+  const wb = buildConsolidatedAgencyWorkbook(
+    sessions,
+    shops,
+    brandName,
+    options
+  );
   const dateTag = new Date().toISOString().slice(0, 10);
   const prefix = brandName?.trim()
-    ? brandName
-        .trim()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]+/g, "_")
+    ? sanitizeFileSegment(brandName) || "SoiSan_Agency"
     : "SoiSan_Agency";
-  XLSX.writeFile(wb, `${prefix}_BaoCao_Gop_DaGianHang_${dateTag}.xlsx`);
+  const scopeSegment = options?.reportScopeLabel?.trim()
+    ? `_${sanitizeFileSegment(options.reportScopeLabel).slice(0, 32)}`
+    : "_DaGianHang";
+  XLSX.writeFile(wb, `${prefix}_BaoCao_Gop${scopeSegment}_${dateTag}.xlsx`);
 }

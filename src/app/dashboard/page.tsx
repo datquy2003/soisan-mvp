@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Store,
   Plus,
@@ -46,6 +47,14 @@ import { inferPlanCycleInfo, PLANS } from "@/lib/payments/vietqr";
 
 const HISTORY_PAGE_SIZE = 10;
 
+const AgencyConsolidatedExportModal = dynamic(
+  () =>
+    import("@/components/AgencyConsolidatedExportModal").then(
+      (m) => m.AgencyConsolidatedExportModal
+    ),
+  { ssr: false }
+);
+
 export default function DashboardPage() {
   const cachedProfile = peekCachedProfile();
   const cachedShops = peekCachedShops();
@@ -77,10 +86,11 @@ export default function DashboardPage() {
   const shopSectionRef = useRef<HTMLElement | null>(null);
   const shopInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Agency White-label state
+  // Agency White-label & Selective Consolidated Export Modal state
   const [brandInput, setBrandInput] = useState("");
   const [savingBrand, setSavingBrand] = useState(false);
   const [brandSavedMsg, setBrandSavedMsg] = useState<string | null>(null);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const refreshData = async (force = false) => {
     if (peekCachedShops() === null && peekCachedSessions() === null) {
@@ -359,8 +369,9 @@ export default function DashboardPage() {
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Xuất <strong>Báo cáo Excel Gộp 3 Sheet cho toàn bộ gian hàng</strong> và bật{" "}
-                  <strong>White-label</strong> in tên công ty kế toán của bạn lên file gửi khách.
+                  Xuất <strong>Báo cáo Excel Gộp 3 Sheet</strong> (chọn gộp toàn
+                  bộ hoặc tách riêng từng nhóm gian hàng / tháng cho từng khách)
+                  và bật <strong>White-label</strong> in tên công ty lên file.
                 </p>
               </div>
             </div>
@@ -369,19 +380,11 @@ export default function DashboardPage() {
               <button
                 type="button"
                 disabled={sessions.length === 0}
-                onClick={() =>
-                  void import("@/lib/export/accountant-xlsx").then((m) =>
-                    m.downloadConsolidatedAgencyExcel(
-                      sessions,
-                      shops,
-                      profile?.agencyBrandName
-                    )
-                  )
-                }
+                onClick={() => setExportModalOpen(true)}
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
-                Xuất Excel Gộp Đa Gian Hàng ({sessions.length} kỳ)
+                Chọn Gian hàng &amp; Xuất Excel Gộp ({sessions.length} kỳ)
               </button>
             ) : (
               <Link
@@ -845,6 +848,17 @@ export default function DashboardPage() {
           )}
         </section>
       </main>
+
+      {canUseAgencyFeatures && (
+        <AgencyConsolidatedExportModal
+          open={exportModalOpen}
+          onClose={() => setExportModalOpen(false)}
+          sessions={sessions}
+          shops={shops}
+          brandName={profile?.agencyBrandName}
+          initialShopFilter={selectedShopFilter}
+        />
+      )}
     </div>
   );
 }
