@@ -457,10 +457,15 @@ export function ReconciliationApp() {
     dateFilter.field,
   ]);
 
-  // Active view result: zero duplicate work when viewing full period (50% less CPU!)
+  // Active view result: zero duplicate work when viewing full period or empty custom range!
   const result = useMemo(() => {
     if (!preview || !mapping || !parserMod || !fullResult) return null;
-    if (dateFilter.preset === "all") {
+    if (
+      dateFilter.preset === "all" ||
+      (dateFilter.preset === "custom" &&
+        !dateFilter.fromDate &&
+        !dateFilter.toDate)
+    ) {
       return fullResult;
     }
     const guestCap = freeOrderCap;

@@ -211,10 +211,21 @@ export default function SavedAuditDetailPage() {
   const deferredHighFeeThresholdPct = useDeferredValue(highFeeThresholdPct);
   const deferredSkuCosts = useDeferredValue(skuCosts);
 
+  const filteredNormalized = useMemo(() => {
+    if (
+      dateFilter.preset === "all" ||
+      (dateFilter.preset === "custom" &&
+        !dateFilter.fromDate &&
+        !dateFilter.toDate)
+    ) {
+      return allNormalized;
+    }
+    return filterOrdersByDateRange(allNormalized, dateFilter);
+  }, [allNormalized, dateFilter]);
+
   const result = useMemo(() => {
     if (!session) return null;
-    const filtered = filterOrdersByDateRange(allNormalized, dateFilter);
-    return reconcileOrders(filtered, {
+    return reconcileOrders(filteredNormalized, {
       platform: session.platform,
       adSpend: deferredAdSpend,
       highFeeRatioThreshold: deferredHighFeeThresholdPct / 100,
@@ -224,8 +235,8 @@ export default function SavedAuditDetailPage() {
     });
   }, [
     session,
-    allNormalized,
-    dateFilter,
+    filteredNormalized,
+    dateFilter.field,
     deferredAdSpend,
     deferredHighFeeThresholdPct,
     deferredSkuCosts,
