@@ -18,9 +18,7 @@ import {
   Download,
   Lock,
   CheckCircle2,
-  ArrowDown,
   Sparkles,
-  X,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
@@ -136,25 +134,30 @@ export default function DashboardPage() {
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, []);
 
-  // Scroll shop creation card into center view & auto-focus text input when Spotlight is active
+  // Smooth scroll to Shop Management & apply subtle crisp highlight (auto-fades cleanly)
   useEffect(() => {
     if (!spotlightCreateShop) return;
-    const timer = window.setTimeout(() => {
+    const scrollTimer = window.setTimeout(() => {
       shopSectionRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "center",
       });
       window.setTimeout(() => {
         shopInputRef.current?.focus({ preventScroll: true });
-      }, 320);
-    }, 120);
+      }, 300);
+    }, 100);
+
+    const fadeTimer = window.setTimeout(() => {
+      setSpotlightCreateShop(false);
+    }, 4500);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSpotlightCreateShop(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(fadeTimer);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [spotlightCreateShop, loading]);
@@ -429,60 +432,44 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* Spotlight Backdrop Overlay when arriving from "+ Tạo gian hàng đầu tiên" */}
-        {spotlightCreateShop && (
-          <div
-            onClick={() => setSpotlightCreateShop(false)}
-            className="fixed inset-0 z-30 bg-slate-900/45 backdrop-blur-[1.5px] transition-opacity"
-            aria-hidden="true"
-          />
-        )}
-
         {/* Shop Management */}
         <section
           ref={shopSectionRef}
           id="shops-section"
           className={`rounded-2xl bg-white p-5 transition-all duration-300 ${
             spotlightCreateShop
-              ? "relative z-40 border-2 border-indigo-500 ring-4 ring-indigo-400/50 shadow-2xl"
+              ? "border-2 border-slate-900 shadow-md"
               : "border border-slate-200 shadow-xs"
           }`}
         >
-          {spotlightCreateShop && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm">
-              <div className="flex items-center gap-2">
-                <ArrowDown className="h-4 w-4 shrink-0 animate-bounce text-amber-300" />
-                <span>
-                  Nhập tên Gian hàng của bạn vào ô bên dưới → Chọn sàn Shopee / TikTok → Bấm{" "}
-                  <strong className="underline">+ Thêm gian hàng</strong>!
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSpotlightCreateShop(false)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25"
-              >
-                <X className="h-3.5 w-3.5" />
-                Đóng gợi ý
-              </button>
-            </div>
-          )}
-
           <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${
                   spotlightCreateShop
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-slate-900 text-white"
                     : "bg-slate-100 text-slate-700"
                 }`}
               >
                 <Store className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
-                  Gian hàng của bạn (Shopee &amp; TikTok Shop)
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    className={`transition-all duration-300 ${
+                      spotlightCreateShop
+                        ? "text-base font-black uppercase tracking-tight text-slate-950"
+                        : "text-sm font-extrabold text-slate-900"
+                    }`}
+                  >
+                    Gian hàng của bạn (Shopee &amp; TikTok Shop)
+                  </h2>
+                  {spotlightCreateShop && (
+                    <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                      Quản lý &amp; thêm shop tại đây
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-slate-500">
                   Mỗi gian hàng sẽ lưu riêng bảng giá vốn SKU và lịch sử đối soát để không bị lẫn số liệu.
                 </p>
@@ -505,16 +492,16 @@ export default function DashboardPage() {
               placeholder="Tên gian hàng (VD: LocalBrand Fashion Shopee)"
               className={`flex-1 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-900 focus:outline-none transition ${
                 spotlightCreateShop
-                  ? "border-2 border-indigo-500 bg-indigo-50/30 ring-4 ring-indigo-100 placeholder:text-indigo-400"
+                  ? "border-2 border-slate-900 bg-slate-50/70 placeholder:text-slate-500"
                   : "border border-slate-300 focus:border-slate-900"
               }`}
             />
             <select
               value={newShopPlatform}
               onChange={(e) => setNewShopPlatform(e.target.value as Platform)}
-              className={`rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-800 ${
+              className={`rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-800 transition ${
                 spotlightCreateShop
-                  ? "border-2 border-indigo-300 focus:border-indigo-600"
+                  ? "border-2 border-slate-400 focus:border-slate-900"
                   : "border border-slate-300"
               }`}
             >
@@ -524,11 +511,7 @@ export default function DashboardPage() {
             <button
               type="submit"
               disabled={creatingShop || !newShopName.trim()}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold text-white transition disabled:opacity-50 ${
-                spotlightCreateShop
-                  ? "bg-indigo-600 shadow-md hover:bg-indigo-700"
-                  : "bg-slate-900 hover:bg-slate-800"
-              }`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {creatingShop ? "Đang tạo..." : "Thêm gian hàng"}
