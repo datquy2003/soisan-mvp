@@ -45,6 +45,8 @@ import { IssueReportModal } from "@/components/IssueReportModal";
 
 interface AppHeaderProps {
   rightSlot?: React.ReactNode;
+  /** Optional hook triggered when user clicks Logo or "Soi file ngay" while already on "/" */
+  onHomeClick?: () => void;
 }
 
 function ProfileAvatar({
@@ -85,7 +87,7 @@ function ProfileAvatar({
   );
 }
 
-export function AppHeader({ rightSlot }: AppHeaderProps) {
+export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
   const pathname = usePathname();
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
@@ -240,7 +242,16 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 text-left">
+          <Link
+            href="/"
+            onClick={(e) => {
+              if (pathname === "/" && onHomeClick) {
+                e.preventDefault();
+                onHomeClick();
+              }
+            }}
+            className="flex items-center gap-2.5 text-left"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/soisan-logo.png"
@@ -270,6 +281,12 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={(e) => {
+                    if (item.href === "/" && pathname === "/" && onHomeClick) {
+                      e.preventDefault();
+                      onHomeClick();
+                    }
+                  }}
                   onMouseEnter={() => handlePrefetchHref(item.href)}
                   onFocus={() => handlePrefetchHref(item.href)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
@@ -536,6 +553,12 @@ export function AppHeader({ rightSlot }: AppHeaderProps) {
             <Link
               key={item.href}
               href={item.href}
+              onClick={(e) => {
+                if (item.href === "/" && pathname === "/" && onHomeClick) {
+                  e.preventDefault();
+                  onHomeClick();
+                }
+              }}
               onTouchStart={() => handlePrefetchHref(item.href)}
               className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
                 active ? "bg-slate-900 text-white" : "text-slate-600"
