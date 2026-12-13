@@ -11,7 +11,7 @@ create table if not exists public.profiles (
   role text not null default 'user' check (role in ('user', 'superadmin')),
   is_banned boolean not null default false,
   plan_tier text not null default 'free' check (plan_tier in ('free', 'pro', 'agency')),
-  monthly_order_limit integer not null default 100,
+  monthly_order_limit integer not null default 50,
   agency_brand_name text,
   plan_started_at timestamptz,
   plan_expires_at timestamptz,
@@ -59,7 +59,7 @@ begin
     coalesce(new.email, ''),
     coalesce(new.raw_user_meta_data ->> 'full_name', split_part(coalesce(new.email, ''), '@', 1)),
     'free',
-    100
+    50
   )
   on conflict (id) do nothing;
   return new;

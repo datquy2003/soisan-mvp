@@ -4,6 +4,8 @@ import {
   PLANS,
   shouldUpgradePlanTier,
 } from "@/lib/payments/vietqr";
+import { reconcileOrders } from "@/lib/reconcile/engine";
+import type { NormalizedOrder } from "@/lib/reconcile/types";
 import { POST as sepayWebhookPost } from "@/app/api/webhooks/sepay/route";
 
 describe("Role & Tier Feature Matrix Enforcement (Guest / Free / Pro / Agency / Superadmin)", () => {
@@ -15,9 +17,48 @@ describe("Role & Tier Feature Matrix Enforcement (Guest / Free / Pro / Agency / 
       expect(canAccessPlanFeature(tier, "user", "canConsolidatedExport")).toBe(false);
       expect(canAccessPlanFeature(tier, "user", "canWhiteLabelExport")).toBe(false);
     }
-    expect(PLANS.free.monthlyOrderLimit).toBe(100);
+    expect(PLANS.free.monthlyOrderLimit).toBe(50);
     expect(PLANS.free.maxShops).toBe(1);
     expect(PLANS.free.maxSavedSessions).toBe(2);
+  });
+
+  it("caps Free/Guest reconciliation strictly at 50 orders per file", () => {
+    const orders: NormalizedOrder[] = Array.from({ length: 65 }, (_, i) => ({
+      orderId: `261201ORD${String(i + 1).padStart(3, "0")}`,
+      orderDate: "2026-12-01",
+      settlementDate: "2026-12-05",
+      skuCode: "SKU-FREE-TEST",
+      productName: "Sản phẩm test giới hạn Free",
+      quantity: 1,
+      rawStatus: "Hoàn thành",
+      orderStatus: "completed",
+      gmv: 100000,
+      sellerVoucher: 0,
+      platformFeeFixed: 8000,
+      platformFeePayment: 4000,
+      platformFeeService: 6000,
+      platformFeeInfra: 3000,
+      affiliateFee: 0,
+      shippingDiff: 0,
+      taxWithheld: 1500,
+      netPayout: 77500,
+    }));
+
+    const freeRes = reconcileOrders(orders, {
+      platform: "shopee",
+      guestRowLimit: PLANS.free.monthlyOrderLimit,
+    });
+    expect(freeRes.summary.totalOrders).toBe(50);
+    expect(freeRes.orders).toHaveLength(50);
+    expect(freeRes.summary.truncatedByGuestLimit).toBe(true);
+    expect(freeRes.summary.originalRowCount).toBe(65);
+
+    const paidRes = reconcileOrders(orders, {
+      platform: "shopee",
+      guestRowLimit: null,
+    });
+    expect(paidRes.summary.totalOrders).toBe(65);
+    expect(paidRes.summary.truncatedByGuestLimit).toBe(false);
   });
 
   it("grants Pro features to Pro tier while keeping Agency-exclusive features locked", () => {

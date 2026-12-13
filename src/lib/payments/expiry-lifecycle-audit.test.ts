@@ -137,7 +137,7 @@ describe("Complete 12h / 24h Pre-Expiry Popup & Exact-Second Expiration Audit (P
         ).toBe(false);
 
         // Free quotas re-enforced immediately
-        expect(PLANS[ev.effectiveTier].monthlyOrderLimit).toBe(100);
+        expect(PLANS[ev.effectiveTier].monthlyOrderLimit).toBe(50);
         expect(PLANS[ev.effectiveTier].maxShops).toBe(1);
         expect(PLANS[ev.effectiveTier].maxSavedSessions).toBe(2);
       }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { extractAuthProviders } from "@/lib/auth/account-status";
-import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
+import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
 import {
   sanitizePhoneNumber,
   sanitizeShopUrl,
@@ -78,9 +78,11 @@ export async function GET() {
       role: profileRow.role ?? "user",
       isBanned: Boolean(profileRow.is_banned),
       planTier: evalCloud.effectiveTier,
-      monthlyOrderLimit: evalCloud.isExpired
-        ? 100
-        : profileRow.monthly_order_limit,
+      monthlyOrderLimit:
+        evalCloud.effectiveTier === "free"
+          ? PLANS.free.monthlyOrderLimit
+          : (profileRow.monthly_order_limit ??
+            PLANS[evalCloud.effectiveTier].monthlyOrderLimit),
       agencyBrandName: profileRow.agency_brand_name ?? "",
       planStartedAt: profileRow.plan_started_at ?? null,
       planExpiresAt: profileRow.plan_expires_at ?? null,
@@ -254,9 +256,11 @@ export async function PATCH(request: Request) {
       role: updated.role ?? "user",
       isBanned: Boolean(updated.is_banned),
       planTier: evalCloud.effectiveTier,
-      monthlyOrderLimit: evalCloud.isExpired
-        ? 100
-        : updated.monthly_order_limit,
+      monthlyOrderLimit:
+        evalCloud.effectiveTier === "free"
+          ? PLANS.free.monthlyOrderLimit
+          : (updated.monthly_order_limit ??
+            PLANS[evalCloud.effectiveTier].monthlyOrderLimit),
       agencyBrandName: updated.agency_brand_name ?? "",
       planStartedAt: updated.plan_started_at ?? null,
       planExpiresAt: updated.plan_expires_at ?? null,

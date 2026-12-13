@@ -454,7 +454,7 @@ export async function getCurrentProfile(opts?: {
       role: "superadmin",
       isBanned: false,
       planTier: "free",
-      monthlyOrderLimit: 100,
+      monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
       agencyBrandName: "",
       planStartedAt: null,
       planExpiresAt: null,
@@ -479,7 +479,7 @@ export async function getCurrentProfile(opts?: {
       const downgraded: UserProfile = {
         ...normalizedLocal,
         planTier: "free",
-        monthlyOrderLimit: 100,
+        monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
       };
       safeWriteJson(LOCAL_PROFILE_KEY, downgraded);
       profileCache = { value: downgraded, fetchedAt: Date.now() };
@@ -536,7 +536,7 @@ export async function getCurrentProfile(opts?: {
         role: "user",
         isBanned: false,
         planTier: "free",
-        monthlyOrderLimit: 100,
+        monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
         agencyBrandName: "",
         planStartedAt: null,
         planExpiresAt: null,
@@ -572,7 +572,11 @@ export async function getCurrentProfile(opts?: {
       role: data.role ?? "user",
       isBanned: Boolean(data.is_banned),
       planTier: evalCloud.effectiveTier,
-      monthlyOrderLimit: evalCloud.isExpired ? 100 : data.monthly_order_limit,
+      monthlyOrderLimit:
+        evalCloud.effectiveTier === "free"
+          ? PLANS.free.monthlyOrderLimit
+          : (data.monthly_order_limit ??
+            PLANS[evalCloud.effectiveTier].monthlyOrderLimit),
       agencyBrandName: data.agency_brand_name ?? "",
       planStartedAt: data.plan_started_at ?? null,
       planExpiresAt: data.plan_expires_at ?? null,
@@ -1639,7 +1643,7 @@ export function simulateLocalProUpgrade(
     role: "superadmin",
     isBanned: false,
     planTier: "free",
-    monthlyOrderLimit: 100,
+    monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
     agencyBrandName: "",
     planStartedAt: null,
     planExpiresAt: null,
@@ -1660,7 +1664,7 @@ export function simulateLocalProUpgrade(
   const upgraded: UserProfile = {
     ...current,
     planTier: planCode,
-    monthlyOrderLimit: 999999,
+    monthlyOrderLimit: PLANS[planCode].monthlyOrderLimit,
     planStartedAt: window.startsAt.toISOString(),
     planExpiresAt: window.endsAt.toISOString(),
     hasUsedFirstMonthPromo: true,

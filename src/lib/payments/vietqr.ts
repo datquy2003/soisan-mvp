@@ -43,7 +43,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     rank: 0,
     name: "Miễn phí (Free)",
     priceVnd: 0,
-    monthlyOrderLimit: 100,
+    monthlyOrderLimit: 50,
     maxShops: 1,
     maxSavedSessions: 2,
     canSaveShopSkuCogs: false,
@@ -53,7 +53,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     canWhiteLabelExport: false,
     tagline: "Trải nghiệm soi lỗi nhanh cho shop mới bắt đầu",
     features: [
-      "Đối soát tối đa 100 đơn/lần & 6 luật Cờ Đỏ",
+      "Đối soát tối đa 50 đơn/lần & 7 luật Cờ Đỏ",
       "Bắt đơn giao xong bị giam tiền quá 15 ngày & soi Chờ quyết toán",
       "Quản lý 1 gian hàng & lưu tối đa 2 kỳ lịch sử",
       "Copy mẫu Ticket khiếu nại & bóc tách hóa đơn từng đơn",

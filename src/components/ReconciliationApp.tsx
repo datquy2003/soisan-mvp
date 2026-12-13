@@ -376,6 +376,8 @@ export function ReconciliationApp() {
     profile?.planTier === "pro" ||
     profile?.planTier === "agency";
 
+  const freeOrderCap = isPaidPlan ? null : PLANS.free.monthlyOrderLimit;
+
   const whiteLabelBrand =
     profile?.role === "superadmin" || profile?.planTier === "agency"
       ? profile?.agencyBrandName
@@ -398,7 +400,7 @@ export function ReconciliationApp() {
       highFeeRatioThreshold: highFeeThresholdPct / 100,
       adSpend,
       skuCosts,
-      guestRowLimit: isPaidPlan ? null : (profile?.monthlyOrderLimit ?? 100),
+      guestRowLimit: freeOrderCap,
       dateField: dateFilter.field,
     });
   }, [
@@ -410,15 +412,14 @@ export function ReconciliationApp() {
     highFeeThresholdPct,
     adSpend,
     skuCosts,
-    isPaidPlan,
-    profile?.monthlyOrderLimit,
+    freeOrderCap,
     dateFilter.field,
   ]);
 
-  // Active view result (respects BOTH Free-tier 100-row cap AND DateFilterBar!)
+  // Active view result (respects BOTH Free-tier 50-row cap AND DateFilterBar!)
   const result = useMemo(() => {
     if (!preview || !mapping || !parserMod) return null;
-    const guestCap = isPaidPlan ? null : (profile?.monthlyOrderLimit ?? 100);
+    const guestCap = freeOrderCap;
     const cappedOrders =
       guestCap !== null && allNormalizedOrders.length > guestCap
         ? allNormalizedOrders.slice(0, guestCap)
@@ -452,8 +453,7 @@ export function ReconciliationApp() {
     highFeeThresholdPct,
     adSpend,
     skuCosts,
-    isPaidPlan,
-    profile?.monthlyOrderLimit,
+    freeOrderCap,
     dateFilter,
   ]);
 

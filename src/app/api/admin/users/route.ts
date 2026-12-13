@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
-import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
+import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
 import type { PlanTier } from "@/lib/db/types";
 
 export async function GET() {
@@ -101,9 +101,11 @@ export async function GET() {
       emailConfirmedAt: authInfo?.emailConfirmedAt ?? null,
       authProviders: authInfo?.providers ?? ["email"],
       planTier: evalState.effectiveTier,
-      monthlyOrderLimit: evalState.isExpired
-        ? 100
-        : (p.monthly_order_limit ?? 100),
+      monthlyOrderLimit:
+        evalState.effectiveTier === "free"
+          ? PLANS.free.monthlyOrderLimit
+          : (p.monthly_order_limit ??
+            PLANS[evalState.effectiveTier].monthlyOrderLimit),
       agencyBrandName: p.agency_brand_name ?? "",
       planStartedAt: p.plan_started_at ?? null,
       planExpiresAt: p.plan_expires_at ?? null,
@@ -120,7 +122,10 @@ export async function GET() {
     await Promise.allSettled([
       admin
         .from("profiles")
-        .update({ plan_tier: "free", monthly_order_limit: 100 })
+        .update({
+          plan_tier: "free",
+          monthly_order_limit: PLANS.free.monthlyOrderLimit,
+        })
         .in("id", expiredUserIds),
       admin
         .from("subscriptions")

@@ -491,7 +491,7 @@ export default function ProfilePage() {
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     {profile.planTier === "free"
-                      ? "Miễn phí trọn đời • Đối soát 100 đơn/lần & bắt đơn giam tiền > 15 ngày."
+                      ? `Miễn phí trọn đời • Đối soát ${PLANS.free.monthlyOrderLimit} đơn/lần & bắt đơn giam tiền > 15 ngày.`
                       : profile.planExpiresAt && planEval
                         ? `Còn ${formatRemainingDurationVn(planEval.msRemaining ?? 0)} • Hết hạn lúc ${formatExactDateTimeVn(profile.planExpiresAt)}`
                         : "Đang hoạt động không giới hạn đơn & lịch sử Cloud."}

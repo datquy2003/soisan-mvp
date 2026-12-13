@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
+import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
 import type { PlanTier } from "@/lib/db/types";
 
 /**
@@ -55,7 +55,7 @@ export async function POST() {
       .from("profiles")
       .update({
         plan_tier: "free",
-        monthly_order_limit: 100,
+        monthly_order_limit: PLANS.free.monthlyOrderLimit,
       })
       .eq("id", user.id),
   ]);

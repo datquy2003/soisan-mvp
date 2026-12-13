@@ -454,8 +454,8 @@ export function UploadPanel({
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
           {
-            title: "6 Luật Cờ Đỏ & Bắt giam tiền >15 ngày",
-            desc: "Phát hiện đơn âm tiền, đơn hoàn sót phí, lệch ship, SKU bán lỗ và đơn giao xong quá 15 ngày chưa giải ngân.",
+            title: "7 Luật Cờ Đỏ & Bắt giam tiền >15 ngày",
+            desc: "Phát hiện đơn âm tiền, lệch tiền sàn trả, đơn hoàn sót phí, lệch ship, SKU bán lỗ và đơn giao xong quá 15 ngày chưa giải ngân.",
           },
           {
             title: "Bóc tách từng đơn & Copy Ticket 1 chạm",

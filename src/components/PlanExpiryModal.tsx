@@ -105,7 +105,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     const downgraded: UserProfile = {
       ...profile,
       planTier: "free",
-      monthlyOrderLimit: 100,
+      monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
     };
     invalidateBillingAndProfileCache();
     setCachedProfile(downgraded);

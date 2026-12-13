@@ -364,6 +364,6 @@ describe("End-to-End File Import & Binary Excel Export Round-Trip Audit", () => 
     ).toBe(false);
     expect(PLANS[expiredEval.effectiveTier].maxShops).toBe(1);
     expect(PLANS[expiredEval.effectiveTier].maxSavedSessions).toBe(2);
-    expect(PLANS[expiredEval.effectiveTier].monthlyOrderLimit).toBe(100);
+    expect(PLANS[expiredEval.effectiveTier].monthlyOrderLimit).toBe(50);
   });
 });
