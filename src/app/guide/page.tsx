@@ -108,10 +108,10 @@ const FEATURE_LOOKUP = [
     action: "Dùng nút 'Copy Ticket đòi giải ngân (>15 ngày)' gửi sàn kiểm tra giải ngân ngay.",
   },
   {
-    tag: "Tab 1, 2, 4 • Chi tiết",
-    title: "Phiếu trượt Bóc tách Từng Đơn Hàng",
+    tag: "Tab 1, 2, 4, 5 • Chi tiết",
+    title: "Phiếu trượt Bóc tách Từng Đơn Hàng & Sổ 21 cột",
     meaning:
-      "Xem hóa đơn dọc từng khoản thu/trừ của 1 mã đơn y hệt Seller Center nhưng có thêm dòng Giá vốn & Lãi/Lỗ ròng thật.",
+      "Xem hóa đơn dọc từng khoản thu/trừ của 1 mã đơn y hệt Seller Center kèm Giá vốn & Lãi/Lỗ ròng thật, hoặc rà soát đồng loạt mọi đơn trên Sổ chi tiết 21 cột ở Tab 4.",
     action: "Bấm chuột trực tiếp vào bất kỳ dòng mã đơn nào trong bảng (bấm phím ESC để đóng).",
   },
   {
@@ -427,13 +427,13 @@ export default function UserGuidePage() {
           </section>
         )}
 
-        {/* BLOCK 3: Quick Lookup of 4 Tabs, Red Flags & Shortcuts */}
+        {/* BLOCK 3: Quick Lookup of 5 Tabs, Red Flags & Shortcuts */}
         {showFeatures && (
           <section className="mt-8">
             <div className="mb-3 flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-rose-600" />
               <h2 className="text-base font-extrabold text-slate-900">
-                3. Tra cứu nhanh 4 Tab báo cáo, Cờ Đỏ &amp; Thao tác tắt
+                3. Tra cứu nhanh 5 Tab báo cáo, Cờ Đỏ &amp; Thao tác tắt
               </h2>
             </div>
 
