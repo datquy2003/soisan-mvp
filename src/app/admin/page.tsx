@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
 import {
   Shield,
@@ -224,12 +230,31 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const deferredQuery = useDeferredValue(query);
+
   useEffect(() => {
     setPage(1);
-  }, [query, filter]);
+  }, [deferredQuery, filter]);
+
+  // Single-pass filter counts (avoids 5x users.filter() inside JSX on every render)
+  const userCounts = useMemo(() => {
+    let free = 0;
+    let pro = 0;
+    let agency = 0;
+    let unverified = 0;
+    let banned = 0;
+    for (const u of users) {
+      if (u.planTier === "free") free++;
+      else if (u.planTier === "pro") pro++;
+      else if (u.planTier === "agency") agency++;
+      if (u.isBanned) banned++;
+      else if (!u.isEmailVerified) unverified++;
+    }
+    return { all: users.length, free, pro, agency, unverified, banned };
+  }, [users]);
 
   const filteredUsers = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return users.filter((u) => {
       if (filter === "banned" && !u.isBanned) return false;
       if (filter === "unverified" && (u.isBanned || u.isEmailVerified)) {
@@ -252,7 +277,7 @@ export default function AdminDashboardPage() {
       }
       return true;
     });
-  }, [users, query, filter]);
+  }, [users, deferredQuery, filter]);
 
   const pagedUsers = useMemo(() => {
     const start = (page - 1) * ADMIN_PAGE_SIZE;
@@ -413,26 +438,20 @@ export default function AdminDashboardPage() {
             <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  { id: "all" as const, label: `Tất cả (${users.length})` },
-                  {
-                    id: "free" as const,
-                    label: `Free (${users.filter((u) => u.planTier === "free").length})`,
-                  },
-                  {
-                    id: "pro" as const,
-                    label: `Pro (${users.filter((u) => u.planTier === "pro").length})`,
-                  },
+                  { id: "all" as const, label: `Tất cả (${userCounts.all})` },
+                  { id: "free" as const, label: `Free (${userCounts.free})` },
+                  { id: "pro" as const, label: `Pro (${userCounts.pro})` },
                   {
                     id: "agency" as const,
-                    label: `Agency (${users.filter((u) => u.planTier === "agency").length})`,
+                    label: `Agency (${userCounts.agency})`,
                   },
                   {
                     id: "unverified" as const,
-                    label: `Chưa xác minh (${users.filter((u) => !u.isBanned && !u.isEmailVerified).length})`,
+                    label: `Chưa xác minh (${userCounts.unverified})`,
                   },
                   {
                     id: "banned" as const,
-                    label: `Đã khóa (${users.filter((u) => u.isBanned).length})`,
+                    label: `Đã khóa (${userCounts.banned})`,
                   },
                 ].map((pill) => (
                   <button

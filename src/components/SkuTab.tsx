@@ -1,15 +1,19 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Upload,
   Download,
   AlertCircle,
   TrendingDown,
   CheckCircle2,
+  Search,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { PaginationBar } from "@/components/PaginationBar";
 import type { SkuSummary } from "@/lib/reconcile/types";
+
+const SKU_PAGE_SIZE = 30;
 
 interface SkuTabProps {
   skuSummaries: SkuSummary[];
@@ -25,9 +29,38 @@ export function SkuTab({
   onBulkMergeSkuCosts,
 }: SkuTabProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const [page, setPage] = useState(1);
 
-  const losingCount = skuSummaries.filter((s) => s.isLosingMoney).length;
-  const missingCount = skuSummaries.filter((s) => s.missingCogs).length;
+  const { losingCount, missingCount } = useMemo(() => {
+    let losing = 0;
+    let missing = 0;
+    for (const s of skuSummaries) {
+      if (s.isLosingMoney) losing++;
+      if (s.missingCogs) missing++;
+    }
+    return { losingCount: losing, missingCount: missing };
+  }, [skuSummaries]);
+
+  const filteredSkus = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q) return skuSummaries;
+    return skuSummaries.filter(
+      (s) =>
+        s.skuCode.toLowerCase().includes(q) ||
+        s.productName.toLowerCase().includes(q)
+    );
+  }, [skuSummaries, deferredQuery]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [deferredQuery, skuSummaries.length]);
+
+  const pagedSkus = useMemo(() => {
+    const start = (page - 1) * SKU_PAGE_SIZE;
+    return filteredSkus.slice(start, start + SKU_PAGE_SIZE);
+  }, [filteredSkus, page]);
 
   const handleCogsUpload = async (file: File) => {
     const [buffer, { parseSkuCogsFile }] = await Promise.all([
@@ -114,7 +147,24 @@ export function SkuTab({
 
       {/* SKU Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        {skuSummaries.length > 10 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+            <span className="text-xs font-bold text-slate-700">
+              Danh sách SKU ({filteredSkus.length}/{skuSummaries.length} mã)
+            </span>
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tìm mã SKU hoặc tên sản phẩm..."
+                className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+        <div className="overflow-x-auto [contain:layout_style]">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <tr>
@@ -129,7 +179,7 @@ export function SkuTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {skuSummaries.map((sku) => (
+              {pagedSkus.map((sku) => (
                 <tr
                   key={sku.skuCode}
                   className={
@@ -220,6 +270,13 @@ export function SkuTab({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          currentPage={page}
+          totalItems={filteredSkus.length}
+          pageSize={SKU_PAGE_SIZE}
+          itemUnit="mã SKU"
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

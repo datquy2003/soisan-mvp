@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Download,
@@ -34,15 +34,16 @@ export function TaxExportTab({
   onSelectOrder,
 }: TaxExportTabProps) {
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [page, setPage] = useState(1);
   const { summary, orders } = result;
 
   useEffect(() => {
     setPage(1);
-  }, [query, orders]);
+  }, [deferredQuery, orders]);
 
   const filteredOrders = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return orders;
     return orders.filter(
       (o) =>
@@ -50,7 +51,7 @@ export function TaxExportTab({
         o.skuCode.toLowerCase().includes(q) ||
         o.productName.toLowerCase().includes(q)
     );
-  }, [orders, query]);
+  }, [orders, deferredQuery]);
 
   const pagedOrders = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -190,7 +191,7 @@ export function TaxExportTab({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto [contain:layout_style]">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <tr>

@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
@@ -222,23 +229,54 @@ export function ReconciliationApp() {
     };
   }, [selectedShopId]);
 
-  const persistSkuCosts = (next: Record<string, number>) => {
-    setSkuCosts(next);
+  const skuSyncTimerRef = useRef<number | null>(null);
+  const pendingSkuSyncRef = useRef<{
+    costs: Record<string, number>;
+    shopId: string;
+    canCloudSync: boolean;
+  } | null>(null);
+
+  const flushSkuPersist = () => {
+    if (skuSyncTimerRef.current !== null) {
+      window.clearTimeout(skuSyncTimerRef.current);
+      skuSyncTimerRef.current = null;
+    }
+    const pending = pendingSkuSyncRef.current;
+    if (!pending) return;
+    pendingSkuSyncRef.current = null;
     try {
-      window.localStorage.setItem(SKU_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(SKU_STORAGE_KEY, JSON.stringify(pending.costs));
     } catch {
       // Ignore storage errors
     }
-    if (
-      selectedShopId &&
-      canAccessPlanFeature(
+    if (pending.shopId && pending.canCloudSync) {
+      void upsertShopSkuCosts(pending.shopId, pending.costs);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      flushSkuPersist();
+    };
+  }, []);
+
+  const persistSkuCosts = (next: Record<string, number>) => {
+    setSkuCosts(next);
+    pendingSkuSyncRef.current = {
+      costs: next,
+      shopId: selectedShopId,
+      canCloudSync: canAccessPlanFeature(
         profile?.planTier,
         profile?.role,
         "canSaveShopSkuCogs"
-      )
-    ) {
-      void upsertShopSkuCosts(selectedShopId, next);
+      ),
+    };
+    if (skuSyncTimerRef.current !== null) {
+      window.clearTimeout(skuSyncTimerRef.current);
     }
+    skuSyncTimerRef.current = window.setTimeout(() => {
+      flushSkuPersist();
+    }, 400);
   };
 
   const loadWorkbookBytes = async (
@@ -391,14 +429,18 @@ export function ReconciliationApp() {
     );
   }, [preview, mapping, parserMod, selectedPlatform]);
 
-  // Full period result (used when saving session to Cloud so date filters never truncate saved data)
+  const deferredAdSpend = useDeferredValue(adSpend);
+  const deferredHighFeeThresholdPct = useDeferredValue(highFeeThresholdPct);
+  const deferredSkuCosts = useDeferredValue(skuCosts);
+
+  // Full period result (used when saving session to Cloud & reused directly when preset === "all"!)
   const fullResult = useMemo(() => {
     if (!preview || !mapping || !parserMod) return null;
     return reconcileOrders(allNormalizedOrders, {
       platform: selectedPlatform,
-      highFeeRatioThreshold: highFeeThresholdPct / 100,
-      adSpend,
-      skuCosts,
+      highFeeRatioThreshold: deferredHighFeeThresholdPct / 100,
+      adSpend: deferredAdSpend,
+      skuCosts: deferredSkuCosts,
       guestRowLimit: freeOrderCap,
       dateField: dateFilter.field,
     });
@@ -408,16 +450,19 @@ export function ReconciliationApp() {
     parserMod,
     allNormalizedOrders,
     selectedPlatform,
-    highFeeThresholdPct,
-    adSpend,
-    skuCosts,
+    deferredHighFeeThresholdPct,
+    deferredAdSpend,
+    deferredSkuCosts,
     freeOrderCap,
     dateFilter.field,
   ]);
 
-  // Active view result (respects BOTH Free-tier 50-row cap AND DateFilterBar!)
+  // Active view result: zero duplicate work when viewing full period (50% less CPU!)
   const result = useMemo(() => {
-    if (!preview || !mapping || !parserMod) return null;
+    if (!preview || !mapping || !parserMod || !fullResult) return null;
+    if (dateFilter.preset === "all") {
+      return fullResult;
+    }
     const guestCap = freeOrderCap;
     const cappedOrders =
       guestCap !== null && allNormalizedOrders.length > guestCap
@@ -426,9 +471,9 @@ export function ReconciliationApp() {
     const dateFiltered = filterOrdersByDateRange(cappedOrders, dateFilter);
     const computed = reconcileOrders(dateFiltered, {
       platform: selectedPlatform,
-      highFeeRatioThreshold: highFeeThresholdPct / 100,
-      adSpend,
-      skuCosts,
+      highFeeRatioThreshold: deferredHighFeeThresholdPct / 100,
+      adSpend: deferredAdSpend,
+      skuCosts: deferredSkuCosts,
       guestRowLimit: null,
       dateField: dateFilter.field,
     });
@@ -447,11 +492,12 @@ export function ReconciliationApp() {
     preview,
     mapping,
     parserMod,
+    fullResult,
     allNormalizedOrders,
     selectedPlatform,
-    highFeeThresholdPct,
-    adSpend,
-    skuCosts,
+    deferredHighFeeThresholdPct,
+    deferredAdSpend,
+    deferredSkuCosts,
     freeOrderCap,
     dateFilter,
   ]);
@@ -497,6 +543,7 @@ export function ReconciliationApp() {
 
   const handleSaveSession = async (): Promise<boolean> => {
     if (!preview || !fullResult) return false;
+    flushSkuPersist();
     setSaving(true);
     setSaveError(null);
     try {
@@ -545,6 +592,7 @@ export function ReconciliationApp() {
   };
 
   const handleReset = () => {
+    flushSkuPersist();
     setPreview(null);
     setMapping(null);
     setRawBuffer(null);
@@ -879,7 +927,7 @@ export function ReconciliationApp() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => startTransition(() => setActiveTab(tab.id))}
                   className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
                     isActive
                       ? "border-slate-900 text-slate-900"

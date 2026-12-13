@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart,
   Bar,
@@ -33,6 +33,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { PaginationBar } from "@/components/PaginationBar";
 import type {
   DailyTrendPoint,
   DateFilterField,
@@ -74,6 +75,17 @@ export function CashflowTab({
 }: CashflowTabProps) {
   const orderInputRef = useRef<HTMLInputElement | null>(null);
   const [showControls, setShowControls] = useState(false);
+  const [adjPage, setAdjPage] = useState(1);
+
+  useEffect(() => {
+    setAdjPage(1);
+  }, [adjustmentOrders]);
+
+  const ADJ_PAGE_SIZE = 15;
+  const pagedAdjustments = useMemo(() => {
+    const start = (adjPage - 1) * ADJ_PAGE_SIZE;
+    return adjustmentOrders.slice(start, start + ADJ_PAGE_SIZE);
+  }, [adjustmentOrders, adjPage]);
 
   const payoutPct =
     summary.totalGmv > 0
@@ -537,6 +549,7 @@ export function CashflowTab({
                   strokeWidth={2}
                   strokeDasharray="4 3"
                   dot={{ r: 3 }}
+                  isAnimationActive={false}
                 />
                 <Line
                   type="monotone"
@@ -545,6 +558,7 @@ export function CashflowTab({
                   stroke="#0284c7"
                   strokeWidth={2.5}
                   dot={{ r: 3 }}
+                  isAnimationActive={false}
                 />
                 <Line
                   type="monotone"
@@ -553,6 +567,7 @@ export function CashflowTab({
                   stroke="#059669"
                   strokeWidth={3}
                   dot={{ r: 3.5 }}
+                  isAnimationActive={false}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -604,7 +619,12 @@ export function CashflowTab({
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} barSize={22}>
+                <Bar
+                  dataKey="value"
+                  radius={[0, 6, 6, 0]}
+                  barSize={22}
+                  isAnimationActive={false}
+                >
                   {chartData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
@@ -733,7 +753,7 @@ export function CashflowTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {adjustmentOrders.map((adj) => (
+                  {pagedAdjustments.map((adj) => (
                     <tr
                       key={adj.orderId}
                       onClick={() => onSelectOrder?.(adj)}
@@ -777,6 +797,13 @@ export function CashflowTab({
                   ))}
                 </tbody>
               </table>
+              <PaginationBar
+                currentPage={adjPage}
+                totalItems={adjustmentOrders.length}
+                pageSize={ADJ_PAGE_SIZE}
+                itemUnit="khoản điều chỉnh"
+                onPageChange={setAdjPage}
+              />
             </div>
           )}
         </div>

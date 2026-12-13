@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
@@ -201,14 +207,18 @@ export default function SavedAuditDetailPage() {
     }));
   }, [savedOrders]);
 
+  const deferredAdSpend = useDeferredValue(adSpend);
+  const deferredHighFeeThresholdPct = useDeferredValue(highFeeThresholdPct);
+  const deferredSkuCosts = useDeferredValue(skuCosts);
+
   const result = useMemo(() => {
     if (!session) return null;
     const filtered = filterOrdersByDateRange(allNormalized, dateFilter);
     return reconcileOrders(filtered, {
       platform: session.platform,
-      adSpend,
-      highFeeRatioThreshold: highFeeThresholdPct / 100,
-      skuCosts,
+      adSpend: deferredAdSpend,
+      highFeeRatioThreshold: deferredHighFeeThresholdPct / 100,
+      skuCosts: deferredSkuCosts,
       guestRowLimit: null,
       dateField: dateFilter.field,
     });
@@ -216,9 +226,9 @@ export default function SavedAuditDetailPage() {
     session,
     allNormalized,
     dateFilter,
-    adSpend,
-    highFeeThresholdPct,
-    skuCosts,
+    deferredAdSpend,
+    deferredHighFeeThresholdPct,
+    deferredSkuCosts,
   ]);
 
   const unsettledResult = useMemo<UnsettledCrossCheckResult | null>(() => {
@@ -417,7 +427,7 @@ export default function SavedAuditDetailPage() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => startTransition(() => setActiveTab(tab.id))}
                     className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
                       active
                         ? "border-slate-900 text-slate-900"

@@ -242,21 +242,25 @@ export default function PricingPage() {
                   <div className="flex items-start gap-2.5">
                     <Clock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                     <div>
-                      <div className="font-extrabold text-emerald-900">
-                        Gói hiện tại của bạn: {PLANS[currentTier].name}
-                        {profile.planExpiresAt && (
-                          <span className="ml-2 rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
-                            {
-                              inferPlanCycleInfo(
-                                profile.planStartedAt,
-                                profile.planExpiresAt
-                              ).label
-                            }
-                          </span>
-                        )}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-extrabold text-emerald-900">
+                        <span>
+                          Gói hiện tại của bạn: {PLANS[currentTier].name}
+                          {profile.planExpiresAt && (
+                            <span className="ml-1.5 whitespace-nowrap font-bold text-emerald-800">
+                              (
+                              {
+                                inferPlanCycleInfo(
+                                  profile.planStartedAt,
+                                  profile.planExpiresAt
+                                ).label
+                              }
+                              )
+                            </span>
+                          )}
+                        </span>
                         {expiryEval?.msRemaining !== null &&
                           expiryEval?.msRemaining !== undefined && (
-                            <span className="ml-2 rounded-full bg-emerald-200/80 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+                            <span className="inline-flex shrink-0 whitespace-nowrap rounded-full bg-emerald-200/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
                               Còn {formatRemainingDurationVn(expiryEval.msRemaining)}
                             </span>
                           )}

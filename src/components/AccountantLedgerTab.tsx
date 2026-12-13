@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -59,6 +59,259 @@ function formatPctVi(ratio: number): string {
   return `${(ratio * 100).toFixed(2).replace(".", ",")}%`;
 }
 
+interface LedgerOrderRowProps {
+  order: ReconciledOrder;
+  visibleColumns: readonly ColumnDef[];
+  isChecked: boolean;
+  onToggleSelect: (orderId: string) => void;
+  onSelectOrder?: (order: ReconciledOrder) => void;
+}
+
+const LedgerOrderRow = React.memo(function LedgerOrderRow({
+  order,
+  visibleColumns,
+  isChecked,
+  onToggleSelect,
+  onSelectOrder,
+}: LedgerOrderRowProps) {
+  const isUnderpaid =
+    order.orderStatus === "completed" &&
+    order.gmv > 0 &&
+    order.payoutDiscrepancy >= 1000;
+  const isOverpaid = order.payoutDiscrepancy <= -1000;
+  const rowBg = isChecked
+    ? "bg-sky-50/70"
+    : isUnderpaid
+      ? "bg-rose-50/40"
+      : "bg-white hover:bg-slate-50/90";
+  const stickyBg = isChecked
+    ? "bg-sky-50"
+    : isUnderpaid
+      ? "bg-rose-50/80"
+      : "bg-white group-hover:bg-slate-50";
+
+  const statusPill =
+    order.orderStatus === "completed"
+      ? { label: "Thành công", cls: "bg-emerald-600 text-white" }
+      : order.orderStatus === "returned"
+        ? { label: "Hoàn hàng", cls: "bg-rose-600 text-white" }
+        : order.orderStatus === "adjustment"
+          ? { label: "Điều chỉnh", cls: "bg-indigo-600 text-white" }
+          : { label: "Đã hủy", cls: "bg-slate-500 text-white" };
+
+  const settledPill =
+    order.settlementDate || order.orderStatus !== "cancelled"
+      ? {
+          label: "Đã thanh toán",
+          cls: "border border-sky-200 bg-sky-50 text-sky-700",
+        }
+      : {
+          label: "Chờ quyết toán",
+          cls: "border border-amber-200 bg-amber-50 text-amber-800",
+        };
+
+  return (
+    <tr className={`group ${rowBg}`}>
+      {/* Sticky Left Column: Checkbox + [1] Order ID (crisp border instead of per-cell blur shadow) */}
+      <td
+        className={`sticky left-0 z-10 border-r-2 border-slate-200/90 px-3 py-2.5 align-middle ${stickyBg}`}
+      >
+        <div className="flex items-start gap-2.5">
+          <input
+            type="checkbox"
+            checked={isChecked}
+            onChange={() => onToggleSelect(order.orderId)}
+            aria-label={`Chọn đơn ${order.orderId}`}
+            className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
+          />
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={() => onSelectOrder?.(order)}
+              className="inline-flex items-center gap-1 text-left font-mono text-xs font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400"
+            >
+              <span>{order.orderId}</span>
+              {order.hasActionableFlag && (
+                <AlertTriangle className="h-3 w-3 shrink-0 text-rose-600" />
+              )}
+            </button>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+              <span className="max-w-[110px] truncate font-medium">
+                {order.skuCode}
+              </span>
+              <span>•</span>
+              <span className="tabular-nums">
+                {order.settlementDate || order.orderDate || "N/A"}
+              </span>
+            </div>
+          </div>
+        </div>
+      </td>
+
+      {/* Dynamic Financial Columns [5]..[19] */}
+      {visibleColumns.map((col) => {
+        const val = col.getValue(order);
+
+        if (col.id === "netPayout") {
+          return (
+            <td
+              key={col.id}
+              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-bold tabular-nums ${
+                val < 0 ? "text-rose-600" : "text-emerald-600"
+              }`}
+            >
+              {val === 0 ? "0" : formatCompactNumber(val)}
+            </td>
+          );
+        }
+
+        if (col.id === "expectedNetPayout") {
+          return (
+            <td
+              key={col.id}
+              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-800 tabular-nums"
+            >
+              {val === 0 ? "0" : formatCompactNumber(val)}
+            </td>
+          );
+        }
+
+        if (col.id === "payoutDiscrepancy") {
+          return (
+            <td
+              key={col.id}
+              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums"
+            >
+              {isUnderpaid ? (
+                <span className="inline-block rounded-md bg-rose-100 px-2 py-0.5 font-extrabold text-rose-800">
+                  +{formatCompactNumber(val)}
+                </span>
+              ) : isOverpaid ? (
+                <span className="inline-block rounded-md bg-sky-100 px-2 py-0.5 font-bold text-sky-800">
+                  {formatCompactNumber(val)}
+                </span>
+              ) : val !== 0 ? (
+                <span className="text-[11px] text-slate-400">
+                  {val > 0
+                    ? `+${formatCompactNumber(val)}`
+                    : formatCompactNumber(val)}
+                </span>
+              ) : (
+                <span className="text-slate-300">–</span>
+              )}
+            </td>
+          );
+        }
+
+        if (col.id === "shippingDiff") {
+          return (
+            <td
+              key={col.id}
+              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
+                val < 0
+                  ? "font-semibold text-rose-700"
+                  : val > 0
+                    ? "text-emerald-700"
+                    : "text-slate-300"
+              }`}
+            >
+              {val === 0 ? "–" : formatCompactNumber(val)}
+            </td>
+          );
+        }
+
+        if (col.id === "totalCogs") {
+          const missingCogs =
+            order.orderStatus === "completed" && order.cogsUnit === null;
+          return (
+            <td
+              key={col.id}
+              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums text-slate-700"
+            >
+              {missingCogs ? (
+                <span
+                  title="Chưa nhập giá vốn cho SKU này ở Tab 3"
+                  className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
+                >
+                  Chưa nhập
+                </span>
+              ) : val === 0 ? (
+                <span className="text-slate-300">–</span>
+              ) : (
+                formatCompactNumber(val)
+              )}
+            </td>
+          );
+        }
+
+        if (col.id === "gmv") {
+          return (
+            <td
+              key={col.id}
+              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-900 tabular-nums"
+            >
+              {val === 0 ? (
+                <span className="text-slate-300">–</span>
+              ) : (
+                formatCompactNumber(val)
+              )}
+            </td>
+          );
+        }
+
+        return (
+          <td
+            key={col.id}
+            className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
+              val === 0 ? "text-slate-300" : "text-slate-700"
+            }`}
+          >
+            {val === 0 ? "–" : formatCompactNumber(val)}
+          </td>
+        );
+      })}
+
+      {/* [20] Net Profit + Stacked % Margin */}
+      <td className="whitespace-nowrap border-r border-slate-100 px-3 py-2 text-right tabular-nums">
+        <div
+          className={`font-bold ${
+            order.netProfit < 0 ? "text-rose-600" : "text-slate-900"
+          }`}
+        >
+          {order.netProfit === 0 ? "0" : formatCompactNumber(order.netProfit)}
+        </div>
+        <div
+          className={`text-[10px] font-semibold ${
+            order.netProfit < 0 ? "text-rose-500" : "text-slate-400"
+          }`}
+        >
+          {order.gmv > 0
+            ? formatPctVi(order.profitMargin)
+            : order.orderStatus === "adjustment"
+              ? "Ngoài đơn"
+              : "—"}
+        </div>
+      </td>
+
+      {/* [21] Two Stacked Status Pills */}
+      <td className="whitespace-nowrap px-3 py-2 text-center">
+        <div className="inline-flex min-w-[92px] flex-col items-center gap-1">
+          <span
+            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-bold ${statusPill.cls}`}
+          >
+            {statusPill.label}
+          </span>
+          <span
+            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-semibold ${settledPill.cls}`}
+          >
+            {settledPill.label}
+          </span>
+        </div>
+      </td>
+    </tr>
+  );
+});
+
 export function AccountantLedgerTab({
   platform,
   orders,
@@ -67,6 +320,7 @@ export function AccountantLedgerTab({
   onSelectOrder,
 }: AccountantLedgerTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filter, setFilter] = useState<LedgerFilter>("all");
   const [hideZeroColumns, setHideZeroColumns] = useState(true);
   const [page, setPage] = useState(1);
@@ -239,7 +493,7 @@ export function AccountantLedgerTab({
 
   // Filtered orders
   const filteredOrders = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     return orders.filter((o) => {
       if (filter === "mismatch" && Math.abs(o.payoutDiscrepancy) < 1000)
         return false;
@@ -264,12 +518,12 @@ export function AccountantLedgerTab({
       }
       return true;
     });
-  }, [orders, filter, searchQuery]);
+  }, [orders, filter, deferredSearchQuery]);
 
   // Reset page & prune stale selected IDs when dataset/filter changes
   useEffect(() => {
     setPage(1);
-  }, [filter, searchQuery, orders]);
+  }, [filter, deferredSearchQuery, orders]);
 
   useEffect(() => {
     const validIds = new Set(orders.map((o) => o.orderId));
@@ -349,11 +603,15 @@ export function AccountantLedgerTab({
   }, [filteredOrders, page]);
 
   const selectedOrders = useMemo(
-    () => orders.filter((o) => selectedIds.has(o.orderId)),
+    () =>
+      selectedIds.size === 0
+        ? []
+        : orders.filter((o) => selectedIds.has(o.orderId)),
     [orders, selectedIds]
   );
 
   const selectedTotals = useMemo(() => {
+    if (selectedOrders.length === 0) return { payout: 0, leak: 0 };
     let payout = 0;
     let leak = 0;
     for (const o of selectedOrders) {
@@ -379,14 +637,14 @@ export function AccountantLedgerTab({
     });
   };
 
-  const toggleSelectOne = (orderId: string) => {
+  const toggleSelectOne = useCallback((orderId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(orderId)) next.delete(orderId);
       else next.add(orderId);
       return next;
     });
-  };
+  }, []);
 
   const selectAllFiltered = () => {
     setSelectedIds(new Set(filteredOrders.map((o) => o.orderId)));
@@ -776,14 +1034,14 @@ export function AccountantLedgerTab({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto [contain:layout_style]">
             <table className="w-full border-collapse text-xs">
               <thead>
                 {/* Row 1: Column Labels + Formula ? icons */}
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700">
                   <th
                     rowSpan={2}
-                    className="sticky left-0 z-20 border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left align-middle shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]"
+                    className="sticky left-0 z-20 border-r-2 border-slate-200/90 bg-slate-50 px-3 py-2.5 text-left align-middle"
                   >
                     <div className="flex items-center gap-2.5 min-w-[168px]">
                       <input
@@ -916,261 +1174,22 @@ export function AccountantLedgerTab({
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {pagedOrders.map((order) => {
-                  const isChecked = selectedIds.has(order.orderId);
-                  const isUnderpaid =
-                    order.orderStatus === "completed" &&
-                    order.gmv > 0 &&
-                    order.payoutDiscrepancy >= 1000;
-                  const isOverpaid = order.payoutDiscrepancy <= -1000;
-                  const rowBg = isChecked
-                    ? "bg-sky-50/70"
-                    : isUnderpaid
-                      ? "bg-rose-50/40"
-                      : "bg-white hover:bg-slate-50/90";
-                  const stickyBg = isChecked
-                    ? "bg-sky-50"
-                    : isUnderpaid
-                      ? "bg-rose-50/80"
-                      : "bg-white group-hover:bg-slate-50";
-
-                  const statusPill =
-                    order.orderStatus === "completed"
-                      ? { label: "Thành công", cls: "bg-emerald-600 text-white" }
-                      : order.orderStatus === "returned"
-                        ? { label: "Hoàn hàng", cls: "bg-rose-600 text-white" }
-                        : order.orderStatus === "adjustment"
-                          ? { label: "Điều chỉnh", cls: "bg-indigo-600 text-white" }
-                          : { label: "Đã hủy", cls: "bg-slate-500 text-white" };
-
-                  const settledPill =
-                    order.settlementDate || order.orderStatus !== "cancelled"
-                      ? {
-                          label: "Đã thanh toán",
-                          cls: "border border-sky-200 bg-sky-50 text-sky-700",
-                        }
-                      : {
-                          label: "Chờ quyết toán",
-                          cls: "border border-amber-200 bg-amber-50 text-amber-800",
-                        };
-
-                  return (
-                    <tr
-                      key={order.orderId}
-                      className={`group transition ${rowBg}`}
-                    >
-                      {/* Sticky Left Column: Checkbox + [1] Order ID */}
-                      <td
-                        className={`sticky left-0 z-10 border-r border-slate-200 px-3 py-2.5 align-middle shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] ${stickyBg}`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleSelectOne(order.orderId)}
-                            aria-label={`Chọn đơn ${order.orderId}`}
-                            className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
-                          />
-                          <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => onSelectOrder?.(order)}
-                              className="inline-flex items-center gap-1 text-left font-mono text-xs font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400"
-                            >
-                              <span>{order.orderId}</span>
-                              {order.hasActionableFlag && (
-                                <AlertTriangle className="h-3 w-3 shrink-0 text-rose-600" />
-                              )}
-                            </button>
-                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-                              <span className="max-w-[110px] truncate font-medium">
-                                {order.skuCode}
-                              </span>
-                              <span>•</span>
-                              <span className="tabular-nums">
-                                {order.settlementDate || order.orderDate || "N/A"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Dynamic Financial Columns [5]..[19] */}
-                      {visibleColumns.map((col) => {
-                        const val = col.getValue(order);
-
-                        if (col.id === "netPayout") {
-                          return (
-                            <td
-                              key={col.id}
-                              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-bold tabular-nums ${
-                                val < 0
-                                  ? "text-rose-600"
-                                  : "text-emerald-600"
-                              }`}
-                            >
-                              {val === 0 ? "0" : formatCompactNumber(val)}
-                            </td>
-                          );
-                        }
-
-                        if (col.id === "expectedNetPayout") {
-                          return (
-                            <td
-                              key={col.id}
-                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-800 tabular-nums"
-                            >
-                              {val === 0 ? "0" : formatCompactNumber(val)}
-                            </td>
-                          );
-                        }
-
-                        if (col.id === "payoutDiscrepancy") {
-                          return (
-                            <td
-                              key={col.id}
-                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums"
-                            >
-                              {isUnderpaid ? (
-                                <span className="inline-block rounded-md bg-rose-100 px-2 py-0.5 font-extrabold text-rose-800">
-                                  +{formatCompactNumber(val)}
-                                </span>
-                              ) : isOverpaid ? (
-                                <span className="inline-block rounded-md bg-sky-100 px-2 py-0.5 font-bold text-sky-800">
-                                  {formatCompactNumber(val)}
-                                </span>
-                              ) : val !== 0 ? (
-                                <span className="text-[11px] text-slate-400">
-                                  {val > 0 ? `+${formatCompactNumber(val)}` : formatCompactNumber(val)}
-                                </span>
-                              ) : (
-                                <span className="text-slate-300">–</span>
-                              )}
-                            </td>
-                          );
-                        }
-
-                        if (col.id === "shippingDiff") {
-                          return (
-                            <td
-                              key={col.id}
-                              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
-                                val < 0
-                                  ? "font-semibold text-rose-700"
-                                  : val > 0
-                                    ? "text-emerald-700"
-                                    : "text-slate-300"
-                              }`}
-                            >
-                              {val === 0 ? "–" : formatCompactNumber(val)}
-                            </td>
-                          );
-                        }
-
-                        if (col.id === "totalCogs") {
-                          const missingCogs =
-                            order.orderStatus === "completed" &&
-                            order.cogsUnit === null;
-                          return (
-                            <td
-                              key={col.id}
-                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums text-slate-700"
-                            >
-                              {missingCogs ? (
-                                <span
-                                  title="Chưa nhập giá vốn cho SKU này ở Tab 3"
-                                  className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
-                                >
-                                  Chưa nhập
-                                </span>
-                              ) : val === 0 ? (
-                                <span className="text-slate-300">–</span>
-                              ) : (
-                                formatCompactNumber(val)
-                              )}
-                            </td>
-                          );
-                        }
-
-                        if (col.id === "gmv") {
-                          return (
-                            <td
-                              key={col.id}
-                              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-900 tabular-nums"
-                            >
-                              {val === 0 ? (
-                                <span className="text-slate-300">–</span>
-                              ) : (
-                                formatCompactNumber(val)
-                              )}
-                            </td>
-                          );
-                        }
-
-                        return (
-                          <td
-                            key={col.id}
-                            className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
-                              val === 0 ? "text-slate-300" : "text-slate-700"
-                            }`}
-                          >
-                            {val === 0 ? "–" : formatCompactNumber(val)}
-                          </td>
-                        );
-                      })}
-
-                      {/* [20] Net Profit + Stacked % Margin */}
-                      <td className="whitespace-nowrap border-r border-slate-100 px-3 py-2 text-right tabular-nums">
-                        <div
-                          className={`font-bold ${
-                            order.netProfit < 0
-                              ? "text-rose-600"
-                              : "text-slate-900"
-                          }`}
-                        >
-                          {order.netProfit === 0
-                            ? "0"
-                            : formatCompactNumber(order.netProfit)}
-                        </div>
-                        <div
-                          className={`text-[10px] font-semibold ${
-                            order.netProfit < 0
-                              ? "text-rose-500"
-                              : "text-slate-400"
-                          }`}
-                        >
-                          {order.gmv > 0
-                            ? formatPctVi(order.profitMargin)
-                            : order.orderStatus === "adjustment"
-                              ? "Ngoài đơn"
-                              : "—"}
-                        </div>
-                      </td>
-
-                      {/* [21] Two Stacked Status Pills */}
-                      <td className="whitespace-nowrap px-3 py-2 text-center">
-                        <div className="inline-flex flex-col items-center gap-1 min-w-[92px]">
-                          <span
-                            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-bold ${statusPill.cls}`}
-                          >
-                            {statusPill.label}
-                          </span>
-                          <span
-                            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-semibold ${settledPill.cls}`}
-                          >
-                            {settledPill.label}
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {pagedOrders.map((order) => (
+                  <LedgerOrderRow
+                    key={order.orderId}
+                    order={order}
+                    visibleColumns={visibleColumns}
+                    isChecked={selectedIds.has(order.orderId)}
+                    onToggleSelect={toggleSelectOne}
+                    onSelectOrder={onSelectOrder}
+                  />
+                ))}
               </tbody>
 
               {/* Summary Footer Row across ALL filtered orders */}
               <tfoot>
                 <tr className="border-t-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900">
-                  <td className="sticky left-0 z-10 border-r border-slate-200 bg-slate-100 px-3 py-3 text-left shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]">
+                  <td className="sticky left-0 z-10 border-r-2 border-slate-200/90 bg-slate-100 px-3 py-3 text-left">
                     <div className="text-[11px] uppercase tracking-wide text-slate-800">
                       TỔNG CỘNG ({filteredOrders.length.toLocaleString("vi-VN")} đơn)
                     </div>

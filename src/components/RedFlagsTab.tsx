@@ -22,6 +22,7 @@ import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
 import { PaginationBar } from "@/components/PaginationBar";
 
 const FLAGS_PAGE_SIZE = 30;
+const OVERDUE_PAGE_SIZE = 20;
 import type {
   FlagCode,
   FlagSeverity,
@@ -72,6 +73,7 @@ export function RedFlagsTab({
 }: RedFlagsTabProps) {
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>("ALL");
   const [page, setPage] = useState(1);
+  const [overduePage, setOverduePage] = useState(1);
   const [copied, setCopied] = useState(false);
   const [copiedOverdue, setCopiedOverdue] = useState(false);
 
@@ -81,6 +83,26 @@ export function RedFlagsTab({
 
   const hasTicketTracking = Boolean(ticketStatusByOrderId);
   const overdueOrders = unsettledResult?.overdueOrders ?? [];
+
+  useEffect(() => {
+    setOverduePage(1);
+  }, [overdueOrders]);
+
+  const pagedOverdueOrders = useMemo(() => {
+    const start = (overduePage - 1) * OVERDUE_PAGE_SIZE;
+    return overdueOrders.slice(start, start + OVERDUE_PAGE_SIZE);
+  }, [overdueOrders, overduePage]);
+
+  // Single-pass O(N) count for all filter pills (avoids 7x .filter() on every render)
+  const flagCountsByCode = useMemo(() => {
+    const counts: Record<string, number> = { ALL: flaggedOrders.length };
+    for (const o of flaggedOrders) {
+      for (const f of o.flags) {
+        counts[f.code] = (counts[f.code] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [flaggedOrders]);
 
   const visibleOrders = useMemo(() => {
     if (selectedFilter === "ADJUSTMENTS") return adjustmentOrders;
@@ -229,7 +251,7 @@ export function RedFlagsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-rose-100">
-                {overdueOrders.map((item) => (
+                {pagedOverdueOrders.map((item) => (
                   <tr key={item.orderId} className="hover:bg-rose-50/40">
                     <td className="px-4 py-2.5 font-mono font-bold text-slate-900">
                       {item.orderId}
@@ -262,6 +284,13 @@ export function RedFlagsTab({
                 ))}
               </tbody>
             </table>
+            <PaginationBar
+              currentPage={overduePage}
+              totalItems={overdueOrders.length}
+              pageSize={OVERDUE_PAGE_SIZE}
+              itemUnit="đơn bị giam"
+              onPageChange={setOverduePage}
+            />
           </div>
         </div>
       )}
@@ -303,12 +332,7 @@ export function RedFlagsTab({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {FILTER_OPTIONS.map((opt) => {
-              const count =
-                opt.code === "ALL"
-                  ? flaggedOrders.length
-                  : flaggedOrders.filter((o) =>
-                      o.flags.some((f) => f.code === opt.code)
-                    ).length;
+              const count = flagCountsByCode[opt.code] ?? 0;
 
               const active = selectedFilter === opt.code;
               return (
@@ -372,7 +396,7 @@ export function RedFlagsTab({
       {/* Table of Flagged / Adjustment Orders */}
       {visibleOrders.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto [contain:layout_style]">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                 <tr>
@@ -397,11 +421,11 @@ export function RedFlagsTab({
                     <tr
                       key={order.orderId}
                       onClick={() => onSelectOrder?.(order)}
-                      className={`transition ${
+                      className={
                         onSelectOrder
                           ? "cursor-pointer hover:bg-rose-50/40"
                           : "hover:bg-rose-50/30"
-                      }`}
+                      }
                     >
                       <td className="px-4 py-3 font-mono font-semibold text-slate-900">
                         <div className="flex items-center gap-1.5">
