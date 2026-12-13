@@ -832,6 +832,40 @@ export async function deleteShop(shopId: string): Promise<void> {
   sessionsCache = null;
 }
 
+export async function updateShopCustomColumnMap(
+  shopId: string,
+  customMap: Partial<ColumnMapping>
+): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const shops = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    const next = shops.map((s) =>
+      s.id === shopId ? { ...s, customColumnMap: customMap } : s
+    );
+    safeWriteJson(LOCAL_SHOPS_KEY, next);
+    shopsCache = { value: next, fetchedAt: Date.now() };
+    return;
+  }
+
+  const { error } = await supabase
+    .from("shops")
+    .update({ custom_column_map: customMap })
+    .eq("id", shopId);
+
+  if (error) {
+    throw new Error(`Không thể lưu mẫu cột cho gian hàng: ${error.message}`);
+  }
+
+  if (shopsCache?.value) {
+    shopsCache = {
+      value: shopsCache.value.map((s) =>
+        s.id === shopId ? { ...s, customColumnMap: customMap } : s
+      ),
+      fetchedAt: Date.now(),
+    };
+  }
+}
+
 export async function getShopById(shopId: string): Promise<ShopRecord | null> {
   const cached = shopsCache?.value.find((s) => s.id === shopId);
   if (cached) return cached;

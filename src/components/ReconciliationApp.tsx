@@ -39,8 +39,13 @@ import {
   peekCachedProfile,
   peekCachedShops,
   saveAuditSession,
+  updateShopCustomColumnMap,
   upsertShopSkuCosts,
 } from "@/lib/db/audit-service";
+import {
+  applySavedShopColumnMap,
+  serializeShopColumnMap,
+} from "@/lib/parsers/column-mapper-helpers";
 import type { ShopRecord, UserProfile } from "@/lib/db/types";
 import type {
   ColumnMapping,
@@ -307,11 +312,18 @@ export function ReconciliationApp() {
         return;
       }
 
+      const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
+      const { mapping: resolvedMapping } = applySavedShopColumnMap(
+        parsed.suggestedMapping,
+        activeShop?.customColumnMap,
+        parsed.headers
+      );
+
       setParserMod(commonMod);
       setRawBuffer(bytes);
       setPreview(parsed);
       setSelectedPlatform(parsed.detectedPlatform);
-      setMapping(parsed.suggestedMapping);
+      setMapping(resolvedMapping);
       setActiveTab("cashflow");
 
       if (sampleCostsToInject) {
@@ -319,8 +331,11 @@ export function ReconciliationApp() {
         setAdSpend(250000);
       }
 
-      const m = parsed.suggestedMapping;
-      if (!m.orderId || !m.gmv || !m.netPayout) {
+      if (
+        !resolvedMapping.orderId ||
+        !resolvedMapping.gmv ||
+        !resolvedMapping.netPayout
+      ) {
         setShowMapper(true);
       }
     } catch (err) {
@@ -403,8 +418,14 @@ export function ReconciliationApp() {
       selectedPlatform,
       sheetName
     );
+    const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
+    const { mapping: resolvedMapping } = applySavedShopColumnMap(
+      reparsed.suggestedMapping,
+      activeShop?.customColumnMap,
+      reparsed.headers
+    );
     setPreview(reparsed);
-    setMapping(reparsed.suggestedMapping);
+    setMapping(resolvedMapping);
     setSavedSessionId(null);
   };
 
@@ -1034,6 +1055,29 @@ export function ReconciliationApp() {
           mapping={mapping}
           onChangeMapping={setMapping}
           onChangeSheet={(s) => void handleChangeSheet(s)}
+          onResetSuggested={() => setMapping(preview.suggestedMapping)}
+          onChooseAnotherFile={() => {
+            setShowMapper(false);
+            handleReset();
+          }}
+          selectedShopName={
+            shops.find((s) => s.id === selectedShopId)?.name ?? null
+          }
+          onSaveShopTemplate={
+            selectedShopId
+              ? async (nextMapping) => {
+                  const serialized = serializeShopColumnMap(nextMapping);
+                  await updateShopCustomColumnMap(selectedShopId, serialized);
+                  setShops((prev) =>
+                    prev.map((s) =>
+                      s.id === selectedShopId
+                        ? { ...s, customColumnMap: serialized }
+                        : s
+                    )
+                  );
+                }
+              : undefined
+          }
           onClose={() => setShowMapper(false)}
         />
       )}
