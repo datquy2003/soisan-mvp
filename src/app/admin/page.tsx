@@ -669,7 +669,7 @@ export default function AdminDashboardPage() {
                                     <option value="">
                                       ⚡ Đổi gói / Cấp chu kỳ mới...
                                     </option>
-                                    <optgroup label="Cấp gói PRO (3 shop + Excel 4 Sheet)">
+                                    <optgroup label="Cấp gói PRO (5 shop + Excel 4 Sheet)">
                                       <option value="pro:1">
                                         + Cấp PRO — 1 tháng
                                       </option>

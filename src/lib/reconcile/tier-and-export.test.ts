@@ -23,7 +23,7 @@ describe("Tier Quotas & Agency Export Features", () => {
     expect(PLANS.free.canConsolidatedExport).toBe(false);
     expect(PLANS.free.canWhiteLabelExport).toBe(false);
 
-    expect(PLANS.pro.maxShops).toBe(3);
+    expect(PLANS.pro.maxShops).toBe(5);
     expect(PLANS.pro.monthlyOrderLimit).toBeGreaterThan(10000);
     expect(PLANS.pro.canConsolidatedExport).toBe(false);
 

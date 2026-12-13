@@ -741,7 +741,7 @@ export async function createShop(
     throw new Error("Vui lòng nhập tên Shop.");
   }
 
-  // Enforce maxShops tier quota (Free: 1, Pro: 3, Agency: 15)
+  // Enforce maxShops tier quota (Free: 1, Pro: 5, Agency: 15)
   const [profile, existingShops] = await Promise.all([
     getCurrentProfile(),
     listShops({ forceRefresh: true }),
@@ -752,7 +752,7 @@ export async function createShop(
 
   if (existingShops.length >= maxShops) {
     throw new Error(
-      `Gói ${PLANS[tier].name} chỉ hỗ trợ tối đa ${maxShops} gian hàng. Vui lòng nâng cấp lên gói Pro (3 shop) hoặc Agency (15 shop) để thêm gian hàng mới.`
+      `Gói ${PLANS[tier].name} chỉ hỗ trợ tối đa ${maxShops} gian hàng. Vui lòng nâng cấp lên gói Pro (${PLANS.pro.maxShops} shop) hoặc Agency (${PLANS.agency.maxShops} shop) để thêm gian hàng mới.`
     );
   }
 

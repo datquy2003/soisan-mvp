@@ -67,7 +67,7 @@ describe("Role & Tier Feature Matrix Enforcement (Guest / Free / Pro / Agency / 
     expect(canAccessPlanFeature("pro", "user", "canExportAccountantExcel")).toBe(true);
     expect(canAccessPlanFeature("pro", "user", "canConsolidatedExport")).toBe(false);
     expect(canAccessPlanFeature("pro", "user", "canWhiteLabelExport")).toBe(false);
-    expect(PLANS.pro.maxShops).toBe(3);
+    expect(PLANS.pro.maxShops).toBe(5);
     expect(PLANS.pro.priceVnd).toBe(100000);
   });
 

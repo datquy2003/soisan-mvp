@@ -65,7 +65,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     name: "Chủ Shop (Pro)",
     priceVnd: 100000,
     monthlyOrderLimit: 999999,
-    maxShops: 3,
+    maxShops: 5,
     maxSavedSessions: 999999,
     canSaveShopSkuCogs: true,
     canTrackTicketStatus: true,
@@ -77,7 +77,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     features: [
       "Không giới hạn số đơn & số kỳ lưu lịch sử Cloud",
       "Bắt đơn giao xong bị giam tiền quá 15 ngày (không giới hạn đơn)",
-      "Quản lý tối đa 3 gian hàng độc lập (Shopee + TikTok)",
+      "Quản lý tối đa 5 gian hàng độc lập (Shopee + TikTok)",
       "Lưu riêng Bảng giá vốn SKU cho từng gian hàng",
       "Theo dõi tiến độ Ticket hoàn tiền (Đã gửi / Đã hoàn)",
       "Xuất file Excel 4 Sheet chuẩn gửi Kế toán",
