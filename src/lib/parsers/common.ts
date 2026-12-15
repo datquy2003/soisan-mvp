@@ -211,6 +211,20 @@ function selectBestSheet(
   return sheetNames[0];
 }
 
+/**
+ * Converts a 0-based column index into standard Excel column letters (0 -> A, 1 -> B, 25 -> Z, 26 -> AA).
+ */
+export function indexToExcelColumnLetter(index: number): string {
+  let n = Math.max(0, Math.floor(index));
+  let letters = "";
+  while (true) {
+    letters = String.fromCharCode(65 + (n % 26)) + letters;
+    n = Math.floor(n / 26) - 1;
+    if (n < 0) break;
+  }
+  return letters;
+}
+
 export function parseExcelWorkbook(
   data: ArrayBuffer | Uint8Array,
   fileName: string,
@@ -266,7 +280,7 @@ export function parseExcelWorkbook(
 
   const headerRow = (matrix[bestRowIdx] || []).map((c, idx) => {
     const text = String(c ?? "").trim();
-    return text || `Column_${idx + 1}`;
+    return text || `Cột ${indexToExcelColumnLetter(idx)} (trống tiêu đề)`;
   });
 
   // Deduplicate identical header names safely

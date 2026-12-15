@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
+import {
+  indexToExcelColumnLetter,
+  parseExcelWorkbook,
+} from "@/lib/parsers/common";
 import {
   ADVANCED_MAPPER_FIELDS,
   applySavedShopColumnMap,
@@ -127,5 +132,28 @@ describe("Column Mapper Helpers", () => {
       gmv: "Tong_Tien_Hang",
       netPayout: "Payout",
     });
+  });
+
+  it("names empty Excel header cells using Vietnamese Excel column letters instead of Column_N", () => {
+    expect(indexToExcelColumnLetter(0)).toBe("A");
+    expect(indexToExcelColumnLetter(1)).toBe("B");
+    expect(indexToExcelColumnLetter(25)).toBe("Z");
+    expect(indexToExcelColumnLetter(26)).toBe("AA");
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Mã đơn hàng", "", "Giá sản phẩm", "Tổng tiền đã thanh toán"],
+      ["ORD001", "Ghi chú thêm", 200000, 165000],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Orders");
+    const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const preview = parseExcelWorkbook(new Uint8Array(bytes), "orders.xlsx", "shopee");
+    expect(preview.headers).toEqual([
+      "Mã đơn hàng",
+      "Cột B (trống tiêu đề)",
+      "Giá sản phẩm",
+      "Tổng tiền đã thanh toán",
+    ]);
   });
 });
