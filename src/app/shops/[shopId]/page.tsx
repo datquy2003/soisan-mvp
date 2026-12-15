@@ -12,6 +12,9 @@ import {
   Plus,
   Upload,
   Trash2,
+  Pencil,
+  Check,
+  X,
   AlertOctagon,
   TrendingUp,
   CheckCircle2,
@@ -31,14 +34,17 @@ import {
   peekCachedShopById,
   peekCachedShopSessions,
   peekCachedShopSkuRows,
+  updateShop,
   upsertShopSkuCosts,
   type ShopSkuCostRow,
 } from "@/lib/db/audit-service";
+import { MAX_SHOP_NAME_LENGTH } from "@/lib/db/shop-helpers";
 import type {
   AuditSessionRecord,
   ShopRecord,
   UserProfile,
 } from "@/lib/db/types";
+import type { Platform } from "@/lib/reconcile/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 
@@ -75,6 +81,13 @@ export default function ShopDetailPage() {
   const [newCostPrice, setNewCostPrice] = useState("");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Inline shop rename & platform switch state
+  const [isEditingShop, setIsEditingShop] = useState(false);
+  const [editShopName, setEditShopName] = useState("");
+  const [editShopPlatform, setEditShopPlatform] = useState<Platform>("shopee");
+  const [savingShopEdit, setSavingShopEdit] = useState(false);
+  const [editShopError, setEditShopError] = useState<string | null>(null);
 
   const loadData = useCallback(
     async (force = false) => {
@@ -181,6 +194,62 @@ export default function ShopDetailPage() {
     setSessions((prev) => prev.filter((s) => s.id !== sessionId));
   };
 
+  const handleStartEditShop = () => {
+    if (!shop) return;
+    setEditShopName(shop.name);
+    setEditShopPlatform(shop.platform);
+    setEditShopError(null);
+    setIsEditingShop(true);
+  };
+
+  const handleCancelEditShop = () => {
+    setIsEditingShop(false);
+    setEditShopError(null);
+  };
+
+  const handleSaveEditShop = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!shop) return;
+    const trimmed = editShopName.trim();
+    if (!trimmed) {
+      setEditShopError("Vui lòng nhập tên gian hàng.");
+      return;
+    }
+    if (trimmed === shop.name && editShopPlatform === shop.platform) {
+      setIsEditingShop(false);
+      setEditShopError(null);
+      return;
+    }
+
+    setSavingShopEdit(true);
+    setEditShopError(null);
+    try {
+      const updated = await updateShop(
+        shop.id,
+        { name: trimmed, platform: editShopPlatform },
+        { previousPlatform: shop.platform }
+      );
+      setShop(updated);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.shopId === updated.id ? { ...s, shopName: updated.name } : s
+        )
+      );
+      setIsEditingShop(false);
+      flashNotice(
+        `Đã cập nhật gian hàng "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
+      );
+    } catch (err) {
+      setEditShopError(
+        err instanceof Error
+          ? err.message
+          : "Không thể cập nhật thông tin gian hàng."
+      );
+    } finally {
+      setSavingShopEdit(false);
+    }
+  };
+
   const totalGmv = sessions.reduce((s, r) => s + r.totalGmv, 0);
   const totalProfit = sessions.reduce((s, r) => s + r.totalNetProfit, 0);
   const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
@@ -232,34 +301,135 @@ export default function ShopDetailPage() {
           <>
             {/* Shop Header */}
             <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-bold text-white ${
-                      shop.platform === "shopee"
-                        ? "bg-orange-600"
-                        : "bg-slate-900"
-                    }`}
-                  >
-                    {shop.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}
-                  </span>
-                  <h1 className="text-xl font-extrabold text-slate-900">
-                    {shop.name}
-                  </h1>
+              {isEditingShop ? (
+                <form
+                  onSubmit={(e) => void handleSaveEditShop(e)}
+                  className="flex-1 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={editShopName}
+                      maxLength={MAX_SHOP_NAME_LENGTH}
+                      autoFocus
+                      disabled={savingShopEdit}
+                      onChange={(e) => setEditShopName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          handleCancelEditShop();
+                        }
+                      }}
+                      placeholder="Nhập tên gian hàng..."
+                      aria-label="Tên gian hàng"
+                      className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
+                    />
+                    <div
+                      className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
+                      role="radiogroup"
+                      aria-label="Chọn sàn thương mại điện tử"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={editShopPlatform === "shopee"}
+                        disabled={savingShopEdit}
+                        onClick={() => setEditShopPlatform("shopee")}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                          editShopPlatform === "shopee"
+                            ? "bg-orange-600 text-white shadow-2xs"
+                            : "text-slate-600 hover:text-orange-700"
+                        }`}
+                      >
+                        Shopee VN
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={editShopPlatform === "tiktok"}
+                        disabled={savingShopEdit}
+                        onClick={() => setEditShopPlatform("tiktok")}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                          editShopPlatform === "tiktok"
+                            ? "bg-slate-900 text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        TikTok Shop VN
+                      </button>
+                    </div>
+                  </div>
+                  {editShopError && (
+                    <p className="text-xs font-semibold text-rose-600">
+                      {editShopError}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={savingShopEdit || !editShopName.trim()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {savingShopEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCancelEditShop}
+                      disabled={savingShopEdit}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Hủy
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-xs font-bold text-white ${
+                        shop.platform === "shopee"
+                          ? "bg-orange-600"
+                          : "bg-slate-900"
+                      }`}
+                    >
+                      {shop.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}
+                    </span>
+                    <h1 className="text-xl font-extrabold text-slate-900">
+                      {shop.name}
+                    </h1>
+                    <button
+                      type="button"
+                      onClick={handleStartEditShop}
+                      title="Sửa tên gian hàng hoặc chuyển đổi sàn Shopee / TikTok"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Sửa shop
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Không gian quản lý riêng: <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
+                    <strong>{sessions.length}</strong> kỳ đã đối soát
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Không gian quản lý riêng: <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
-                  <strong>{sessions.length}</strong> kỳ đã đối soát
-                </p>
-              </div>
+              )}
               <Link
                 href={`/?shopId=${encodeURIComponent(shop.id)}&platform=${shop.platform}`}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
               >
                 <FileSpreadsheet className="h-4 w-4" />
                 Tải file kỳ mới cho shop này
               </Link>
             </div>
+
+            {savedNotice && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>{savedNotice}</span>
+              </div>
+            )}
 
             {/* 3 Shop KPIs */}
             <div className="grid gap-4 sm:grid-cols-3">
@@ -435,13 +605,6 @@ export default function ShopDetailPage() {
                       Lưu SKU
                     </button>
                   </form>
-
-                  {savedNotice && (
-                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      {savedNotice}
-                    </div>
-                  )}
                 </div>
                 )}
 

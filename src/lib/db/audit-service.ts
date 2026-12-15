@@ -31,6 +31,10 @@ import {
   generatePaymentRef,
   PLANS,
 } from "@/lib/payments/vietqr";
+import {
+  getShopQuotaExceededMessage,
+  validateShopInput,
+} from "@/lib/db/shop-helpers";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
 const LOCAL_SESSIONS_KEY = "soisan_local_sessions_v1";
@@ -692,13 +696,20 @@ export async function signOutUser(opts?: {
 // ============================================================================
 // Shops & SKU Costs
 // ============================================================================
+function readLocalShops(): ShopRecord[] {
+  if (typeof window === "undefined" && shopsCache?.value) {
+    return shopsCache.value;
+  }
+  return safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+}
+
 export async function listShops(opts?: {
   forceRefresh?: boolean;
 }): Promise<ShopRecord[]> {
   ensureAuthCacheGuard();
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const local = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    const local = readLocalShops();
     shopsCache = { value: local, fetchedAt: Date.now() };
     return local;
   }
@@ -736,9 +747,9 @@ export async function createShop(
   name: string,
   platform: Platform
 ): Promise<ShopRecord> {
-  const trimmed = name.trim();
-  if (!trimmed) {
-    throw new Error("Vui lòng nhập tên Shop.");
+  const validated = validateShopInput(name, platform);
+  if (!validated.ok) {
+    throw new Error(validated.error);
   }
 
   // Enforce maxShops tier quota (Free: 1, Pro: 5, Agency: 15)
@@ -751,19 +762,17 @@ export async function createShop(
     profile?.role === "superadmin" ? 999 : PLANS[tier].maxShops;
 
   if (existingShops.length >= maxShops) {
-    throw new Error(
-      `Gói ${PLANS[tier].name} chỉ hỗ trợ tối đa ${maxShops} gian hàng. Vui lòng nâng cấp lên gói Pro (${PLANS.pro.maxShops} shop) hoặc Agency (${PLANS.agency.maxShops} shop) để thêm gian hàng mới.`
-    );
+    throw new Error(getShopQuotaExceededMessage(tier, maxShops));
   }
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const shops = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    const shops = readLocalShops();
     const created: ShopRecord = {
       id: randomId(),
       userId: "local-demo-user",
-      name: trimmed,
-      platform,
+      name: validated.name,
+      platform: validated.platform,
       customColumnMap: {},
       createdAt: new Date().toISOString(),
     };
@@ -783,8 +792,8 @@ export async function createShop(
     .from("shops")
     .insert({
       user_id: user.id,
-      name: trimmed,
-      platform,
+      name: validated.name,
+      platform: validated.platform,
       custom_column_map: {},
     })
     .select()
@@ -810,10 +819,144 @@ export async function createShop(
   return created;
 }
 
+function syncRenamedShopAcrossSessionCaches(
+  shopId: string,
+  nextName: string
+): void {
+  const now = Date.now();
+  if (sessionsCache?.value) {
+    sessionsCache = {
+      value: sessionsCache.value.map((s) =>
+        s.shopId === shopId ? { ...s, shopName: nextName } : s
+      ),
+      fetchedAt: now,
+    };
+  }
+  const cachedByShop = shopSessionsCache.get(shopId);
+  if (cachedByShop?.value) {
+    shopSessionsCache.set(shopId, {
+      value: cachedByShop.value.map((s) =>
+        s.shopId === shopId ? { ...s, shopName: nextName } : s
+      ),
+      fetchedAt: now,
+    });
+  }
+  for (const [sessionId, entry] of sessionDetailCache.entries()) {
+    if (entry.value.session.shopId === shopId) {
+      sessionDetailCache.set(sessionId, {
+        value: {
+          ...entry.value,
+          session: { ...entry.value.session, shopName: nextName },
+        },
+        fetchedAt: now,
+      });
+    }
+  }
+}
+
+export async function updateShop(
+  shopId: string,
+  payload: { name: string; platform: Platform },
+  opts?: { previousPlatform?: Platform }
+): Promise<ShopRecord> {
+  const validated = validateShopInput(payload.name, payload.platform);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const shops = readLocalShops();
+    const existing = shops.find((s) => s.id === shopId);
+    if (!existing) {
+      throw new Error("Không tìm thấy gian hàng cần cập nhật.");
+    }
+    const platformChanged = existing.platform !== validated.platform;
+    const updated: ShopRecord = {
+      ...existing,
+      name: validated.name,
+      platform: validated.platform,
+      customColumnMap: platformChanged ? {} : existing.customColumnMap,
+    };
+    const nextShops = shops.map((s) => (s.id === shopId ? updated : s));
+    safeWriteJson(LOCAL_SHOPS_KEY, nextShops);
+    shopsCache = { value: nextShops, fetchedAt: Date.now() };
+
+    // Keep local sessions' shopName in sync immediately
+    if (typeof window !== "undefined") {
+      const localSessions = safeReadJson<AuditSessionRecord[]>(
+        LOCAL_SESSIONS_KEY,
+        []
+      );
+      if (localSessions.some((s) => s.shopId === shopId)) {
+        safeWriteJson(
+          LOCAL_SESSIONS_KEY,
+          localSessions.map((s) =>
+            s.shopId === shopId ? { ...s, shopName: updated.name } : s
+          )
+        );
+      }
+    }
+    syncRenamedShopAcrossSessionCaches(shopId, updated.name);
+    return updated;
+  }
+
+  const existing = shopsCache?.value.find((s) => s.id === shopId);
+  const prevPlatform = opts?.previousPlatform ?? existing?.platform;
+  const platformChanged =
+    prevPlatform !== undefined && prevPlatform !== validated.platform;
+
+  const updateFields: {
+    name: string;
+    platform: Platform;
+    custom_column_map?: Record<string, never>;
+  } = {
+    name: validated.name,
+    platform: validated.platform,
+  };
+  if (platformChanged) {
+    updateFields.custom_column_map = {};
+  }
+
+  const { data, error } = await supabase
+    .from("shops")
+    .update(updateFields)
+    .eq("id", shopId)
+    .select()
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      error?.message ?? "Không thể cập nhật thông tin gian hàng."
+    );
+  }
+
+  const updated: ShopRecord = {
+    id: data.id,
+    userId: data.user_id,
+    name: data.name,
+    platform: data.platform,
+    customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
+    createdAt: data.created_at,
+  };
+
+  if (shopsCache?.value) {
+    const existsInCache = shopsCache.value.some((s) => s.id === shopId);
+    shopsCache = {
+      value: existsInCache
+        ? shopsCache.value.map((s) => (s.id === shopId ? updated : s))
+        : [updated, ...shopsCache.value],
+      fetchedAt: Date.now(),
+    };
+  }
+  syncRenamedShopAcrossSessionCaches(shopId, updated.name);
+  return updated;
+}
+
 export async function deleteShop(shopId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const shops = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    const shops = readLocalShops();
     const next = shops.filter((s) => s.id !== shopId);
     safeWriteJson(LOCAL_SHOPS_KEY, next);
     shopsCache = { value: next, fetchedAt: Date.now() };
@@ -838,7 +981,7 @@ export async function updateShopCustomColumnMap(
 ): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const shops = safeReadJson<ShopRecord[]>(LOCAL_SHOPS_KEY, []);
+    const shops = readLocalShops();
     const next = shops.map((s) =>
       s.id === shopId ? { ...s, customColumnMap: customMap } : s
     );
