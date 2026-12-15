@@ -34,11 +34,13 @@ import {
 interface ColumnMapperModalProps {
   preview: ParsedSheetPreview;
   mapping: ColumnMapping;
-  onChangeMapping: (next: ColumnMapping) => void;
+  /** Committed only when user clicks "Áp dụng & Tính lại" with a valid, duplicate-free mapping. */
+  onApplyMapping: (next: ColumnMapping) => void;
   onChangeSheet: (sheetName: string) => void;
-  onResetSuggested: () => void;
   onChooseAnotherFile: () => void;
   onMoveToOrderReport?: () => void;
+  /** True when newly uploaded file has not yet passed valid mapping (blocks backdrop dismissal to 0₫ screen). */
+  mustResolveBeforeClosing?: boolean;
   selectedShopName?: string | null;
   onSaveShopTemplate?: (mapping: ColumnMapping) => Promise<void>;
   onClose: () => void;
@@ -47,43 +49,52 @@ interface ColumnMapperModalProps {
 export function ColumnMapperModal({
   preview,
   mapping,
-  onChangeMapping,
+  onApplyMapping,
   onChangeSheet,
-  onResetSuggested,
   onChooseAnotherFile,
   onMoveToOrderReport,
+  mustResolveBeforeClosing = false,
   selectedShopName,
   onSaveShopTemplate,
   onClose,
 }: ColumnMapperModalProps) {
+  // Keep edits in local draft state so invalid/duplicate tweaks NEVER corrupt the report behind the modal
+  const [draftMapping, setDraftMapping] = useState<ColumnMapping>(
+    () => mapping
+  );
+
+  useEffect(() => {
+    setDraftMapping(mapping);
+  }, [mapping, preview.fileName, preview.sheetName]);
+
   const sampleValuesByHeader = useMemo(
     () => extractColumnSampleValues(preview.rawRows, preview.headers, 2),
     [preview.rawRows, preview.headers]
   );
 
   const duplicatesByHeader = useMemo(
-    () => findDuplicateMappedColumns(mapping),
-    [mapping]
+    () => findDuplicateMappedColumns(draftMapping),
+    [draftMapping]
   );
 
-  const summary = useMemo(() => getMapperSummary(mapping), [mapping]);
+  const summary = useMemo(() => getMapperSummary(draftMapping), [draftMapping]);
   const isLikelyOrderList = useMemo(
-    () => looksLikeOrderListReport(mapping),
-    [mapping]
+    () => looksLikeOrderListReport(draftMapping),
+    [draftMapping]
   );
 
   const advancedMatchedCount = useMemo(
-    () => ADVANCED_MAPPER_FIELDS.filter((f) => Boolean(mapping[f])).length,
-    [mapping]
+    () => ADVANCED_MAPPER_FIELDS.filter((f) => Boolean(draftMapping[f])).length,
+    [draftMapping]
   );
 
   const hasAdvancedDuplicate = useMemo(
     () =>
       ADVANCED_MAPPER_FIELDS.some((f) => {
-        const h = mapping[f];
+        const h = draftMapping[f];
         return Boolean(h && duplicatesByHeader[h]);
       }),
-    [mapping, duplicatesByHeader]
+    [draftMapping, duplicatesByHeader]
   );
 
   const [showAdvanced, setShowAdvanced] = useState<boolean>(
@@ -99,13 +110,30 @@ export function ColumnMapperModal({
     }
   }, [hasAdvancedDuplicate]);
 
+  const handleDismiss = () => {
+    if (savingTemplate) return;
+    if (mustResolveBeforeClosing) {
+      // Reject unvalidated file cleanly and return to UploadPanel (never leak into a 0₫ screen!)
+      onChooseAnotherFile();
+    } else {
+      // Discard unsaved draft edits and keep the already-valid report untouched
+      onClose();
+    }
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !savingTemplate) onClose();
+      if (e.key === "Escape" && !savingTemplate) {
+        if (mustResolveBeforeClosing) {
+          onChooseAnotherFile();
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, savingTemplate]);
+  }, [onClose, onChooseAnotherFile, mustResolveBeforeClosing, savingTemplate]);
 
   const handleApply = async () => {
     if (!summary.isValid) return;
@@ -113,7 +141,7 @@ export function ColumnMapperModal({
     if (saveAsShopTemplate && onSaveShopTemplate) {
       setSavingTemplate(true);
       try {
-        await onSaveShopTemplate(mapping);
+        await onSaveShopTemplate(draftMapping);
       } catch (err) {
         setSaveError(
           err instanceof Error
@@ -126,12 +154,13 @@ export function ColumnMapperModal({
         setSavingTemplate(false);
       }
     }
+    onApplyMapping(draftMapping);
     onClose();
   };
 
   const renderFieldCard = (field: CanonicalField) => {
     const meta = FIELD_LABELS[field];
-    const currentVal = mapping[field] ?? "";
+    const currentVal = draftMapping[field] ?? "";
     const missingRequired = Boolean(meta.required && !currentVal);
     const dupFields = currentVal ? duplicatesByHeader[currentVal] : undefined;
     const otherDupLabels = dupFields
@@ -173,10 +202,10 @@ export function ColumnMapperModal({
           id={`mapper-field-${field}`}
           value={currentVal}
           onChange={(e) =>
-            onChangeMapping({
-              ...mapping,
+            setDraftMapping((prev) => ({
+              ...prev,
               [field]: e.target.value || null,
-            })
+            }))
           }
           className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
         >
@@ -223,7 +252,7 @@ export function ColumnMapperModal({
       aria-labelledby="column-mapper-title"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4"
       onClick={() => {
-        if (!savingTemplate) onClose();
+        if (!savingTemplate && !mustResolveBeforeClosing) onClose();
       }}
     >
       <div
@@ -244,16 +273,21 @@ export function ColumnMapperModal({
                 >
                   Chọn cột dữ liệu trong file Excel
                 </h2>
-                {summary.isValid ? (
+                {!summary.hasRequiredFields ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+                    <AlertTriangle className="h-3 w-3" />
+                    Thiếu {summary.missingRequiredFields.length}/3 cột bắt buộc
+                  </span>
+                ) : summary.hasDuplicates ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                    <AlertTriangle className="h-3 w-3" />
+                    Trùng {summary.duplicateColumnCount} cột Excel
+                  </span>
+                ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3" />
                     Đủ 3/3 bắt buộc • Khớp {summary.matchedCount}/
                     {summary.totalCount} cột
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
-                    <AlertTriangle className="h-3 w-3" />
-                    Thiếu {summary.missingRequiredFields.length}/3 cột bắt buộc
                   </span>
                 )}
               </div>
@@ -271,7 +305,7 @@ export function ColumnMapperModal({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={onResetSuggested}
+              onClick={() => setDraftMapping(preview.suggestedMapping)}
               title="Khôi phục tự động nhận diện cột mặc định"
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             >
@@ -281,7 +315,12 @@ export function ColumnMapperModal({
             <button
               type="button"
               disabled={savingTemplate}
-              onClick={onClose}
+              onClick={handleDismiss}
+              title={
+                mustResolveBeforeClosing
+                  ? "Hủy file này và quay lại chọn file khác"
+                  : "Đóng (giữ nguyên cấu hình cũ)"
+              }
               aria-label="Đóng chọn cột Excel"
               className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
             >
@@ -293,7 +332,7 @@ export function ColumnMapperModal({
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {/* Smart Wrong-File / Order-List Redirect / Missing Required Columns Alert */}
-          {!summary.isValid && isLikelyOrderList ? (
+          {!summary.hasRequiredFields && isLikelyOrderList ? (
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 text-xs text-indigo-950">
               <div className="flex items-start gap-2.5">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
@@ -321,7 +360,7 @@ export function ColumnMapperModal({
                 </div>
               </div>
             </div>
-          ) : !summary.isValid ? (
+          ) : !summary.hasRequiredFields ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
@@ -470,11 +509,15 @@ export function ColumnMapperModal({
           </button>
 
           <div className="flex items-center gap-2.5">
-            {!summary.isValid && (
+            {!summary.hasRequiredFields ? (
               <span className="hidden text-[11px] font-semibold text-rose-600 sm:inline">
                 Cần chọn đủ 3 cột (*) để tiếp tục
               </span>
-            )}
+            ) : summary.hasDuplicates ? (
+              <span className="hidden text-[11px] font-semibold text-amber-700 sm:inline">
+                Cần bỏ chọn trùng ({summary.duplicateColumnCount} cột) để tiếp tục
+              </span>
+            ) : null}
             <button
               type="button"
               disabled={!summary.isValid || savingTemplate}

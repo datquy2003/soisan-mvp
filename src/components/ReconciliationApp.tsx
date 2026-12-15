@@ -49,6 +49,7 @@ import {
 } from "@/lib/db/audit-service";
 import {
   applySavedShopColumnMap,
+  getMapperSummary,
   serializeShopColumnMap,
 } from "@/lib/parsers/column-mapper-helpers";
 import { filterSupportedSpreadsheetFiles } from "@/lib/parsers/multi-file-helpers";
@@ -144,6 +145,7 @@ export function ReconciliationApp() {
   const [parserMod, setParserMod] = useState<CommonParserMod | null>(null);
   const [unsettledMod, setUnsettledMod] = useState<UnsettledMod | null>(null);
   const [showMapper, setShowMapper] = useState(false);
+  const [pendingUnvalidatedFile, setPendingUnvalidatedFile] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Multi-file merge & staging state (Pro: 12 merge / 5 batch; Agency: 12 merge / 15 batch)
@@ -373,13 +375,9 @@ export function ReconciliationApp() {
         setAdSpend(250000);
       }
 
-      if (
-        !resolvedMapping.orderId ||
-        !resolvedMapping.gmv ||
-        !resolvedMapping.netPayout
-      ) {
-        setShowMapper(true);
-      }
+      const initialSummary = getMapperSummary(resolvedMapping);
+      setPendingUnvalidatedFile(!initialSummary.isValid);
+      setShowMapper(!initialSummary.isValid);
     } catch (err) {
       setErrorMessage(
         `Không thể đọc file Excel: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
@@ -472,6 +470,8 @@ export function ReconciliationApp() {
     setSavedSessionId(null);
     setSaveError(null);
     setShowLeaveConfirm(false);
+    setPendingUnvalidatedFile(false);
+    setShowMapper(false);
     setSavedBackNotice(null);
     setMultiFileNotice(null);
     setDateFilter(DEFAULT_DATE_FILTER);
@@ -725,6 +725,10 @@ export function ReconciliationApp() {
 
   const handleSaveSession = async (): Promise<boolean> => {
     if (!preview || !fullResult) return false;
+    if (fullResult.summary.totalOrders === 0) {
+      setSaveError("Không thể lưu phiên đối soát khi chưa có đơn hàng hợp lệ nào (0 đơn).");
+      return false;
+    }
     flushSkuPersist();
     setSaving(true);
     setSaveError(null);
@@ -778,6 +782,8 @@ export function ReconciliationApp() {
     setPreview(null);
     setMapping(null);
     setRawBuffer(null);
+    setPendingUnvalidatedFile(false);
+    setShowMapper(false);
     setMergedOrdersOverride(null);
     setMergeMeta(null);
     setStagedMultiFiles([]);
@@ -845,7 +851,7 @@ export function ReconciliationApp() {
   }, [showLeaveConfirm, saving]);
 
   const headerActions =
-    preview && !mergeMeta ? (
+    preview && !mergeMeta && !pendingUnvalidatedFile ? (
       <button
         type="button"
         onClick={() => setShowMapper(true)}
@@ -866,7 +872,7 @@ export function ReconciliationApp() {
       <AppHeader
         rightSlot={headerActions}
         onHomeClick={
-          preview
+          preview && !pendingUnvalidatedFile
             ? handleRequestBack
             : stagedMultiFiles.length > 0
               ? () => {
@@ -983,7 +989,7 @@ export function ReconciliationApp() {
             void handleFileSelected(file, platform);
           }}
         />
-      ) : !preview || !result || !fullResult ? (
+      ) : !preview || pendingUnvalidatedFile || !result || !fullResult ? (
         <UploadPanel
           selectedPlatform={selectedPlatform}
           onSelectPlatform={setSelectedPlatform}
@@ -1108,9 +1114,14 @@ export function ReconciliationApp() {
                   </span>
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || fullResult.summary.totalOrders === 0}
+                    title={
+                      fullResult.summary.totalOrders === 0
+                        ? "Không thể lưu phiên có 0 đơn hàng"
+                        : undefined
+                    }
                     onClick={() => void handleSaveSession()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Save className="h-3.5 w-3.5" />
                     {saving ? "Đang lưu..." : "Lưu phiên"}
@@ -1344,13 +1355,16 @@ export function ReconciliationApp() {
         <ColumnMapperModal
           preview={preview}
           mapping={mapping}
-          onChangeMapping={setMapping}
+          onApplyMapping={(nextMapping) => {
+            setMapping(nextMapping);
+            setPendingUnvalidatedFile(false);
+          }}
           onChangeSheet={(s) => void handleChangeSheet(s)}
-          onResetSuggested={() => setMapping(preview.suggestedMapping)}
           onChooseAnotherFile={() => {
             setShowMapper(false);
             handleReset();
           }}
+          mustResolveBeforeClosing={pendingUnvalidatedFile}
           onMoveToOrderReport={
             rawBuffer
               ? () => {

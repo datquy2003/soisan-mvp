@@ -30,6 +30,8 @@ export interface MapperSummary {
   requiredMatchedCount: number;
   requiredTotalCount: number;
   missingRequiredFields: CanonicalField[];
+  hasRequiredFields: boolean;
+  hasDuplicates: boolean;
   isValid: boolean;
   duplicateColumnCount: number;
 }
@@ -102,6 +104,9 @@ export function getMapperSummary(mapping: ColumnMapping): MapperSummary {
     (f) => !mapping[f]
   );
   const duplicates = findDuplicateMappedColumns(mapping);
+  const duplicateColumnCount = Object.keys(duplicates).length;
+  const hasRequiredFields = missingRequiredFields.length === 0;
+  const hasDuplicates = duplicateColumnCount > 0;
 
   return {
     matchedCount,
@@ -110,8 +115,10 @@ export function getMapperSummary(mapping: ColumnMapping): MapperSummary {
       REQUIRED_MAPPER_FIELDS.length - missingRequiredFields.length,
     requiredTotalCount: REQUIRED_MAPPER_FIELDS.length,
     missingRequiredFields,
-    isValid: missingRequiredFields.length === 0,
-    duplicateColumnCount: Object.keys(duplicates).length,
+    hasRequiredFields,
+    hasDuplicates,
+    isValid: hasRequiredFields && !hasDuplicates,
+    duplicateColumnCount,
   };
 }
 

@@ -86,6 +86,8 @@ describe("Column Mapper Helpers", () => {
     const invalidMap = makeEmptyMapping();
     invalidMap.orderId = "Order ID";
     const invalidSummary = getMapperSummary(invalidMap);
+    expect(invalidSummary.hasRequiredFields).toBe(false);
+    expect(invalidSummary.hasDuplicates).toBe(false);
     expect(invalidSummary.isValid).toBe(false);
     expect(invalidSummary.missingRequiredFields).toEqual(["gmv", "netPayout"]);
     expect(invalidSummary.requiredMatchedCount).toBe(1);
@@ -101,10 +103,21 @@ describe("Column Mapper Helpers", () => {
     expect(dups["Phí sàn"]).toEqual(["platformFeeFixed", "platformFeeService"]);
     expect(Object.keys(dups)).toEqual(["Phí sàn"]);
 
+    // Duplicate column MUST strictly invalidate summary so user cannot apply double-counted columns!
     const summary = getMapperSummary(dupMap);
-    expect(summary.isValid).toBe(true);
+    expect(summary.hasRequiredFields).toBe(true);
+    expect(summary.hasDuplicates).toBe(true);
+    expect(summary.isValid).toBe(false);
     expect(summary.matchedCount).toBe(5);
     expect(summary.duplicateColumnCount).toBe(1);
+
+    // Resolving the duplicate immediately makes summary valid
+    dupMap.platformFeeService = null;
+    const cleanSummary = getMapperSummary(dupMap);
+    expect(cleanSummary.hasRequiredFields).toBe(true);
+    expect(cleanSummary.hasDuplicates).toBe(false);
+    expect(cleanSummary.isValid).toBe(true);
+    expect(cleanSummary.duplicateColumnCount).toBe(0);
   });
 
   it("applies saved shop custom column map ONLY for headers present in the uploaded sheet", () => {
