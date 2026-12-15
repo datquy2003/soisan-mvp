@@ -1,6 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createShop,
+  deleteAuditSession,
+  deleteShop,
+  invalidateAllClientCaches,
+  peekCachedSessions,
+} from "@/lib/db/audit-service";
 import type { ShopRecord } from "@/lib/db/types";
 import { getMultiFileLimits, PLANS } from "@/lib/payments/vietqr";
+import {
+  inspectBatchFile,
+  processSingleBatchItem,
+  type BatchQueueItem,
+} from "@/lib/parsers/batch-runner";
 import {
   buildMergedSessionFileName,
   checkMultiFileLimit,
@@ -8,6 +20,10 @@ import {
   mergeNormalizedOrderBatches,
   suggestShopForFileName,
 } from "@/lib/parsers/multi-file-helpers";
+import {
+  generateShopeeSampleWorkbookBytes,
+  generateTikTokSampleWorkbookBytes,
+} from "@/lib/samples/generator";
 import type { NormalizedOrder } from "@/lib/reconcile/types";
 
 function makeOrder(overrides: Partial<NormalizedOrder> = {}): NormalizedOrder {
@@ -196,5 +212,104 @@ describe("Auto Shop Suggestion from Filename (for Batch Queue)", () => {
   it("returns null when filename has no recognizable match to any shop", () => {
     const none = suggestShopForFileName("Income_2026_11.xlsx", "shopee", shops);
     expect(none).toBeNull();
+  });
+});
+
+describe("Batch Runner End-to-End (Inspect, Reconcile & Isolate Faulty Files)", () => {
+  beforeEach(() => {
+    invalidateAllClientCaches();
+  });
+
+  function makeFakeFile(bytes: Uint8Array, name: string): File {
+    return {
+      name,
+      size: bytes.byteLength,
+      lastModified: Date.now(),
+      arrayBuffer: async () =>
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        ),
+    } as unknown as File;
+  }
+
+  it("auto-detects Shopee vs TikTok workbooks, suggests matching shops, saves valid files, and isolates invalid ones", async () => {
+    const shopeeShop = await createShop("LeDatQuy7", "shopee");
+    const tiktokShop = await createShop("LeDatQuy15", "tiktok");
+    const allShops = [shopeeShop, tiktokShop];
+
+    const shopeeFile = makeFakeFile(
+      generateShopeeSampleWorkbookBytes(true),
+      "DoanhThu_LeDatQuy7_T11.xlsx"
+    );
+    const tiktokFile = makeFakeFile(
+      generateTikTokSampleWorkbookBytes(true),
+      "Settlement_LeDatQuy15_T11.xlsx"
+    );
+
+    const shopeeInfo = await inspectBatchFile(shopeeFile, allShops, "tiktok");
+    expect(shopeeInfo.detectedPlatform).toBe("shopee");
+    expect(shopeeInfo.suggestedShopId).toBe(shopeeShop.id);
+    expect(shopeeInfo.autoMatchedShop).toBe(true);
+    expect((shopeeInfo.rowCount ?? 0) > 0).toBe(true);
+
+    const tiktokInfo = await inspectBatchFile(tiktokFile, allShops, "shopee");
+    expect(tiktokInfo.detectedPlatform).toBe("tiktok");
+    expect(tiktokInfo.suggestedShopId).toBe(tiktokShop.id);
+    expect(tiktokInfo.autoMatchedShop).toBe(true);
+
+    // Run valid Shopee batch item -> reconciles & saves session attached to LeDatQuy7
+    const validItem: BatchQueueItem = {
+      id: "batch-1",
+      file: shopeeFile,
+      detectedPlatform: "shopee",
+      platform: "shopee",
+      shopId: shopeeShop.id,
+      autoMatchedShop: true,
+      rowCount: shopeeInfo.rowCount,
+      status: "pending",
+    };
+
+    const okOutcome = await processSingleBatchItem({
+      item: validItem,
+      shops: allShops,
+      guestRowLimit: null,
+    });
+    expect(okOutcome.ok).toBe(true);
+    if (okOutcome.ok) {
+      expect(okOutcome.summary.totalOrders).toBeGreaterThan(0);
+      const cachedSession = peekCachedSessions()?.find(
+        (s) => s.id === okOutcome.savedSessionId
+      );
+      expect(cachedSession?.shopId).toBe(shopeeShop.id);
+      expect(cachedSession?.shopName).toBe("LeDatQuy7");
+      await deleteAuditSession(okOutcome.savedSessionId);
+    }
+
+    // Run an invalid CSV missing required columns -> returns ok: false without throwing
+    const badCsvBytes = new TextEncoder().encode("ColA,ColB\nfoo,bar\n");
+    const badItem: BatchQueueItem = {
+      id: "batch-bad",
+      file: makeFakeFile(badCsvBytes, "Sai_Dinh_Dang.csv"),
+      detectedPlatform: "shopee",
+      platform: "shopee",
+      shopId: shopeeShop.id,
+      autoMatchedShop: false,
+      rowCount: 1,
+      status: "pending",
+    };
+
+    const failOutcome = await processSingleBatchItem({
+      item: badItem,
+      shops: allShops,
+      guestRowLimit: null,
+    });
+    expect(failOutcome.ok).toBe(false);
+    if (!failOutcome.ok) {
+      expect(failOutcome.error).toContain("Thiếu cột bắt buộc");
+    }
+
+    await deleteShop(shopeeShop.id);
+    await deleteShop(tiktokShop.id);
   });
 });

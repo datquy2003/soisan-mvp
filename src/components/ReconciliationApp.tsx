@@ -929,12 +929,22 @@ export function ReconciliationApp() {
           shops={shops}
           initialShopId={selectedShopId}
           limits={multiFileLimits}
+          isProTier={
+            profile?.role !== "superadmin" && profile?.planTier === "pro"
+          }
           unsupportedNotice={stagedUnsupportedNotice}
           onCancel={() => {
             setStagedMultiFiles([]);
             setStagedUnsupportedNotice(null);
           }}
           onMergeComplete={handleMergeComplete}
+          onOpenSingleFile={(file, platform, shopId) => {
+            setSelectedShopId(shopId);
+            setSelectedPlatform(platform);
+            setStagedMultiFiles([]);
+            setStagedUnsupportedNotice(null);
+            void handleFileSelected(file, platform);
+          }}
         />
       ) : !preview || !result || !fullResult ? (
         <UploadPanel

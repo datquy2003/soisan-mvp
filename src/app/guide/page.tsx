@@ -35,8 +35,8 @@ const QUICK_STEPS = [
   {
     step: "Bước 1",
     title: "Chọn Gian hàng & Thả file Quyết toán",
-    desc: "Chọn đúng shop ở khung đầu trang (để tự nạp giá vốn cũ), sau đó kéo thả file Doanh thu / Quyết toán (.xlsx, .csv) xuất từ Shopee hoặc TikTok Shop.",
-    tip: "Mẹo miễn phí: Kẹp thêm File Danh sách Đơn hàng ở ô tùy chọn bên dưới để bắt các đơn giao xong >15 ngày chưa về tiền.",
+    desc: "Chọn đúng shop ở khung đầu trang (để tự nạp giá vốn cũ), sau đó kéo thả 1 file hoặc nhiều file Doanh thu / Quyết toán (.xlsx, .csv) xuất từ Shopee hoặc TikTok Shop.",
+    tip: "Mẹo Pro/Agency: Kéo thả nhiều file cùng lúc để Gộp tối đa 12 file/shop (lọc trùng đơn tự động) hoặc Chạy hàng loạt nhiều shop (Pro 5 file • Agency 15 file).",
     icon: Upload,
     color: "bg-slate-900 text-white",
   },

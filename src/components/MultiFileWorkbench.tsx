@@ -1,14 +1,19 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   FileSpreadsheet,
+  FolderKanban,
   Layers,
   Loader2,
   Plus,
+  RefreshCw,
+  Sparkles,
   Store,
   Trash2,
   X,
@@ -17,13 +22,21 @@ import type { ShopRecord } from "@/lib/db/types";
 import type { MultiFileLimits } from "@/lib/payments/vietqr";
 import { applySavedShopColumnMap } from "@/lib/parsers/column-mapper-helpers";
 import {
+  type BatchQueueItem,
+  inspectBatchFile,
+  processSingleBatchItem,
+} from "@/lib/parsers/batch-runner";
+import {
   buildMergedSessionFileName,
   checkMultiFileLimit,
   filterSupportedSpreadsheetFiles,
   mergeNormalizedOrderBatches,
   type OrderBatchInput,
 } from "@/lib/parsers/multi-file-helpers";
+import { formatVnd } from "@/lib/reconcile/engine";
 import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
+
+export type MultiFileMode = "merge" | "batch";
 
 export interface MultiFileMergePayload {
   orders: NormalizedOrder[];
@@ -44,9 +57,11 @@ interface MultiFileWorkbenchProps {
   shops: ShopRecord[];
   initialShopId: string;
   limits: MultiFileLimits;
+  isProTier?: boolean;
   unsupportedNotice?: string | null;
   onCancel: () => void;
   onMergeComplete: (payload: MultiFileMergePayload) => void;
+  onOpenSingleFile?: (file: File, platform: Platform, shopId: string) => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -59,36 +74,71 @@ function yieldToMainThread(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
+function makeFileKey(file: File): string {
+  return `${file.name}::${file.size}::${file.lastModified}`;
+}
+
 export function MultiFileWorkbench({
   initialFiles,
   initialPlatform,
   shops,
   initialShopId,
   limits,
+  isProTier = false,
   unsupportedNotice,
   onCancel,
   onMergeComplete,
+  onOpenSingleFile,
 }: MultiFileWorkbenchProps) {
-  const [files, setFiles] = useState<File[]>(() => initialFiles);
-  const [selectedShopId, setSelectedShopId] = useState<string>(
-    () => initialShopId
+  const canUseBatch = limits.maxBatchFiles > 1;
+  // Smart default: if user already picked 1 shop -> Merge; if user has >=2 shops & didn't pick 1 shop -> Batch
+  const [mode, setMode] = useState<MultiFileMode>(() =>
+    canUseBatch && !initialShopId && shops.length >= 2 ? "batch" : "merge"
   );
-  const [platform, setPlatform] = useState<Platform>(() => initialPlatform);
+
+  // Shared file list (kept in sync across both modes until batch completes)
+  const [files, setFiles] = useState<File[]>(() => initialFiles);
   const [extraNotice, setExtraNotice] = useState<string | null>(
     () => unsupportedNotice ?? null
   );
 
-  // Sequential merge progress state
+  // ---- Mode 1: Merge Same-Shop state ----
+  const [selectedShopId, setSelectedShopId] = useState<string>(
+    () => initialShopId
+  );
+  const [platform, setPlatform] = useState<Platform>(() => initialPlatform);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [mergeFailedDetails, setMergeFailedDetails] = useState<
+    Array<{ fileName: string; reason: string }>
+  >([]);
+
+  // ---- Mode 2: Multi-Shop Batch Queue state ----
+  const [batchItems, setBatchItems] = useState<BatchQueueItem[]>(() =>
+    initialFiles.map((file, idx) => ({
+      id: `${makeFileKey(file)}::${idx}`,
+      file,
+      detectedPlatform: initialPlatform,
+      platform: initialPlatform,
+      shopId: "",
+      autoMatchedShop: false,
+      rowCount: null,
+      status: "pending",
+    }))
+  );
+  const inspectedKeysRef = useRef<Set<string>>(new Set());
+  const [inspectingBatch, setInspectingBatch] = useState(false);
+  const [inspectProgress, setInspectProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
+
+  // Shared processing progress state
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState<{
     current: number;
     total: number;
     fileName: string;
   } | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
-  const [failedDetails, setFailedDetails] = useState<
-    Array<{ fileName: string; reason: string }>
-  >([]);
 
   const addMoreRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,10 +147,68 @@ export function MultiFileWorkbench({
     [shops, selectedShopId]
   );
 
-  const limitCheck = useMemo(
+  const mergeLimitCheck = useMemo(
     () => checkMultiFileLimit(files.length, limits.maxMergeFiles),
     [files.length, limits.maxMergeFiles]
   );
+
+  const batchLimitCheck = useMemo(
+    () => checkMultiFileLimit(batchItems.length, limits.maxBatchFiles),
+    [batchItems.length, limits.maxBatchFiles]
+  );
+
+  // Auto-inspect uninspected files sequentially whenever user views Batch mode
+  useEffect(() => {
+    if (mode !== "batch" || !canUseBatch) return;
+    const toInspect = batchItems.filter(
+      (item) =>
+        item.status === "pending" && !inspectedKeysRef.current.has(item.id)
+    );
+    if (toInspect.length === 0) return;
+
+    let cancelled = false;
+    setInspectingBatch(true);
+
+    void (async () => {
+      for (let i = 0; i < toInspect.length; i++) {
+        if (cancelled) return;
+        const target = toInspect[i];
+        inspectedKeysRef.current.add(target.id);
+        setInspectProgress({ current: i + 1, total: toInspect.length });
+        await yieldToMainThread();
+        const info = await inspectBatchFile(target.file, shops, initialPlatform);
+        if (cancelled) return;
+
+        setBatchItems((prev) =>
+          prev.map((row) => {
+            if (row.id !== target.id || row.status !== "pending") return row;
+            const matchedShop = shops.find(
+              (s) => s.id === info.suggestedShopId
+            );
+            return {
+              ...row,
+              detectedPlatform: info.detectedPlatform,
+              platform: matchedShop
+                ? matchedShop.platform
+                : info.detectedPlatform,
+              shopId: row.shopId || info.suggestedShopId,
+              autoMatchedShop: !row.shopId && info.autoMatchedShop,
+              rowCount: info.rowCount,
+              error: info.inspectError,
+            };
+          })
+        );
+      }
+      if (!cancelled) {
+        setInspectingBatch(false);
+        setInspectProgress(null);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, canUseBatch, batchItems, shops, initialPlatform]);
 
   const handleAddFiles = (incoming: File[]) => {
     const { supported, unsupportedNames } =
@@ -112,37 +220,94 @@ export function MultiFileWorkbench({
     }
     if (supported.length === 0) return;
 
-    setFiles((prev) => {
-      const existingKeys = new Set(
-        prev.map((f) => `${f.name}::${f.size}::${f.lastModified}`)
-      );
-      const uniqueNew = supported.filter(
-        (f) => !existingKeys.has(`${f.name}::${f.size}::${f.lastModified}`)
-      );
-      return [...prev, ...uniqueNew];
-    });
-    setRunError(null);
-    setFailedDetails([]);
+    const existingKeys = new Set(files.map(makeFileKey));
+    const uniqueNew = supported.filter((f) => !existingKeys.has(makeFileKey(f)));
+    if (uniqueNew.length === 0) return;
+
+    setFiles((prev) => [...prev, ...uniqueNew]);
+    setBatchItems((prev) => [
+      ...prev,
+      ...uniqueNew.map((file, idx) => ({
+        id: `${makeFileKey(file)}::${Date.now()}_${idx}`,
+        file,
+        detectedPlatform: initialPlatform,
+        platform: initialPlatform,
+        shopId: "",
+        autoMatchedShop: false,
+        rowCount: null,
+        status: "pending" as const,
+      })),
+    ]);
+    setMergeError(null);
+    setMergeFailedDetails([]);
   };
 
-  const handleRemoveFile = (index: number) => {
-    setFiles((prev) => {
-      const next = prev.filter((_, idx) => idx !== index);
-      if (next.length === 0) {
-        onCancel();
-      }
-      return next;
-    });
-    setRunError(null);
+  const handleRemoveFileAt = (index: number) => {
+    const removed = files[index];
+    const removedKey = removed ? makeFileKey(removed) : null;
+    const nextFiles = files.filter((_, idx) => idx !== index);
+    if (nextFiles.length === 0) {
+      onCancel();
+      return;
+    }
+    setFiles(nextFiles);
+    if (removedKey) {
+      setBatchItems((prev) =>
+        prev.filter((item) => makeFileKey(item.file) !== removedKey)
+      );
+    }
+    setMergeError(null);
   };
 
+  const handleRemoveBatchItem = (itemId: string) => {
+    const target = batchItems.find((b) => b.id === itemId);
+    const nextBatch = batchItems.filter((b) => b.id !== itemId);
+    if (nextBatch.length === 0) {
+      onCancel();
+      return;
+    }
+    setBatchItems(nextBatch);
+    if (target) {
+      const targetKey = makeFileKey(target.file);
+      setFiles((prev) => prev.filter((f) => makeFileKey(f) !== targetKey));
+    }
+  };
+
+  const handleUpdateBatchPlatform = (itemId: string, nextPlatform: Platform) => {
+    setBatchItems((prev) =>
+      prev.map((row) =>
+        row.id === itemId
+          ? { ...row, platform: nextPlatform, error: undefined }
+          : row
+      )
+    );
+  };
+
+  const handleUpdateBatchShop = (itemId: string, nextShopId: string) => {
+    const foundShop = shops.find((s) => s.id === nextShopId) ?? null;
+    setBatchItems((prev) =>
+      prev.map((row) =>
+        row.id === itemId
+          ? {
+              ...row,
+              shopId: nextShopId,
+              autoMatchedShop: false,
+              platform: foundShop ? foundShop.platform : row.platform,
+              error: undefined,
+            }
+          : row
+      )
+    );
+  };
+
+  // ---- Execute Mode 1: Merge Same Shop ----
   const handleRunMerge = async () => {
     if (files.length === 0 || processing) return;
 
     const targetFiles = files.slice(0, limits.maxMergeFiles);
     setProcessing(true);
-    setRunError(null);
-    setFailedDetails([]);
+    setMergeError(null);
+    setMergeFailedDetails([]);
 
     try {
       const commonMod = await import("@/lib/parsers/common");
@@ -159,33 +324,44 @@ export function MultiFileWorkbench({
           total: targetFiles.length,
           fileName: file.name,
         });
-        // Yield a frame so browser paints progress cleanly and avoids main-thread lockups
         await yieldToMainThread();
 
         try {
           const buffer = await file.arrayBuffer();
-          const parsed = commonMod.parseExcelWorkbook(
-            new Uint8Array(buffer),
-            file.name,
-            platform
-          );
+          const bytes = new Uint8Array(buffer);
+
+          // Auto-detect first without platform bias so cross-platform mistakes are caught accurately
+          const autoParsed = commonMod.parseExcelWorkbook(bytes, file.name);
+          const autoMatchedOtherPlatform =
+            autoParsed.detectedPlatform !== platform &&
+            Boolean(
+              autoParsed.suggestedMapping.orderId &&
+                autoParsed.suggestedMapping.netPayout
+            );
+
+          if (autoMatchedOtherPlatform) {
+            const detectedLabel =
+              autoParsed.detectedPlatform === "shopee"
+                ? "Shopee"
+                : "TikTok Shop";
+            const targetLabel =
+              platform === "shopee" ? "Shopee" : "TikTok Shop";
+            skippedFiles.push({
+              fileName: file.name,
+              reason: `File có cấu trúc của ${detectedLabel}, khác sàn ${targetLabel} đang chọn.`,
+            });
+            continue;
+          }
+
+          const parsed =
+            autoParsed.detectedPlatform === platform
+              ? autoParsed
+              : commonMod.parseExcelWorkbook(bytes, file.name, platform);
 
           if (parsed.rawRows.length === 0) {
             skippedFiles.push({
               fileName: file.name,
               reason: "File trống hoặc không có dòng dữ liệu đơn hàng.",
-            });
-            continue;
-          }
-
-          if (parsed.detectedPlatform !== platform) {
-            const detectedLabel =
-              parsed.detectedPlatform === "shopee" ? "Shopee" : "TikTok Shop";
-            const targetLabel =
-              platform === "shopee" ? "Shopee" : "TikTok Shop";
-            skippedFiles.push({
-              fileName: file.name,
-              reason: `File có cấu trúc giống ${detectedLabel}, khác sàn ${targetLabel} đang chọn.`,
             });
             continue;
           }
@@ -242,10 +418,10 @@ export function MultiFileWorkbench({
       }
 
       if (batches.length === 0) {
-        setRunError(
+        setMergeError(
           "Không có file hợp lệ nào để gộp. Vui lòng kiểm tra lại sàn đã chọn (Shopee / TikTok Shop) hoặc định dạng file bên dưới."
         );
-        setFailedDetails(skippedFiles);
+        setMergeFailedDetails(skippedFiles);
         return;
       }
 
@@ -265,7 +441,7 @@ export function MultiFileWorkbench({
         rawRows: sampleRawRows,
       });
     } catch (err) {
-      setRunError(
+      setMergeError(
         err instanceof Error
           ? err.message
           : "Đã xảy ra lỗi trong quá trình gộp file Excel."
@@ -276,28 +452,113 @@ export function MultiFileWorkbench({
     }
   };
 
+  // ---- Execute Mode 2: Multi-Shop Batch Queue ----
+  const handleRunBatch = async () => {
+    if (processing || !canUseBatch) return;
+
+    const eligibleSlice = batchItems.slice(0, limits.maxBatchFiles);
+    const runnable = eligibleSlice.filter((item) => item.status !== "saved");
+    if (runnable.length === 0) return;
+
+    setProcessing(true);
+
+    try {
+      for (let i = 0; i < runnable.length; i++) {
+        const current = runnable[i];
+        setProgress({
+          current: i + 1,
+          total: runnable.length,
+          fileName: current.file.name,
+        });
+        setBatchItems((prev) =>
+          prev.map((row) =>
+            row.id === current.id
+              ? { ...row, status: "processing", error: undefined }
+              : row
+          )
+        );
+        await yieldToMainThread();
+
+        const outcome = await processSingleBatchItem({
+          item: current,
+          shops,
+          guestRowLimit: null,
+        });
+
+        setBatchItems((prev) =>
+          prev.map((row) => {
+            if (row.id !== current.id) return row;
+            if (outcome.ok) {
+              return {
+                ...row,
+                status: "saved",
+                savedSessionId: outcome.savedSessionId,
+                summary: outcome.summary,
+                error: undefined,
+              };
+            }
+            return {
+              ...row,
+              status: "error",
+              error: outcome.error,
+            };
+          })
+        );
+      }
+    } finally {
+      setProcessing(false);
+      setProgress(null);
+    }
+  };
+
+  // Batch summary stats
+  const batchStats = useMemo(() => {
+    const eligible = batchItems.slice(0, limits.maxBatchFiles);
+    let saved = 0;
+    let failed = 0;
+    let pending = 0;
+    let totalOrders = 0;
+    let totalProfit = 0;
+    let totalLeak = 0;
+    for (const item of eligible) {
+      if (item.status === "saved") {
+        saved += 1;
+        totalOrders += item.summary?.totalOrders ?? 0;
+        totalProfit += item.summary?.totalNetProfit ?? 0;
+        totalLeak += item.summary?.potentialLeakAmount ?? 0;
+      } else if (item.status === "error") {
+        failed += 1;
+      } else {
+        pending += 1;
+      }
+    }
+    return {
+      eligibleCount: eligible.length,
+      saved,
+      failed,
+      pending,
+      runnableCount: pending + failed,
+      totalOrders,
+      totalProfit,
+      totalLeak,
+    };
+  }, [batchItems, limits.maxBatchFiles]);
+
+  const hasSavedAnyBatch = batchStats.saved > 0;
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-        {/* Header */}
+        {/* Top Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
-              <Layers className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
-                Gộp nhiều file Excel của cùng 1 gian hàng
-              </h1>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Gộp các file tuần / tháng thành 1 báo cáo tổng (tự lọc trùng mã
-                đơn nếu ngày xuất bị gối nhau). Hỗ trợ tối đa{" "}
-                <strong className="text-slate-800">
-                  {limits.maxMergeFiles} file/lượt
-                </strong>
-                .
-              </p>
-            </div>
+          <div>
+            <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
+              Xử lý nhiều file Excel cùng lúc ({files.length} file đã chọn)
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Chọn chế độ phù hợp với bộ file của bạn: gộp nhiều tuần/tháng cho
+              1 shop, hoặc đối soát &amp; lưu hàng loạt cho nhiều gian hàng.
+            </p>
           </div>
 
           <button
@@ -311,67 +572,108 @@ export function MultiFileWorkbench({
           </button>
         </div>
 
-        {/* Target Shop & Platform Controls */}
-        <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <Store className="h-3.5 w-3.5 text-slate-500" />
-              Gian hàng đích (tự nạp giá vốn SKU)
-            </label>
-            <select
-              value={selectedShopId}
-              disabled={processing}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setSelectedShopId(nextId);
-                const found = shops.find((s) => s.id === nextId);
-                if (found) setPlatform(found.platform);
-              }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
+        {/* Mode Switcher */}
+        <div
+          className="mt-4 grid gap-2.5 sm:grid-cols-2"
+          role="tablist"
+          aria-label="Chọn chế độ xử lý nhiều file"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "merge"}
+            disabled={processing}
+            onClick={() => setMode("merge")}
+            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition disabled:opacity-60 ${
+              mode === "merge"
+                ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <div
+              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                mode === "merge"
+                  ? "bg-white/15 text-white"
+                  : "bg-slate-100 text-slate-700"
+              }`}
             >
-              <option value="">Dùng chung (Chưa gắn gian hàng)</option>
-              {shops.map((s) => (
-                <option key={s.id} value={s.id}>
-                  [{s.platform === "shopee" ? "Shopee" : "TikTok"}] {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-slate-700">
-              Sàn của bộ file cần gộp
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={processing}
-                onClick={() => setPlatform("shopee")}
-                className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                  platform === "shopee"
-                    ? "border-orange-600 bg-orange-600 text-white shadow-2xs"
-                    : "border-slate-300 bg-white text-slate-700 hover:border-orange-300"
-                }`}
-              >
-                Shopee VN
-              </button>
-              <button
-                type="button"
-                disabled={processing}
-                onClick={() => setPlatform("tiktok")}
-                className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                  platform === "tiktok"
-                    ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
-                    : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"
-                }`}
-              >
-                TikTok Shop VN
-              </button>
+              <Layers className="h-4 w-4" />
             </div>
-          </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-extrabold">
+                  Gộp thành 1 kỳ (Cùng 1 shop)
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    mode === "merge"
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  Tối đa {limits.maxMergeFiles} file
+                </span>
+              </div>
+              <p
+                className={`mt-1 text-[11px] leading-snug ${
+                  mode === "merge" ? "text-slate-300" : "text-slate-500"
+                }`}
+              >
+                Gộp nhiều file tuần / tháng cùng sàn thành 1 báo cáo tổng, tự
+                lọc trùng mã đơn nếu ngày bị gối nhau.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "batch"}
+            disabled={processing || !canUseBatch}
+            onClick={() => setMode("batch")}
+            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition disabled:opacity-60 ${
+              mode === "batch"
+                ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <div
+              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                mode === "batch"
+                  ? "bg-white/15 text-white"
+                  : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              <FolderKanban className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-extrabold">
+                  Chạy hàng loạt nhiều shop (Batch)
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    mode === "batch"
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  Tối đa {limits.maxBatchFiles} file
+                </span>
+              </div>
+              <p
+                className={`mt-1 text-[11px] leading-snug ${
+                  mode === "batch" ? "text-slate-300" : "text-slate-500"
+                }`}
+              >
+                Tự nhận diện Shopee/TikTok, tự gợi ý shop theo tên file, áp giá
+                vốn SKU từng shop &amp; lưu hàng loạt lên Lịch sử.
+              </p>
+            </div>
+          </button>
         </div>
 
-        {/* Notices */}
+        {/* Shared Unsupported Notice */}
         {extraNotice && (
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
             <span>{extraNotice}</span>
@@ -386,103 +688,467 @@ export function MultiFileWorkbench({
           </div>
         )}
 
-        {!limitCheck.withinLimit && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              Chế độ gộp cùng 1 shop hỗ trợ tối đa{" "}
-              <strong>{limits.maxMergeFiles} file/lượt</strong> (đủ 12
-              tháng/năm). Bạn đang chọn <strong>{files.length} file</strong> —
-              hãy xóa bớt <strong>{limitCheck.excessCount} file</strong> hoặc hệ
-              thống sẽ chỉ gộp{" "}
-              <strong>{limits.maxMergeFiles} file đầu tiên</strong>.
-            </span>
-          </div>
-        )}
+        {/* Hidden Add-More Input shared by both modes */}
+        <input
+          ref={addMoreRef}
+          type="file"
+          multiple
+          accept=".xlsx,.xls,.csv"
+          className="hidden"
+          onChange={(e) => {
+            const list = Array.from(e.target.files ?? []);
+            if (list.length > 0) handleAddFiles(list);
+            e.target.value = "";
+          }}
+        />
 
-        {/* File List */}
-        <div className="mt-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-800">
-              Danh sách file chờ gộp ({limitCheck.allowedCount} /{" "}
-              {limits.maxMergeFiles} file sẽ được xử lý)
-            </span>
-            <div>
-              <input
-                ref={addMoreRef}
-                type="file"
-                multiple
-                accept=".xlsx,.xls,.csv"
-                className="hidden"
-                onChange={(e) => {
-                  const list = Array.from(e.target.files ?? []);
-                  if (list.length > 0) handleAddFiles(list);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                disabled={processing}
-                onClick={() => addMoreRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Thêm file Excel
-              </button>
-            </div>
-          </div>
-
-          <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
-            {files.map((file, idx) => {
-              const isBeyondCap = idx >= limits.maxMergeFiles;
-              return (
-                <div
-                  key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
-                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
-                    isBeyondCap ? "bg-slate-50/80 opacity-60" : ""
-                  }`}
+        {/* ===================== MODE 1: MERGE SAME SHOP ===================== */}
+        {mode === "merge" ? (
+          <>
+            <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <Store className="h-3.5 w-3.5 text-slate-500" />
+                  Gian hàng đích (tự nạp giá vốn SKU)
+                </label>
+                <select
+                  value={selectedShopId}
+                  disabled={processing}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedShopId(nextId);
+                    const found = shops.find((s) => s.id === nextId);
+                    if (found) setPlatform(found.platform);
+                  }}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-extrabold text-slate-700 tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <div className="min-w-0">
-                      <p
-                        className="truncate font-semibold text-slate-900"
-                        title={file.name}
-                      >
-                        {file.name}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {formatFileSize(file.size)}
-                        {isBeyondCap ? " • Vượt giới hạn 12 file (sẽ bỏ qua)" : ""}
-                      </p>
-                    </div>
-                  </div>
+                  <option value="">Dùng chung (Chưa gắn gian hàng)</option>
+                  {shops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      [{s.platform === "shopee" ? "Shopee" : "TikTok"}] {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  Sàn của bộ file cần gộp
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     disabled={processing}
-                    onClick={() => handleRemoveFile(idx)}
-                    title="Bỏ file này"
-                    aria-label={`Bỏ file ${file.name}`}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                    onClick={() => setPlatform("shopee")}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      platform === "shopee"
+                        ? "border-orange-600 bg-orange-600 text-white shadow-2xs"
+                        : "border-slate-300 bg-white text-slate-700 hover:border-orange-300"
+                    }`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    Shopee VN
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => setPlatform("tiktok")}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      platform === "tiktok"
+                        ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
+                        : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"
+                    }`}
+                  >
+                    TikTok Shop VN
                   </button>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+            </div>
 
-        {/* Live Progress Bar */}
+            {!mergeLimitCheck.withinLimit && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <span>
+                  Chế độ gộp cùng 1 shop hỗ trợ tối đa{" "}
+                  <strong>{limits.maxMergeFiles} file/lượt</strong> (đủ 12
+                  tháng/năm). Bạn đang chọn <strong>{files.length} file</strong>{" "}
+                  — hãy bỏ bớt <strong>{mergeLimitCheck.excessCount} file</strong>{" "}
+                  hoặc hệ thống sẽ gộp{" "}
+                  <strong>{limits.maxMergeFiles} file đầu tiên</strong>.
+                </span>
+              </div>
+            )}
+
+            <div className="mt-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  Danh sách file chờ gộp ({mergeLimitCheck.allowedCount} /{" "}
+                  {limits.maxMergeFiles} file sẽ được xử lý)
+                </span>
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={() => addMoreRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Thêm file Excel
+                </button>
+              </div>
+
+              <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                {files.map((file, idx) => {
+                  const isBeyondCap = idx >= limits.maxMergeFiles;
+                  return (
+                    <div
+                      key={`${makeFileKey(file)}-${idx}`}
+                      className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
+                        isBeyondCap ? "bg-slate-50/80 opacity-60" : ""
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-extrabold text-slate-700 tabular-nums">
+                          {idx + 1}
+                        </span>
+                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <div className="min-w-0">
+                          <p
+                            className="truncate font-semibold text-slate-900"
+                            title={file.name}
+                          >
+                            {file.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {formatFileSize(file.size)}
+                            {isBeyondCap
+                              ? ` • Vượt giới hạn ${limits.maxMergeFiles} file (sẽ bỏ qua)`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={() => handleRemoveFileAt(idx)}
+                        title="Bỏ file này"
+                        aria-label={`Bỏ file ${file.name}`}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {mergeError && (
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+                <p className="font-bold">{mergeError}</p>
+                {mergeFailedDetails.length > 0 && (
+                  <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-rose-700">
+                    {mergeFailedDetails.map((item, i) => (
+                      <li key={`${item.fileName}-${i}`}>
+                        <strong>{item.fileName}:</strong> {item.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          /* ===================== MODE 2: MULTI-SHOP BATCH ===================== */
+          <>
+            {!batchLimitCheck.withinLimit && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    Gói hiện tại hỗ trợ chạy hàng loạt tối đa{" "}
+                    <strong>{limits.maxBatchFiles} file/lượt</strong>. Bạn đang
+                    chọn <strong>{batchItems.length} file</strong> — hệ thống sẽ
+                    xử lý{" "}
+                    <strong>{limits.maxBatchFiles} file đầu tiên</strong> (hoặc
+                    bỏ bớt {batchLimitCheck.excessCount} file thừa).
+                  </span>
+                </div>
+                {isProTier && (
+                  <Link
+                    href="/pricing"
+                    className="shrink-0 rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                  >
+                    Nâng cấp Agency (15 file/lượt) →
+                  </Link>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-800">
+                    Hàng đợi đối soát ({batchLimitCheck.allowedCount} /{" "}
+                    {limits.maxBatchFiles} file)
+                  </span>
+                  {inspectingBatch && inspectProgress && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Đang tự nhận sàn &amp; gợi ý shop (
+                      {inspectProgress.current}/{inspectProgress.total})...
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={() => addMoreRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Thêm file Excel
+                </button>
+              </div>
+
+              <div className="max-h-[420px] divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                {batchItems.map((item, idx) => {
+                  const isBeyondCap = idx >= limits.maxBatchFiles;
+                  const rowLocked =
+                    processing || item.status === "saved" || isBeyondCap;
+                  const matchedShopObj = shops.find((s) => s.id === item.shopId);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex flex-col gap-2.5 px-3.5 py-3 text-xs lg:flex-row lg:items-center lg:justify-between ${
+                        isBeyondCap
+                          ? "bg-slate-50/80 opacity-60"
+                          : item.status === "saved"
+                            ? "bg-emerald-50/40"
+                            : item.status === "error"
+                              ? "bg-rose-50/50"
+                              : ""
+                      }`}
+                    >
+                      {/* Left: File identity + status / summary */}
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-extrabold text-slate-700 tabular-nums">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <p
+                              className="truncate font-bold text-slate-900"
+                              title={item.file.name}
+                            >
+                              {item.file.name}
+                            </p>
+                            <span className="text-[10px] text-slate-400">
+                              ({formatFileSize(item.file.size)}
+                              {item.rowCount !== null
+                                ? ` • ${item.rowCount} dòng`
+                                : ""}
+                              )
+                            </span>
+                          </div>
+
+                          {item.status === "saved" && item.summary ? (
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+                              <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Đã lưu ({item.summary.totalOrders} đơn)
+                              </span>
+                              <span className="text-slate-600 tabular-nums">
+                                Lãi ròng:{" "}
+                                <strong
+                                  className={
+                                    item.summary.totalNetProfit < 0
+                                      ? "text-rose-600"
+                                      : "text-emerald-700"
+                                  }
+                                >
+                                  {formatVnd(item.summary.totalNetProfit)}
+                                </strong>
+                              </span>
+                              {item.summary.flaggedOrdersCount > 0 && (
+                                <span className="font-semibold text-rose-600">
+                                  {item.summary.flaggedOrdersCount} cờ đỏ (
+                                  {formatVnd(item.summary.potentialLeakAmount)})
+                                </span>
+                              )}
+                              {item.savedSessionId && (
+                                <Link
+                                  href={`/audit/${item.savedSessionId}`}
+                                  className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline hover:text-indigo-700"
+                                >
+                                  Mở báo cáo
+                                  <ArrowRight className="h-3 w-3" />
+                                </Link>
+                              )}
+                            </div>
+                          ) : item.status === "processing" ? (
+                            <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Đang đối soát &amp; lưu lên lịch sử...
+                            </p>
+                          ) : item.status === "error" && item.error ? (
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-rose-700">
+                              <span className="font-semibold">
+                                Lỗi: {item.error}
+                              </span>
+                              {onOpenSingleFile && !processing && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenSingleFile(
+                                      item.file,
+                                      item.platform,
+                                      item.shopId
+                                    )
+                                  }
+                                  className="rounded-md border border-rose-300 bg-white px-2 py-0.5 text-[10px] font-bold text-rose-800 hover:bg-rose-100"
+                                >
+                                  Soi lẻ để sửa cột →
+                                </button>
+                              )}
+                            </div>
+                          ) : isBeyondCap ? (
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              Vượt giới hạn {limits.maxBatchFiles} file/lượt
+                              (sẽ bỏ qua)
+                            </p>
+                          ) : (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                              {item.autoMatchedShop && matchedShopObj ? (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                  <Sparkles className="h-2.5 w-2.5" />
+                                  Tự gợi ý khớp tên shop
+                                </span>
+                              ) : (
+                                <span>
+                                  Sẵn sàng •{" "}
+                                  {matchedShopObj
+                                    ? `Nạp giá vốn của ${matchedShopObj.name}`
+                                    : "Chưa gắn gian hàng"}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right: Platform switcher + Shop dropdown + Delete */}
+                      <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+                        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                          <button
+                            type="button"
+                            disabled={rowLocked}
+                            onClick={() =>
+                              handleUpdateBatchPlatform(item.id, "shopee")
+                            }
+                            className={`rounded-md px-2 py-1 text-[10px] font-bold transition disabled:opacity-60 ${
+                              item.platform === "shopee"
+                                ? "bg-orange-600 text-white"
+                                : "text-slate-600 hover:text-orange-700"
+                            }`}
+                          >
+                            Shopee
+                          </button>
+                          <button
+                            type="button"
+                            disabled={rowLocked}
+                            onClick={() =>
+                              handleUpdateBatchPlatform(item.id, "tiktok")
+                            }
+                            className={`rounded-md px-2 py-1 text-[10px] font-bold transition disabled:opacity-60 ${
+                              item.platform === "tiktok"
+                                ? "bg-slate-900 text-white"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            TikTok
+                          </button>
+                        </div>
+
+                        <select
+                          value={item.shopId}
+                          disabled={rowLocked}
+                          onChange={(e) =>
+                            handleUpdateBatchShop(item.id, e.target.value)
+                          }
+                          aria-label={`Chọn gian hàng cho ${item.file.name}`}
+                          className="max-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:opacity-70"
+                        >
+                          <option value="">Chưa gắn gian hàng</option>
+                          {shops.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              [{s.platform === "shopee" ? "SP" : "TT"}] {s.name}
+                            </option>
+                          ))}
+                        </select>
+
+                        {item.status !== "saved" && (
+                          <button
+                            type="button"
+                            disabled={processing}
+                            onClick={() => handleRemoveBatchItem(item.id)}
+                            title="Bỏ file này"
+                            aria-label={`Bỏ file ${item.file.name}`}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Batch Completion Summary Strip */}
+              {hasSavedAnyBatch && !processing && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
+                  <div>
+                    <p className="font-extrabold text-emerald-900">
+                      Đã đối soát &amp; lưu thành công {batchStats.saved} /{" "}
+                      {batchStats.eligibleCount} file (
+                      {batchStats.totalOrders.toLocaleString("vi-VN")} đơn)
+                      {batchStats.failed > 0
+                        ? ` • ${batchStats.failed} file cần kiểm tra lại`
+                        : ""}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-emerald-800 tabular-nums">
+                      Tổng lãi ròng:{" "}
+                      <strong>{formatVnd(batchStats.totalProfit)}</strong> •
+                      Tổng thất thoát/cờ đỏ phát hiện:{" "}
+                      <strong className="text-rose-700">
+                        {formatVnd(batchStats.totalLeak)}
+                      </strong>
+                    </p>
+                  </div>
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800"
+                  >
+                    Xem Lịch sử &amp; Xuất Excel Gộp
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* Shared Live Progress Bar */}
         {processing && progress && (
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800">
               <span className="inline-flex items-center gap-2 truncate">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-900" />
-                Đang đọc file {progress.current} / {progress.total}:{" "}
+                {mode === "merge"
+                  ? `Đang đọc & gộp file ${progress.current} / ${progress.total}:`
+                  : `Đang đối soát & lưu file ${progress.current} / ${progress.total}:`}{" "}
                 <span className="truncate font-semibold text-slate-600">
                   {progress.fileName}
                 </span>
@@ -502,31 +1168,16 @@ export function MultiFileWorkbench({
           </div>
         )}
 
-        {/* Run Error & Per-file Details */}
-        {runError && (
-          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
-            <p className="font-bold">{runError}</p>
-            {failedDetails.length > 0 && (
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-rose-700">
-                {failedDetails.map((item, i) => (
-                  <li key={`${item.fileName}-${i}`}>
-                    <strong>{item.fileName}:</strong> {item.reason}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
         {/* Footer Actions */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
             <span>
-              Xử lý tuần tự trên trình duyệt — giữ RAM nhẹ, không tải file gốc
-              lên máy chủ.
+              Xử lý tuần tự từng file trên trình duyệt — giữ RAM nhẹ, không tải
+              file Excel gốc lên server.
             </span>
           </div>
+
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -534,26 +1185,61 @@ export function MultiFileWorkbench({
               onClick={onCancel}
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              Hủy
+              {hasSavedAnyBatch && mode === "batch" ? "Soi lượt mới" : "Hủy"}
             </button>
-            <button
-              type="button"
-              disabled={processing || limitCheck.allowedCount === 0}
-              onClick={() => void handleRunMerge()}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50"
-            >
-              {processing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Đang gộp file...
-                </>
-              ) : (
-                <>
-                  <Layers className="h-4 w-4" />
-                  Gộp &amp; Soi ngay ({limitCheck.allowedCount} file)
-                </>
-              )}
-            </button>
+
+            {mode === "merge" ? (
+              <button
+                type="button"
+                disabled={processing || mergeLimitCheck.allowedCount === 0}
+                onClick={() => void handleRunMerge()}
+                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50"
+              >
+                {processing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Đang gộp file...
+                  </>
+                ) : (
+                  <>
+                    <Layers className="h-4 w-4" />
+                    Gộp &amp; Soi ngay ({mergeLimitCheck.allowedCount} file)
+                  </>
+                )}
+              </button>
+            ) : batchStats.runnableCount > 0 ? (
+              <button
+                type="button"
+                disabled={processing || inspectingBatch}
+                onClick={() => void handleRunBatch()}
+                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50"
+              >
+                {processing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Đang xử lý hàng loạt...
+                  </>
+                ) : batchStats.saved > 0 ? (
+                  <>
+                    <RefreshCw className="h-4 w-4" />
+                    Chạy lại {batchStats.runnableCount} file chưa lưu
+                  </>
+                ) : (
+                  <>
+                    <FolderKanban className="h-4 w-4" />
+                    Chạy &amp; Lưu hàng loạt ({batchStats.runnableCount} file)
+                  </>
+                )}
+              </button>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                Đi tới Lịch sử đối soát
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
           </div>
         </div>
       </div>
