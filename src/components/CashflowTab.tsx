@@ -394,14 +394,14 @@ export function CashflowTab({
               <input
                 id="cashflow-fee-threshold"
                 type="range"
-                min={15}
-                max={45}
+                min={5}
+                max={60}
                 step={1}
                 value={highFeeThresholdPct}
                 onChange={(e) =>
                   onChangeHighFeeThresholdPct(Number(e.target.value))
                 }
-                className="w-28 accent-slate-900"
+                className="w-36 accent-slate-900"
               />
               <span className="w-10 text-right text-xs font-extrabold text-slate-900 tabular-nums">
                 {highFeeThresholdPct}%
