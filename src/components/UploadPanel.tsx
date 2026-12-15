@@ -315,22 +315,29 @@ export function UploadPanel({
               }}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setShowOrderExtra((v) => !v)}
-                aria-expanded={showOrderExtra}
-                className="inline-flex items-center gap-2 text-left text-xs font-semibold text-slate-700 hover:text-slate-950"
-              >
-                <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span>
-                  Tùy chọn: Kẹp thêm File Đơn hàng bắt đơn giam tiền &gt;15 ngày
-                </span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
-                    showOrderExtra ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setShowOrderExtra((v) => !v)}
+                  aria-expanded={showOrderExtra}
+                  className="inline-flex items-center gap-2 text-left text-xs font-semibold text-slate-700 hover:text-slate-950"
+                >
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span>
+                    Tùy chọn: Kẹp thêm File Đơn hàng bắt đơn giam tiền &gt;15 ngày
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                      showOrderExtra ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                <p className="mt-0.5 pl-5.5 text-[11px] text-slate-500">
+                  {selectedPlatform === "shopee"
+                    ? "Shopee Seller Center → Quản lý đơn hàng → Tất cả → Xuất file Excel"
+                    : "TikTok Shop Seller Center → Orders → Manage Orders → Export"}
+                </p>
+              </div>
 
               <div className="flex shrink-0 items-center gap-2">
                 {stagedOrderReportName ? (

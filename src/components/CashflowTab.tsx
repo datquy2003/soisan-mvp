@@ -325,14 +325,21 @@ export function CashflowTab({
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-slate-600">
-                  <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                  <span>
-                    <strong className="text-slate-800">
-                      Soi tiền chờ quyết toán &amp; đơn bị giam &gt;15 ngày:
-                    </strong>{" "}
-                    kẹp thêm File Danh sách Đơn hàng từ Seller Center (Miễn phí).
-                  </span>
+                <div className="flex items-start gap-2 text-slate-600">
+                  <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <div>
+                    <span>
+                      <strong className="text-slate-800">
+                        Soi tiền chờ quyết toán &amp; đơn bị giam &gt;15 ngày:
+                      </strong>{" "}
+                      kẹp thêm File Danh sách Đơn hàng từ Seller Center (Miễn phí).
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {summary.platform === "shopee"
+                        ? "Shopee Seller Center → Quản lý đơn hàng → Tất cả → Xuất file Excel"
+                        : "TikTok Shop Seller Center → Orders → Manage Orders → Export"}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
