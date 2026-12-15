@@ -17,6 +17,7 @@ import {
   buildMergedSessionFileName,
   checkMultiFileLimit,
   filterSupportedSpreadsheetFiles,
+  inferPlatformFromFileName,
   mergeNormalizedOrderBatches,
   suggestShopForFileName,
 } from "@/lib/parsers/multi-file-helpers";
@@ -214,6 +215,34 @@ describe("Auto Shop Suggestion from Filename (for Batch Queue)", () => {
     const none = suggestShopForFileName("Income_2026_11.xlsx", "shopee", shops);
     expect(none).toBeNull();
   });
+
+  it("infers platform keywords accurately from filenames", () => {
+    expect(inferPlatformFromFileName("T10_LeDatQuy1_Shopee.xlsx", "tiktok")).toBe("shopee");
+    expect(inferPlatformFromFileName("T10_LeDatQuy8_TikTok.xlsx", "shopee")).toBe("tiktok");
+    expect(inferPlatformFromFileName("BaoCao_Thang10.xlsx", "tiktok")).toBe("tiktok");
+  });
+
+  it("matches all 15 sequential numbered shops (LeDatQuy1..15) cleanly without collisions", () => {
+    const fifteenShops: ShopRecord[] = Array.from({ length: 15 }, (_, i) => {
+      const n = i + 1;
+      return {
+        id: `shop-${n}`,
+        userId: "u1",
+        name: `LeDatQuy${n}`,
+        platform: n <= 7 ? "shopee" : "tiktok",
+        customColumnMap: {},
+        createdAt: "2026-12-15T00:00:00Z",
+      };
+    });
+
+    for (let n = 1; n <= 15; n++) {
+      const plat = n <= 7 ? "shopee" : "tiktok";
+      const suffix = plat === "shopee" ? "Shopee" : "TikTok";
+      const fileName = `T10_LeDatQuy${n}_${suffix}.xlsx`;
+      const matched = suggestShopForFileName(fileName, plat, fifteenShops);
+      expect(matched?.id).toBe(`shop-${n}`);
+    }
+  });
 });
 
 describe("Batch Runner End-to-End (Inspect, Reconcile & Isolate Faulty Files)", () => {
@@ -336,5 +365,33 @@ describe("Batch Runner End-to-End (Inspect, Reconcile & Isolate Faulty Files)", 
     expect(tiktokParsedWhileOnShopee.suggestedMapping.netPayout).toBe(
       "Total settlement amount"
     );
+  });
+
+  it("inspects 6 consecutive odd/even batch files sequentially and auto-matches every shop", async () => {
+    const createdShops: ShopRecord[] = [];
+    for (let n = 1; n <= 6; n++) {
+      createdShops.push(await createShop(`LeDatQuy${n}`, n <= 3 ? "shopee" : "tiktok"));
+    }
+
+    const shopeeBytes = generateShopeeSampleWorkbookBytes(false);
+    const tiktokBytes = generateTikTokSampleWorkbookBytes(false);
+    const results = [];
+    for (let n = 1; n <= 6; n++) {
+      const isShopee = n <= 3;
+      const fakeFile = makeFakeFile(
+        isShopee ? shopeeBytes : tiktokBytes,
+        `T10_LeDatQuy${n}_${isShopee ? "Shopee" : "TikTok"}.xlsx`
+      );
+      results.push(await inspectBatchFile(fakeFile, createdShops, "shopee"));
+    }
+
+    for (let n = 1; n <= 6; n++) {
+      const info = results[n - 1];
+      expect(info.detectedPlatform).toBe(n <= 3 ? "shopee" : "tiktok");
+      expect(info.suggestedShopId).toBe(createdShops[n - 1].id);
+      expect(info.autoMatchedShop).toBe(true);
+      expect((info.rowCount ?? 0) > 0).toBe(true);
+      await deleteShop(createdShops[n - 1].id);
+    }
   });
 });

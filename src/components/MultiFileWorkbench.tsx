@@ -30,7 +30,9 @@ import {
   buildMergedSessionFileName,
   checkMultiFileLimit,
   filterSupportedSpreadsheetFiles,
+  inferPlatformFromFileName,
   mergeNormalizedOrderBatches,
+  suggestShopForFileName,
   type OrderBatchInput,
 } from "@/lib/parsers/multi-file-helpers";
 import { formatVnd } from "@/lib/reconcile/engine";
@@ -78,6 +80,26 @@ function makeFileKey(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`;
 }
 
+function buildBatchQueueItem(
+  file: File,
+  id: string,
+  shops: readonly ShopRecord[],
+  fallbackPlatform: Platform
+): BatchQueueItem {
+  const hintPlatform = inferPlatformFromFileName(file.name, fallbackPlatform);
+  const suggested = suggestShopForFileName(file.name, hintPlatform, shops);
+  return {
+    id,
+    file,
+    detectedPlatform: hintPlatform,
+    platform: suggested ? suggested.platform : hintPlatform,
+    shopId: suggested?.id ?? "",
+    autoMatchedShop: Boolean(suggested),
+    rowCount: null,
+    status: "pending",
+  };
+}
+
 export function MultiFileWorkbench({
   initialFiles,
   initialPlatform,
@@ -114,18 +136,25 @@ export function MultiFileWorkbench({
 
   // ---- Mode 2: Multi-Shop Batch Queue state ----
   const [batchItems, setBatchItems] = useState<BatchQueueItem[]>(() =>
-    initialFiles.map((file, idx) => ({
-      id: `${makeFileKey(file)}::${idx}`,
-      file,
-      detectedPlatform: initialPlatform,
-      platform: initialPlatform,
-      shopId: "",
-      autoMatchedShop: false,
-      rowCount: null,
-      status: "pending",
-    }))
+    initialFiles.map((file, idx) =>
+      buildBatchQueueItem(
+        file,
+        `${makeFileKey(file)}::${idx}`,
+        shops,
+        initialPlatform
+      )
+    )
   );
   const inspectedKeysRef = useRef<Set<string>>(new Set());
+  const manualShopOverrideIdsRef = useRef<Set<string>>(new Set());
+  const activeInspectRunRef = useRef<symbol | null>(null);
+  const batchItemsRef = useRef<BatchQueueItem[]>(batchItems);
+  batchItemsRef.current = batchItems;
+  const shopsRef = useRef<readonly ShopRecord[]>(shops);
+  shopsRef.current = shops;
+  const modeRef = useRef<MultiFileMode>(mode);
+  modeRef.current = mode;
+
   const [inspectingBatch, setInspectingBatch] = useState(false);
   const [inspectProgress, setInspectProgress] = useState<{
     current: number;
@@ -157,58 +186,134 @@ export function MultiFileWorkbench({
     [batchItems.length, limits.maxBatchFiles]
   );
 
-  // Auto-inspect uninspected files sequentially whenever user views Batch mode
+  // Cancel any active inspection loop only when component unmounts
   useEffect(() => {
-    if (mode !== "batch" || !canUseBatch) return;
-    const toInspect = batchItems.filter(
-      (item) =>
-        item.status === "pending" && !inspectedKeysRef.current.has(item.id)
-    );
-    if (toInspect.length === 0) return;
+    return () => {
+      activeInspectRunRef.current = null;
+    };
+  }, []);
 
-    let cancelled = false;
+  // Re-apply filename auto-match when shops finish loading asynchronously after mount
+  useEffect(() => {
+    if (shops.length === 0) return;
+    setBatchItems((prev) => {
+      let changed = false;
+      const next = prev.map((row) => {
+        if (
+          row.status !== "pending" ||
+          row.shopId ||
+          manualShopOverrideIdsRef.current.has(row.id)
+        ) {
+          return row;
+        }
+        const suggested = suggestShopForFileName(
+          row.file.name,
+          row.detectedPlatform,
+          shops
+        );
+        if (!suggested) return row;
+        changed = true;
+        return {
+          ...row,
+          platform: suggested.platform,
+          shopId: suggested.id,
+          autoMatchedShop: true,
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, [shops]);
+
+  const uninspectedPendingCount = batchItems.filter(
+    (item) => item.status === "pending" && !inspectedKeysRef.current.has(item.id)
+  ).length;
+
+  // Auto-inspect uninspected files sequentially without self-cancelling on setBatchItems
+  useEffect(() => {
+    if (mode !== "batch" || !canUseBatch || uninspectedPendingCount === 0) {
+      return;
+    }
+    if (activeInspectRunRef.current !== null) {
+      return;
+    }
+
+    const runToken = Symbol("batch-inspect");
+    activeInspectRunRef.current = runToken;
     setInspectingBatch(true);
 
     void (async () => {
-      for (let i = 0; i < toInspect.length; i++) {
-        if (cancelled) return;
-        const target = toInspect[i];
-        inspectedKeysRef.current.add(target.id);
-        setInspectProgress({ current: i + 1, total: toInspect.length });
-        await yieldToMainThread();
-        const info = await inspectBatchFile(target.file, shops, initialPlatform);
-        if (cancelled) return;
+      let completedCount = 0;
+      try {
+        while (
+          activeInspectRunRef.current === runToken &&
+          modeRef.current === "batch"
+        ) {
+          const remaining = batchItemsRef.current.filter(
+            (item) =>
+              item.status === "pending" && !inspectedKeysRef.current.has(item.id)
+          );
+          if (remaining.length === 0) break;
 
-        setBatchItems((prev) =>
-          prev.map((row) => {
-            if (row.id !== target.id || row.status !== "pending") return row;
-            const matchedShop = shops.find(
-              (s) => s.id === info.suggestedShopId
-            );
-            return {
-              ...row,
-              detectedPlatform: info.detectedPlatform,
-              platform: matchedShop
-                ? matchedShop.platform
-                : info.detectedPlatform,
-              shopId: row.shopId || info.suggestedShopId,
-              autoMatchedShop: !row.shopId && info.autoMatchedShop,
-              rowCount: info.rowCount,
-              error: info.inspectError,
-            };
-          })
-        );
-      }
-      if (!cancelled) {
-        setInspectingBatch(false);
-        setInspectProgress(null);
+          const target = remaining[0];
+          completedCount += 1;
+          setInspectProgress({
+            current: completedCount,
+            total: completedCount - 1 + remaining.length,
+          });
+
+          await yieldToMainThread();
+          if (activeInspectRunRef.current !== runToken) return;
+
+          const info = await inspectBatchFile(
+            target.file,
+            shopsRef.current,
+            initialPlatform
+          );
+          if (activeInspectRunRef.current !== runToken) return;
+
+          inspectedKeysRef.current.add(target.id);
+
+          setBatchItems((prev) =>
+            prev.map((row) => {
+              if (row.id !== target.id || row.status !== "pending") return row;
+              const hasManualShop = manualShopOverrideIdsRef.current.has(row.id);
+              const currentShops = shopsRef.current;
+              const resolvedShopId = hasManualShop
+                ? row.shopId
+                : row.shopId || info.suggestedShopId;
+              const matchedShop = currentShops.find(
+                (s) => s.id === resolvedShopId
+              );
+              const autoMatched = hasManualShop
+                ? false
+                : row.shopId
+                  ? row.autoMatchedShop
+                  : info.autoMatchedShop;
+              return {
+                ...row,
+                detectedPlatform: info.detectedPlatform,
+                platform: matchedShop
+                  ? matchedShop.platform
+                  : hasManualShop
+                    ? row.platform
+                    : info.detectedPlatform,
+                shopId: resolvedShopId,
+                autoMatchedShop: autoMatched,
+                rowCount: info.rowCount,
+                error: info.inspectError,
+              };
+            })
+          );
+        }
+      } finally {
+        if (activeInspectRunRef.current === runToken) {
+          activeInspectRunRef.current = null;
+          setInspectingBatch(false);
+          setInspectProgress(null);
+        }
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, canUseBatch, batchItems, shops, initialPlatform]);
+  }, [mode, canUseBatch, uninspectedPendingCount, initialPlatform]);
 
   const handleAddFiles = (incoming: File[]) => {
     const { supported, unsupportedNames } =
@@ -227,16 +332,14 @@ export function MultiFileWorkbench({
     setFiles((prev) => [...prev, ...uniqueNew]);
     setBatchItems((prev) => [
       ...prev,
-      ...uniqueNew.map((file, idx) => ({
-        id: `${makeFileKey(file)}::${Date.now()}_${idx}`,
-        file,
-        detectedPlatform: initialPlatform,
-        platform: initialPlatform,
-        shopId: "",
-        autoMatchedShop: false,
-        rowCount: null,
-        status: "pending" as const,
-      })),
+      ...uniqueNew.map((file, idx) =>
+        buildBatchQueueItem(
+          file,
+          `${makeFileKey(file)}::${Date.now()}_${idx}`,
+          shops,
+          initialPlatform
+        )
+      ),
     ]);
     setMergeError(null);
     setMergeFailedDetails([]);
@@ -252,14 +355,22 @@ export function MultiFileWorkbench({
     }
     setFiles(nextFiles);
     if (removedKey) {
-      setBatchItems((prev) =>
-        prev.filter((item) => makeFileKey(item.file) !== removedKey)
-      );
+      setBatchItems((prev) => {
+        for (const item of prev) {
+          if (makeFileKey(item.file) === removedKey) {
+            inspectedKeysRef.current.delete(item.id);
+            manualShopOverrideIdsRef.current.delete(item.id);
+          }
+        }
+        return prev.filter((item) => makeFileKey(item.file) !== removedKey);
+      });
     }
     setMergeError(null);
   };
 
   const handleRemoveBatchItem = (itemId: string) => {
+    inspectedKeysRef.current.delete(itemId);
+    manualShopOverrideIdsRef.current.delete(itemId);
     const target = batchItems.find((b) => b.id === itemId);
     const nextBatch = batchItems.filter((b) => b.id !== itemId);
     if (nextBatch.length === 0) {
@@ -284,6 +395,7 @@ export function MultiFileWorkbench({
   };
 
   const handleUpdateBatchShop = (itemId: string, nextShopId: string) => {
+    manualShopOverrideIdsRef.current.add(itemId);
     const foundShop = shops.find((s) => s.id === nextShopId) ?? null;
     setBatchItems((prev) =>
       prev.map((row) =>

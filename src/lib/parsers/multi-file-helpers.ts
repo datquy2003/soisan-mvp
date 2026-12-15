@@ -38,6 +38,24 @@ export function normalizeMatchText(input: string): string {
 }
 
 /**
+ * Infers marketplace platform from filename keywords before Excel bytes are parsed.
+ */
+export function inferPlatformFromFileName(
+  fileName: string,
+  fallback: Platform
+): Platform {
+  const norm = normalizeMatchText(fileName);
+  const compact = norm.replace(/\s+/g, "");
+  if (compact.includes("tiktok") || compact.includes("ttshop")) {
+    return "tiktok";
+  }
+  if (compact.includes("shopee")) {
+    return "shopee";
+  }
+  return fallback;
+}
+
+/**
  * Composite fingerprint for cross-file duplicate detection.
  * Includes SKU, quantity, dates, GMV, netPayout, and status so legitimate multi-SKU rows
  * belonging to the same orderId are NEVER accidentally dropped.
@@ -188,11 +206,11 @@ export function suggestShopForFileName(
       score += 100 + compactShop.length;
     } else if (compactShop.length >= 4 && compactFile.includes(compactShop)) {
       // Check next character isn't a digit extending a numeric suffix (e.g. shop1 inside shop15)
-      const idx = compactFile.indexOf(compactShop);
-      const nextChar = compactFile[idx + compactShop.length] ?? "";
       const lastShopChar = compactShop[compactShop.length - 1] ?? "";
-      const extendsNumber = /\d/.test(lastShopChar) && /\d/.test(nextChar);
-      if (!extendsNumber) {
+      const hasNonExtendingHit = /\d/.test(lastShopChar)
+        ? new RegExp(`${escapedCompact}(?!\\d)`).test(compactFile)
+        : true;
+      if (hasNonExtendingHit) {
         score += 70 + compactShop.length;
       }
     } else if (shopTokens.length > 0) {
