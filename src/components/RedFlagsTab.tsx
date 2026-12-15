@@ -182,7 +182,7 @@ export function RedFlagsTab({
           Tuyệt vời! Không phát hiện đơn hàng nào bị gắn Cờ Đỏ trong kỳ này.
         </p>
         <p className="mt-1 text-xs text-emerald-700">
-          Hãy chắc chắn bạn đã nhập đầy đủ giá vốn SKU ở Tab 3 để phát hiện chính xác các đơn bán lỗ.
+          Hãy chắc chắn bạn đã nhập đầy đủ giá vốn SKU ở Tab 2 để phát hiện chính xác các đơn bán lỗ.
         </p>
       </div>
     );

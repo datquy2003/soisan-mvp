@@ -457,7 +457,7 @@ export function OrderDetailDrawer({
                     ? "Đơn hoàn / hủy / điều chỉnh không trừ tồn kho bán"
                     : order.cogsUnit !== null
                       ? `${formatVnd(order.cogsUnit)} × ${order.quantity} SP`
-                      : "Chưa nhập giá vốn cho SKU này ở Tab 3"}
+                      : "Chưa nhập giá vốn cho SKU này ở Tab 2"}
                 </div>
               </div>
               <span className="font-bold text-slate-800 tabular-nums">

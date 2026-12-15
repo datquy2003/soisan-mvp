@@ -230,7 +230,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             >
               {missingCogs ? (
                 <span
-                  title="Chưa nhập giá vốn cho SKU này ở Tab 3"
+                  title="Chưa nhập giá vốn cho SKU này ở Tab 2"
                   className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
                 >
                   Chưa nhập
@@ -426,7 +426,7 @@ export function AccountantLedgerTab({
         id: "totalCogs",
         code: "[15]",
         label: "Giá vốn",
-        formula: "Giá vốn hàng bán = Giá vốn đơn vị SKU (nhập ở Tab 3) × Số lượng (Đơn hoàn = 0₫).",
+        formula: "Giá vốn hàng bán = Giá vốn đơn vị SKU (nhập ở Tab 2) × Số lượng (Đơn hoàn = 0₫).",
         getValue: (o) => o.totalCogs,
       },
       {

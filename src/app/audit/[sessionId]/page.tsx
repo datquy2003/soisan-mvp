@@ -410,15 +410,15 @@ export default function SavedAuditDetailPage() {
                   icon: BarChart3,
                 },
                 {
-                  id: "flags" as const,
-                  label: "2. Cờ Đỏ & Ticket",
-                  icon: AlertOctagon,
-                  badge: flagsBadge,
+                  id: "skus" as const,
+                  label: "2. Giá vốn SKU",
+                  icon: Package,
                 },
                 {
-                  id: "skus" as const,
-                  label: "3. Giá vốn SKU",
-                  icon: Package,
+                  id: "flags" as const,
+                  label: "3. Cờ Đỏ & Ticket",
+                  icon: AlertOctagon,
+                  badge: flagsBadge,
                 },
                 {
                   id: "ledger" as const,

@@ -43,7 +43,7 @@ const QUICK_STEPS = [
   {
     step: "Bước 2",
     title: "Điền Giá vốn SKU & Chi phí Ads",
-    desc: "Mở Tab 3 nhập giá vốn từng mã SKU (hoặc tải file Excel giá vốn lên 1 lần) và nhập tổng tiền Quảng cáo ở Tab 1.",
+    desc: "Mở Tab 2 nhập giá vốn từng mã SKU (hoặc tải file Excel giá vốn lên 1 lần) và nhập tổng tiền Quảng cáo ở Tab 1.",
     tip: "Hệ thống lập tức trừ phí sàn + Affiliate + thuế + giá vốn + Ads để hiện Lãi/Lỗ ròng thật đến từng đồng.",
     icon: Package,
     color: "bg-indigo-600 text-white",
@@ -51,7 +51,7 @@ const QUICK_STEPS = [
   {
     step: "Bước 3",
     title: "Copy Ticket đòi tiền & Xuất Excel Kế toán",
-    desc: "Qua Tab 2 bấm Copy mẫu Ticket 1 chạm gửi Hỗ trợ sàn đòi lại phí/ship bị trừ sai. Soi chi tiết từng đơn tại Tab 4 và tải file Excel 4 Sheet ở Tab 5 gửi kế toán kê thuế.",
+    desc: "Qua Tab 3 bấm Copy mẫu Ticket 1 chạm gửi Hỗ trợ sàn đòi lại phí/ship bị trừ sai. Soi chi tiết từng đơn tại Tab 4 và tải file Excel 4 Sheet ở Tab 5 gửi kế toán kê thuế.",
     tip: "Bấm Lưu phiên đối soát để theo dõi đơn nào Đã gửi sàn / Đã hoàn tiền về ví.",
     icon: FileWarning,
     color: "bg-emerald-600 text-white",
@@ -94,32 +94,32 @@ const FEATURE_LOOKUP = [
     action: "Chuyển nút 'Theo Ngày đặt đơn' ở thanh lọc ngày để soi riêng đợt Mega Sale 11/11, 12/12.",
   },
   {
-    tag: "Tab 2 • Cờ Đỏ",
+    tag: "Tab 2 • Giá vốn SKU",
+    title: "Phát hiện SKU bán lỗ do chồng Voucher + Affiliate",
+    meaning:
+      "Xếp các mã SKU đang âm tiền lên đầu bảng để chủ shop biết mã nào đang 'càng chạy đơn càng lỗ vốn'.",
+    action: "Tải file mẫu Giá vốn 2 cột (.xlsx), điền giá nhập rồi bấm Import để cập nhật hàng loạt.",
+  },
+  {
+    tag: "Tab 3 • Cờ Đỏ",
     title: "Đơn hoàn chưa hoàn phí & Lệch cước vận chuyển",
     meaning:
       "Đơn trả hàng nhưng sàn vẫn thu phí cố định/dịch vụ, hoặc đơn bị trừ lố tiền ship do đơn vị vận chuyển cân sai trọng lượng quy đổi.",
     action: "Bấm 'Copy mẫu Ticket (1 chạm)' và gửi khiếu nại trên Seller Center trong vòng 15–30 ngày.",
   },
   {
-    tag: "Tab 2 • Miễn phí",
+    tag: "Tab 3 • Miễn phí",
     title: "Đơn giao thành công quá 15 ngày chưa về tiền",
     meaning:
       "Đơn đã Hoàn thành / Đã giao trong File Đơn hàng quá 15 ngày nhưng chưa hề xuất hiện trong File Quyết toán.",
     action: "Dùng nút 'Copy Ticket đòi giải ngân (>15 ngày)' gửi sàn kiểm tra giải ngân ngay.",
   },
   {
-    tag: "Tab 1, 2, 4, 5 • Chi tiết",
+    tag: "Tab 1, 3, 4, 5 • Chi tiết",
     title: "Phiếu trượt Bóc tách Từng Đơn Hàng & Sổ 21 cột",
     meaning:
       "Xem hóa đơn dọc từng khoản thu/trừ của 1 mã đơn y hệt Seller Center kèm Giá vốn & Lãi/Lỗ ròng thật, hoặc rà soát đồng loạt mọi đơn trên Sổ chi tiết 21 cột ở Tab 4.",
     action: "Bấm chuột trực tiếp vào bất kỳ dòng mã đơn nào trong bảng (bấm phím ESC để đóng).",
-  },
-  {
-    tag: "Tab 3 • Giá vốn SKU",
-    title: "Phát hiện SKU bán lỗ do chồng Voucher + Affiliate",
-    meaning:
-      "Xếp các mã SKU đang âm tiền lên đầu bảng để chủ shop biết mã nào đang 'càng chạy đơn càng lỗ vốn'.",
-    action: "Tải file mẫu Giá vốn 2 cột (.xlsx), điền giá nhập rồi bấm Import để cập nhật hàng loạt.",
   },
   {
     tag: "Tab 5 & Agency",

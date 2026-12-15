@@ -921,18 +921,18 @@ export function ReconciliationApp() {
                 icon: BarChart3,
               },
               {
-                id: "flags" as const,
-                label: "2. Cờ Đỏ & Khiếu nại",
-                icon: AlertOctagon,
-                badge: totalActionableFlagsBadge,
-                badgeTone: "rose",
-              },
-              {
                 id: "skus" as const,
-                label: "3. Giá vốn SKU",
+                label: "2. Giá vốn SKU",
                 icon: Package,
                 badge: result.skuSummaries.filter((s) => s.isLosingMoney).length,
                 badgeTone: "amber",
+              },
+              {
+                id: "flags" as const,
+                label: "3. Cờ Đỏ & Khiếu nại",
+                icon: AlertOctagon,
+                badge: totalActionableFlagsBadge,
+                badgeTone: "rose",
               },
               {
                 id: "ledger" as const,
