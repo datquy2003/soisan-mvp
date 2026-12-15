@@ -11,9 +11,15 @@ import {
   extractColumnSampleValues,
   findDuplicateMappedColumns,
   getMapperSummary,
+  looksLikeOrderListReport,
   REQUIRED_MAPPER_FIELDS,
   serializeShopColumnMap,
 } from "@/lib/parsers/column-mapper-helpers";
+import {
+  generateSampleOrderReportBytes,
+  generateShopeeSampleWorkbookBytes,
+  generateTikTokSampleWorkbookBytes,
+} from "@/lib/samples/generator";
 import { FIELD_LABELS, type ColumnMapping } from "@/lib/reconcile/types";
 
 function makeEmptyMapping(): ColumnMapping {
@@ -23,6 +29,7 @@ function makeEmptyMapping(): ColumnMapping {
     productName: null,
     quantity: null,
     orderDate: null,
+    completedDate: null,
     settlementDate: null,
     orderStatus: null,
     gmv: null,
@@ -155,5 +162,63 @@ describe("Column Mapper Helpers", () => {
       "Giá sản phẩm",
       "Tổng tiền đã thanh toán",
     ]);
+  });
+
+  it("maps 'Thời gian hoàn thành đơn hàng' & 'Delivered Time' cleanly to completedDate and flags Order List reports", () => {
+    const shopeeOrderBytes = generateSampleOrderReportBytes("shopee");
+    const shopeeOrderPreview = parseExcelWorkbook(
+      shopeeOrderBytes,
+      "Mau_DanhSach_DonHang_Shopee_VN.xlsx",
+      "shopee"
+    );
+    expect(shopeeOrderPreview.suggestedMapping.completedDate).toBe(
+      "Thời gian hoàn thành đơn hàng"
+    );
+    expect(shopeeOrderPreview.suggestedMapping.settlementDate).toBeNull();
+    expect(shopeeOrderPreview.suggestedMapping.netPayout).toBeNull();
+    expect(looksLikeOrderListReport(shopeeOrderPreview.suggestedMapping)).toBe(
+      true
+    );
+
+    const tiktokOrderBytes = generateSampleOrderReportBytes("tiktok");
+    const tiktokOrderPreview = parseExcelWorkbook(
+      tiktokOrderBytes,
+      "Mau_OrderList_TikTokShop_VN.xlsx",
+      "tiktok"
+    );
+    expect(tiktokOrderPreview.suggestedMapping.completedDate).toBe(
+      "Delivered Time"
+    );
+    expect(tiktokOrderPreview.suggestedMapping.settlementDate).toBeNull();
+    expect(looksLikeOrderListReport(tiktokOrderPreview.suggestedMapping)).toBe(
+      true
+    );
+
+    // Real Income/Settlement reports MUST map settlementDate properly and NOT trigger looksLikeOrderListReport
+    const shopeeIncomePreview = parseExcelWorkbook(
+      generateShopeeSampleWorkbookBytes(false),
+      "DoanhThu_Shopee.xlsx",
+      "shopee"
+    );
+    expect(shopeeIncomePreview.suggestedMapping.settlementDate).toBe(
+      "Ngày hoàn thành thanh toán"
+    );
+    expect(shopeeIncomePreview.suggestedMapping.completedDate).toBeNull();
+    expect(looksLikeOrderListReport(shopeeIncomePreview.suggestedMapping)).toBe(
+      false
+    );
+
+    const tiktokSettlementPreview = parseExcelWorkbook(
+      generateTikTokSampleWorkbookBytes(false),
+      "Settlement_TikTok.xlsx",
+      "tiktok"
+    );
+    expect(tiktokSettlementPreview.suggestedMapping.settlementDate).toBe(
+      "Order settled time"
+    );
+    expect(tiktokSettlementPreview.suggestedMapping.completedDate).toBeNull();
+    expect(
+      looksLikeOrderListReport(tiktokSettlementPreview.suggestedMapping)
+    ).toBe(false);
   });
 });

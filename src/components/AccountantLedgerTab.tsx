@@ -140,8 +140,18 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
                 {order.skuCode}
               </span>
               <span>•</span>
-              <span className="tabular-nums">
-                {order.settlementDate || order.orderDate || "N/A"}
+              <span
+                className="tabular-nums"
+                title={
+                  order.completedDate
+                    ? `Đặt: ${order.orderDate || "N/A"} • Hoàn thành: ${order.completedDate} • Quyết toán: ${order.settlementDate || "N/A"}`
+                    : undefined
+                }
+              >
+                {order.settlementDate ||
+                  order.completedDate ||
+                  order.orderDate ||
+                  "N/A"}
               </span>
             </div>
           </div>

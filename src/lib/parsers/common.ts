@@ -137,6 +137,7 @@ function scoreHeadersForPlatform(
     productName: null,
     quantity: null,
     orderDate: null,
+    completedDate: null,
     settlementDate: null,
     orderStatus: null,
     gmv: null,
@@ -417,6 +418,9 @@ export function extractNormalizedOrders(
       productName,
       quantity,
       orderDate: mapping.orderDate ? parseDateString(row[mapping.orderDate]) : "",
+      completedDate: mapping.completedDate
+        ? parseDateString(row[mapping.completedDate])
+        : "",
       settlementDate: mapping.settlementDate
         ? parseDateString(row[mapping.settlementDate])
         : "",

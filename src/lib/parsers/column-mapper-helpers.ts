@@ -116,6 +116,28 @@ export function getMapperSummary(mapping: ColumnMapping): MapperSummary {
 }
 
 /**
+ * Detects when a user accidentally drops an Order List report ("Danh sách Đơn hàng" /
+ * "Quản lý đơn hàng" — which has orderId + completedDate/orderStatus but NO netPayout
+ * and NO platform fee columns) into the primary Income/Settlement dropzone.
+ */
+export function looksLikeOrderListReport(mapping: ColumnMapping): boolean {
+  if (mapping.netPayout) return false;
+  if (!mapping.orderId) return false;
+
+  const hasAnyFeeOrTax = Boolean(
+    mapping.platformFeeFixed ||
+      mapping.platformFeePayment ||
+      mapping.platformFeeService ||
+      mapping.platformFeeInfra ||
+      mapping.affiliateFee ||
+      mapping.taxWithheld
+  );
+  if (hasAnyFeeOrTax) return false;
+
+  return Boolean(mapping.completedDate || mapping.orderStatus);
+}
+
+/**
  * Applies a shop's previously saved column template ONLY for headers that actually exist
  * in the newly uploaded Excel sheet — safely falling back to auto-detection otherwise.
  */

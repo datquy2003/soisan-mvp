@@ -165,6 +165,7 @@ export function ReconciliationApp() {
     message: string;
     showUpgradeLink?: boolean;
   } | null>(null);
+  const [movedOrderNotice, setMovedOrderNotice] = useState<string | null>(null);
 
   // Optional Order Report (.xlsx / .csv) for Unsettled & >15d Held cross-check (Free for ALL tiers)
   const [orderReportBuffer, setOrderReportBuffer] = useState<Uint8Array | null>(
@@ -332,6 +333,7 @@ export function ReconciliationApp() {
       setSaveError(null);
       setShowLeaveConfirm(false);
       setSavedBackNotice(null);
+      setMovedOrderNotice(null);
       setMergedOrdersOverride(null);
       setMergeMeta(null);
       setStagedMultiFiles([]);
@@ -448,6 +450,7 @@ export function ReconciliationApp() {
       productName: null,
       quantity: null,
       orderDate: null,
+      completedDate: null,
       settlementDate: null,
       orderStatus: null,
       gmv: null,
@@ -791,6 +794,22 @@ export function ReconciliationApp() {
     setShowLeaveConfirm(false);
   };
 
+  const handleMoveCurrentFileToOrderReport = async () => {
+    if (!rawBuffer || !preview) return;
+    const movedBuffer = rawBuffer;
+    const movedName = preview.fileName;
+    const checkerMod =
+      unsettledMod ?? (await import("@/lib/reconcile/unsettled-checker"));
+    setUnsettledMod(checkerMod);
+    setShowMapper(false);
+    handleReset();
+    setOrderReportBuffer(movedBuffer);
+    setOrderReportName(movedName);
+    setMovedOrderNotice(
+      `Đã chuyển "${movedName}" sang ô File Đơn hàng (Bắt đơn giam tiền >15 ngày). Giờ bạn hãy thả File Doanh thu / Quyết toán vào khung bên dưới!`
+    );
+  };
+
   const handleRequestBack = () => {
     if (!preview) return;
     if (!savedSessionId) {
@@ -857,6 +876,24 @@ export function ReconciliationApp() {
               : undefined
         }
       />
+
+      {movedOrderNotice && !preview && (
+        <div className="mx-auto max-w-3xl px-4 pt-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-bold text-indigo-950 shadow-xs">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-600" />
+              <span>{movedOrderNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMovedOrderNotice(null)}
+              className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
 
       {savedBackNotice && (
         <div className="mx-auto max-w-4xl px-4 pt-4">
@@ -1314,6 +1351,13 @@ export function ReconciliationApp() {
             setShowMapper(false);
             handleReset();
           }}
+          onMoveToOrderReport={
+            rawBuffer
+              ? () => {
+                  void handleMoveCurrentFileToOrderReport();
+                }
+              : undefined
+          }
           selectedShopName={
             shops.find((s) => s.id === selectedShopId)?.name ?? null
           }

@@ -27,6 +27,7 @@ export type CanonicalField =
   | "productName"
   | "quantity"
   | "orderDate"
+  | "completedDate"
   | "settlementDate"
   | "orderStatus"
   | "gmv"
@@ -62,6 +63,8 @@ export interface NormalizedOrder {
   productName: string;
   quantity: number;
   orderDate: string;
+  /** Thời gian hoàn thành đơn hàng / ngày giao thành công (tùy chọn) */
+  completedDate?: string;
   settlementDate: string;
   orderStatus: OrderStatus;
   rawStatus: string;
@@ -251,6 +254,7 @@ export const FIELD_LABELS: Record<
   productName: { label: "Tên sản phẩm", group: "basic" },
   quantity: { label: "Số lượng", group: "basic" },
   orderDate: { label: "Ngày đặt hàng", group: "basic" },
+  completedDate: { label: "Thời gian hoàn thành đơn hàng", group: "basic" },
   settlementDate: { label: "Ngày quyết toán / thanh toán", group: "basic" },
   orderStatus: { label: "Trạng thái / Loại giao dịch", group: "basic" },
   gmv: { label: "Doanh thu / Giá sản phẩm (GMV)", required: true, group: "money" },

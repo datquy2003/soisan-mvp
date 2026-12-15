@@ -20,12 +20,21 @@ export const SHOPEE_COLUMN_ALIASES: Record<CanonicalField, string[]> = {
   productName: ["ten san pham", "product name", "san pham"],
   quantity: ["so luong", "quantity", "sl"],
   orderDate: ["ngay dat hang", "order creation date", "thoi gian tao don"],
+  completedDate: [
+    "thoi gian hoan thanh don hang",
+    "ngay hoan thanh don hang",
+    "thoi gian giao hang thanh cong",
+    "ngay giao hang thanh cong",
+    "ngay giao thanh cong",
+    "order completed time",
+    "delivered time",
+    "completed time",
+  ],
   settlementDate: [
     "ngay hoan thanh thanh toan",
     "ngay thanh toan",
     "ngay quyet toan",
     "payout completed date",
-    "ngay hoan thanh",
   ],
   orderStatus: [
     "loai giao dich",

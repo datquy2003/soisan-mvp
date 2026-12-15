@@ -20,6 +20,14 @@ export const TIKTOK_COLUMN_ALIASES: Record<CanonicalField, string[]> = {
   productName: ["product name", "ten san pham", "sku name"],
   quantity: ["quantity", "so luong"],
   orderDate: ["order created time", "created time", "ngay tao don"],
+  completedDate: [
+    "delivered time",
+    "order completed time",
+    "completed time",
+    "delivery time",
+    "thoi gian hoan thanh don hang",
+    "ngay hoan thanh don hang",
+  ],
   settlementDate: [
     "order settled time",
     "statement date",

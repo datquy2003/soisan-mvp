@@ -169,18 +169,38 @@ export function OrderDetailDrawer({
                 </div>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5 text-[11px]">
+            <div
+              className={`grid gap-2 border-t border-slate-200 pt-2.5 text-[11px] ${
+                order.completedDate ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"
+              }`}
+            >
               <div className="flex items-center gap-1.5 text-slate-600">
-                <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span>
-                  Ngày đặt: <strong className="text-slate-900">{order.orderDate || "N/A"}</strong>
+                  Ngày đặt:{" "}
+                  <strong className="text-slate-900">
+                    {order.orderDate || "N/A"}
+                  </strong>
                 </span>
               </div>
+              {order.completedDate && (
+                <div className="flex items-center gap-1.5 text-slate-600">
+                  <Calendar className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                  <span>
+                    Hoàn thành:{" "}
+                    <strong className="text-slate-900">
+                      {order.completedDate}
+                    </strong>
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-1.5 text-slate-600">
-                <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>
                   Quyết toán:{" "}
-                  <strong className="text-slate-900">{order.settlementDate || "N/A"}</strong>
+                  <strong className="text-slate-900">
+                    {order.settlementDate || "N/A"}
+                  </strong>
                 </span>
               </div>
             </div>

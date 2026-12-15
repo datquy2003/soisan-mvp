@@ -10,6 +10,8 @@ import {
   RotateCcw,
   ChevronDown,
   ArrowLeft,
+  ArrowRight,
+  Clock,
   CheckCircle2,
   Bookmark,
 } from "lucide-react";
@@ -25,6 +27,7 @@ import {
   extractColumnSampleValues,
   findDuplicateMappedColumns,
   getMapperSummary,
+  looksLikeOrderListReport,
   REQUIRED_MAPPER_FIELDS,
 } from "@/lib/parsers/column-mapper-helpers";
 
@@ -35,6 +38,7 @@ interface ColumnMapperModalProps {
   onChangeSheet: (sheetName: string) => void;
   onResetSuggested: () => void;
   onChooseAnotherFile: () => void;
+  onMoveToOrderReport?: () => void;
   selectedShopName?: string | null;
   onSaveShopTemplate?: (mapping: ColumnMapping) => Promise<void>;
   onClose: () => void;
@@ -47,6 +51,7 @@ export function ColumnMapperModal({
   onChangeSheet,
   onResetSuggested,
   onChooseAnotherFile,
+  onMoveToOrderReport,
   selectedShopName,
   onSaveShopTemplate,
   onClose,
@@ -62,6 +67,10 @@ export function ColumnMapperModal({
   );
 
   const summary = useMemo(() => getMapperSummary(mapping), [mapping]);
+  const isLikelyOrderList = useMemo(
+    () => looksLikeOrderListReport(mapping),
+    [mapping]
+  );
 
   const advancedMatchedCount = useMemo(
     () => ADVANCED_MAPPER_FIELDS.filter((f) => Boolean(mapping[f])).length,
@@ -283,8 +292,36 @@ export function ColumnMapperModal({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          {/* Smart Wrong-File / Missing Required Columns Alert */}
-          {!summary.isValid && (
+          {/* Smart Wrong-File / Order-List Redirect / Missing Required Columns Alert */}
+          {!summary.isValid && isLikelyOrderList ? (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 text-xs text-indigo-950">
+              <div className="flex items-start gap-2.5">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                <div className="space-y-2">
+                  <div className="font-extrabold text-indigo-950">
+                    Có vẻ bạn vừa tải nhầm File Danh sách Đơn hàng (Quản lý đơn hàng)!
+                  </div>
+                  <p className="leading-relaxed text-indigo-900">
+                    File này có cột <strong>Thời gian hoàn thành đơn hàng</strong> &amp;{" "}
+                    <strong>Trạng thái đơn</strong> nhưng <strong>không có phí sàn và Tiền thực nhận về ví</strong>.
+                    File này dùng để đính kèm vào ô <strong>File Đơn hàng (Bắt đơn giam tiền &gt;15 ngày)</strong> —
+                    còn khung chính cần <strong>File Doanh thu / Quyết toán</strong> xuất từ mục{" "}
+                    <em>Tài chính</em> của sàn.
+                  </p>
+                  {onMoveToOrderReport && (
+                    <button
+                      type="button"
+                      onClick={onMoveToOrderReport}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
+                    >
+                      Chuyển file này sang ô File Đơn hàng (Bắt đơn giam &gt;15 ngày)
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : !summary.isValid ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
@@ -306,7 +343,7 @@ export function ColumnMapperModal({
                 </div>
               </div>
             </div>
-          )}
+          ) : null}
 
           {/* Duplicate Column Global Warning */}
           {summary.duplicateColumnCount > 0 && (
