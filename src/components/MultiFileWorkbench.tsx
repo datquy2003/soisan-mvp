@@ -37,6 +37,7 @@ import {
 } from "@/lib/parsers/multi-file-helpers";
 import { formatVnd } from "@/lib/reconcile/engine";
 import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
+import type { MultiFileGuardState } from "@/lib/navigation/unsaved-guard";
 
 export type MultiFileMode = "merge" | "batch";
 
@@ -64,6 +65,7 @@ interface MultiFileWorkbenchProps {
   onCancel: () => void;
   onMergeComplete: (payload: MultiFileMergePayload) => void;
   onOpenSingleFile?: (file: File, platform: Platform, shopId: string) => void;
+  onGuardStateChange?: (state: MultiFileGuardState | null) => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -111,6 +113,7 @@ export function MultiFileWorkbench({
   onCancel,
   onMergeComplete,
   onOpenSingleFile,
+  onGuardStateChange,
 }: MultiFileWorkbenchProps) {
   const canUseBatch = limits.maxBatchFiles > 1;
   // Smart default: if user already picked 1 shop -> Merge; if user has >=2 shops & didn't pick 1 shop -> Batch
@@ -148,6 +151,9 @@ export function MultiFileWorkbench({
   const inspectedKeysRef = useRef<Set<string>>(new Set());
   const manualShopOverrideIdsRef = useRef<Set<string>>(new Set());
   const activeInspectRunRef = useRef<symbol | null>(null);
+  const runAbortRef = useRef(false);
+  const onGuardStateChangeRef = useRef(onGuardStateChange);
+  onGuardStateChangeRef.current = onGuardStateChange;
   const batchItemsRef = useRef<BatchQueueItem[]>(batchItems);
   batchItemsRef.current = batchItems;
   const shopsRef = useRef<readonly ShopRecord[]>(shops);
@@ -186,10 +192,13 @@ export function MultiFileWorkbench({
     [batchItems.length, limits.maxBatchFiles]
   );
 
-  // Cancel any active inspection loop only when component unmounts
+  // Cancel any active inspection/run loop only when component unmounts
   useEffect(() => {
+    runAbortRef.current = false;
     return () => {
+      runAbortRef.current = true;
       activeInspectRunRef.current = null;
+      onGuardStateChangeRef.current?.(null);
     };
   }, []);
 
@@ -430,6 +439,7 @@ export function MultiFileWorkbench({
       let sampleRawRows: Record<string, unknown>[] = [];
 
       for (let i = 0; i < targetFiles.length; i++) {
+        if (runAbortRef.current) return;
         const file = targetFiles[i];
         setProgress({
           current: i + 1,
@@ -437,9 +447,11 @@ export function MultiFileWorkbench({
           fileName: file.name,
         });
         await yieldToMainThread();
+        if (runAbortRef.current) return;
 
         try {
           const buffer = await file.arrayBuffer();
+          if (runAbortRef.current) return;
           const bytes = new Uint8Array(buffer);
 
           // Auto-detect first without platform bias so cross-platform mistakes are caught accurately
@@ -537,8 +549,12 @@ export function MultiFileWorkbench({
         return;
       }
 
+      if (runAbortRef.current) return;
+
       const merged = mergeNormalizedOrderBatches(batches);
       const mergedName = buildMergedSessionFileName(mergedFileNames, platform);
+
+      if (runAbortRef.current) return;
 
       onMergeComplete({
         orders: merged.orders,
@@ -553,14 +569,18 @@ export function MultiFileWorkbench({
         rawRows: sampleRawRows,
       });
     } catch (err) {
-      setMergeError(
-        err instanceof Error
-          ? err.message
-          : "Đã xảy ra lỗi trong quá trình gộp file Excel."
-      );
+      if (!runAbortRef.current) {
+        setMergeError(
+          err instanceof Error
+            ? err.message
+            : "Đã xảy ra lỗi trong quá trình gộp file Excel."
+        );
+      }
     } finally {
-      setProcessing(false);
-      setProgress(null);
+      if (!runAbortRef.current) {
+        setProcessing(false);
+        setProgress(null);
+      }
     }
   };
 
@@ -576,6 +596,7 @@ export function MultiFileWorkbench({
 
     try {
       for (let i = 0; i < runnable.length; i++) {
+        if (runAbortRef.current) break;
         const current = runnable[i];
         setProgress({
           current: i + 1,
@@ -590,12 +611,14 @@ export function MultiFileWorkbench({
           )
         );
         await yieldToMainThread();
+        if (runAbortRef.current) break;
 
         const outcome = await processSingleBatchItem({
           item: current,
           shops,
           guestRowLimit: null,
         });
+        if (runAbortRef.current) break;
 
         setBatchItems((prev) =>
           prev.map((row) => {
@@ -618,8 +641,10 @@ export function MultiFileWorkbench({
         );
       }
     } finally {
-      setProcessing(false);
-      setProgress(null);
+      if (!runAbortRef.current) {
+        setProcessing(false);
+        setProgress(null);
+      }
     }
   };
 
@@ -657,6 +682,39 @@ export function MultiFileWorkbench({
   }, [batchItems, limits.maxBatchFiles]);
 
   const hasSavedAnyBatch = batchStats.saved > 0;
+
+  useEffect(() => {
+    const state: MultiFileGuardState =
+      mode === "batch"
+        ? {
+            isProcessing: processing,
+            mode: "batch",
+            totalFiles: batchStats.eligibleCount,
+            savedCount: batchStats.saved,
+            unsavedCount: batchStats.runnableCount,
+            currentIndex: progress?.current ?? 0,
+            currentTotal: progress?.total ?? 0,
+          }
+        : {
+            isProcessing: processing,
+            mode: "merge",
+            totalFiles: mergeLimitCheck.allowedCount,
+            savedCount: 0,
+            unsavedCount: mergeLimitCheck.allowedCount,
+            currentIndex: progress?.current ?? 0,
+            currentTotal: progress?.total ?? 0,
+          };
+    onGuardStateChangeRef.current?.(state);
+  }, [
+    mode,
+    processing,
+    batchStats.eligibleCount,
+    batchStats.saved,
+    batchStats.runnableCount,
+    mergeLimitCheck.allowedCount,
+    progress?.current,
+    progress?.total,
+  ]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -1089,15 +1147,26 @@ export function MultiFileWorkbench({
                                   {formatVnd(item.summary.potentialLeakAmount)})
                                 </span>
                               )}
-                              {item.savedSessionId && (
-                                <Link
-                                  href={`/audit/${item.savedSessionId}`}
-                                  className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline hover:text-indigo-700"
-                                >
-                                  Mở báo cáo
-                                  <ArrowRight className="h-3 w-3" />
-                                </Link>
-                              )}
+                              {item.savedSessionId &&
+                                (processing ? (
+                                  <a
+                                    href={`/audit/${item.savedSessionId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline hover:text-indigo-700"
+                                  >
+                                    Mở báo cáo (tab mới)
+                                    <ArrowRight className="h-3 w-3" />
+                                  </a>
+                                ) : (
+                                  <Link
+                                    href={`/audit/${item.savedSessionId}`}
+                                    className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline hover:text-indigo-700"
+                                  >
+                                    Mở báo cáo
+                                    <ArrowRight className="h-3 w-3" />
+                                  </Link>
+                                ))}
                             </div>
                           ) : item.status === "processing" ? (
                             <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">

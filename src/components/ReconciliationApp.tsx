@@ -55,8 +55,13 @@ import {
 } from "@/lib/parsers/column-mapper-helpers";
 import { filterSupportedSpreadsheetFiles } from "@/lib/parsers/multi-file-helpers";
 import {
+  buildGuardedHistoryState,
   getRouteDisplayName,
+  hasUnsavedHistorySentinel,
+  shouldGuardMultiFileWork,
   shouldInterceptAnchorClick,
+  type MultiFileGuardState,
+  type PendingLeaveAction,
 } from "@/lib/navigation/unsaved-guard";
 import type { ShopRecord, UserProfile } from "@/lib/db/types";
 import type {
@@ -205,7 +210,12 @@ export function ReconciliationApp() {
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
-  const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
+  const [pendingLeaveAction, setPendingLeaveAction] =
+    useState<PendingLeaveAction | null>(null);
+  const [multiFileGuard, setMultiFileGuard] =
+    useState<MultiFileGuardState | null>(null);
+  const historyGuardPushedRef = useRef(false);
+  const allowNextPopExitRef = useRef(false);
   const [savedBackNotice, setSavedBackNotice] = useState<string | null>(null);
   const [signedOutBanner, setSignedOutBanner] = useState<
     "manual" | "session_ended" | null
@@ -805,7 +815,8 @@ export function ReconciliationApp() {
     setSavedSessionId(null);
     setSaveError(null);
     setShowLeaveConfirm(false);
-    setPendingNavHref(null);
+    setPendingLeaveAction(null);
+    setMultiFileGuard(null);
   };
 
   const handleMoveCurrentFileToOrderReport = async () => {
@@ -824,23 +835,61 @@ export function ReconciliationApp() {
     );
   };
 
-  const hasUnsavedSession = Boolean(
+  const hasUnsavedSingleSession = Boolean(
     preview && !pendingUnvalidatedFile && fullResult && !savedSessionId
   );
-  const pendingTargetLabel = pendingNavHref
-    ? getRouteDisplayName(pendingNavHref)
-    : "trang soi file";
+  const hasActiveMultiFileWork = Boolean(
+    stagedMultiFiles.length > 0 && shouldGuardMultiFileWork(multiFileGuard)
+  );
+  const needsLeaveGuard = hasUnsavedSingleSession || hasActiveMultiFileWork;
+
+  const pendingTargetLabel =
+    pendingLeaveAction?.kind === "navigate"
+      ? getRouteDisplayName(pendingLeaveAction.href)
+      : pendingLeaveAction?.kind === "browser-back"
+        ? "trang trước"
+        : "trang soi file";
+
+  const pushHistorySentinelIfNeeded = () => {
+    if (typeof window === "undefined" || historyGuardPushedRef.current) return;
+    window.history.pushState(
+      buildGuardedHistoryState(window.history.state),
+      "",
+      window.location.href
+    );
+    historyGuardPushedRef.current = true;
+  };
+
+  const clearMultiFileState = () => {
+    setStagedMultiFiles([]);
+    setStagedUnsupportedNotice(null);
+    setMultiFileGuard(null);
+    setShowLeaveConfirm(false);
+    setPendingLeaveAction(null);
+  };
+
+  const handleCancelMultiFile = () => {
+    if (hasActiveMultiFileWork) {
+      setPendingLeaveAction({ kind: "reset" });
+      setShowLeaveConfirm(true);
+      return;
+    }
+    clearMultiFileState();
+  };
 
   const dismissLeaveConfirm = () => {
     if (saving) return;
     setShowLeaveConfirm(false);
-    setPendingNavHref(null);
+    setPendingLeaveAction(null);
+    if (needsLeaveGuard) {
+      pushHistorySentinelIfNeeded();
+    }
   };
 
   const handleRequestBack = () => {
     if (!preview) return;
-    if (hasUnsavedSession) {
-      setPendingNavHref(null);
+    if (hasUnsavedSingleSession) {
+      setPendingLeaveAction({ kind: "reset" });
       setShowLeaveConfirm(true);
       return;
     }
@@ -848,37 +897,59 @@ export function ReconciliationApp() {
   };
 
   const handleAttemptNavigate = (href: string): boolean => {
-    if (!hasUnsavedSession) return true;
-    setPendingNavHref(href === "/" ? null : href);
+    if (!needsLeaveGuard) return true;
+    setPendingLeaveAction(
+      href === "/" ? { kind: "reset" } : { kind: "navigate", href }
+    );
     setShowLeaveConfirm(true);
     return false;
   };
 
   const handleConfirmLeaveWithoutSaving = () => {
-    const targetHref = pendingNavHref;
-    handleReset();
-    if (targetHref && targetHref !== "/") {
-      router.push(targetHref);
+    const action = pendingLeaveAction;
+    if (action?.kind === "navigate") {
+      // Avoid racing history.back() cleanup with router.push()
+      historyGuardPushedRef.current = false;
+      handleReset();
+      router.push(action.href);
+      return;
     }
+
+    if (action?.kind === "browser-back") {
+      handleReset();
+      allowNextPopExitRef.current = true;
+      window.history.back();
+      return;
+    }
+
+    handleReset();
   };
 
   const handleSaveAndLeave = async () => {
     const fileLabel = preview?.fileName ?? "phiên đối soát";
-    const targetHref = pendingNavHref;
+    const action = pendingLeaveAction;
     const ok = await handleSaveSession();
     if (ok) {
-      handleReset();
-      if (targetHref && targetHref !== "/") {
-        router.push(targetHref);
+      if (action?.kind === "navigate") {
+        historyGuardPushedRef.current = false;
+        handleReset();
+        router.push(action.href);
         return;
       }
+      if (action?.kind === "browser-back") {
+        handleReset();
+        allowNextPopExitRef.current = true;
+        window.history.back();
+        return;
+      }
+      handleReset();
       setSavedBackNotice(
         `Đã lưu phiên "${fileLabel}" vào Lịch sử đối soát thành công!`
       );
       window.setTimeout(() => setSavedBackNotice(null), 5000);
     } else {
       setShowLeaveConfirm(false);
-      setPendingNavHref(null);
+      setPendingLeaveAction(null);
     }
   };
 
@@ -887,15 +958,43 @@ export function ReconciliationApp() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !saving) {
         setShowLeaveConfirm(false);
-        setPendingNavHref(null);
+        setPendingLeaveAction(null);
+        if (needsLeaveGuard) {
+          pushHistorySentinelIfNeeded();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showLeaveConfirm, saving]);
+  }, [showLeaveConfirm, saving, needsLeaveGuard]);
 
   useEffect(() => {
-    if (!hasUnsavedSession) return;
+    if (!needsLeaveGuard) {
+      if (
+        historyGuardPushedRef.current &&
+        typeof window !== "undefined" &&
+        hasUnsavedHistorySentinel(window.history.state)
+      ) {
+        allowNextPopExitRef.current = true;
+        historyGuardPushedRef.current = false;
+        window.history.back();
+      } else {
+        historyGuardPushedRef.current = false;
+      }
+      return;
+    }
+
+    pushHistorySentinelIfNeeded();
+
+    const handlePopState = () => {
+      if (allowNextPopExitRef.current) {
+        allowNextPopExitRef.current = false;
+        return;
+      }
+      historyGuardPushedRef.current = false;
+      setPendingLeaveAction({ kind: "browser-back" });
+      setShowLeaveConfirm(true);
+    };
 
     const handleDocumentClick = (e: MouseEvent) => {
       const targetEl =
@@ -925,7 +1024,11 @@ export function ReconciliationApp() {
 
       e.preventDefault();
       e.stopPropagation();
-      setPendingNavHref(interceptHref === "/" ? null : interceptHref);
+      setPendingLeaveAction(
+        interceptHref === "/"
+          ? { kind: "reset" }
+          : { kind: "navigate", href: interceptHref }
+      );
       setShowLeaveConfirm(true);
     };
 
@@ -934,13 +1037,15 @@ export function ReconciliationApp() {
       e.returnValue = "";
     };
 
+    window.addEventListener("popstate", handlePopState);
     document.addEventListener("click", handleDocumentClick, true);
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
+      window.removeEventListener("popstate", handlePopState);
       document.removeEventListener("click", handleDocumentClick, true);
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
-  }, [hasUnsavedSession]);
+  }, [needsLeaveGuard]);
 
   const headerActions =
     preview && !mergeMeta && !pendingUnvalidatedFile ? (
@@ -967,13 +1072,10 @@ export function ReconciliationApp() {
           preview && !pendingUnvalidatedFile
             ? handleRequestBack
             : stagedMultiFiles.length > 0
-              ? () => {
-                  setStagedMultiFiles([]);
-                  setStagedUnsupportedNotice(null);
-                }
+              ? handleCancelMultiFile
               : undefined
         }
-        onBeforeNavigate={hasUnsavedSession ? handleAttemptNavigate : undefined}
+        onBeforeNavigate={needsLeaveGuard ? handleAttemptNavigate : undefined}
       />
 
       {movedOrderNotice && !preview && (
@@ -1069,10 +1171,8 @@ export function ReconciliationApp() {
             profile?.role !== "superadmin" && profile?.planTier === "pro"
           }
           unsupportedNotice={stagedUnsupportedNotice}
-          onCancel={() => {
-            setStagedMultiFiles([]);
-            setStagedUnsupportedNotice(null);
-          }}
+          onGuardStateChange={setMultiFileGuard}
+          onCancel={handleCancelMultiFile}
           onMergeComplete={handleMergeComplete}
           onOpenSingleFile={(file, platform, shopId) => {
             setSelectedShopId(shopId);
@@ -1487,127 +1587,236 @@ export function ReconciliationApp() {
         />
       )}
 
-      {/* Unsaved Audit Session Leave Confirmation Popup */}
-      {showLeaveConfirm && preview && fullResult && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="unsaved-session-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
-          onClick={dismissLeaveConfirm}
-        >
+      {/* Unsaved Session / Active Multi-File Leave Confirmation Popup */}
+      {showLeaveConfirm &&
+        (hasUnsavedSingleSession || hasActiveMultiFileWork) && (
           <div
-            className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-session-dialog-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+            onClick={dismissLeaveConfirm}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-amber-100 bg-amber-50/70 px-5 py-4">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                  <AlertTriangle className="h-5 w-5" />
+            <div
+              className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-amber-100 bg-amber-50/70 px-5 py-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                    <AlertTriangle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2
+                      id="unsaved-session-dialog-title"
+                      className="text-sm font-extrabold text-slate-900"
+                    >
+                      {hasActiveMultiFileWork && !hasUnsavedSingleSession
+                        ? multiFileGuard?.isProcessing
+                          ? "Đang xử lý hàng loạt chưa xong!"
+                          : "Bạn đang có file trong hàng đợi chưa xử lý!"
+                        : "Bạn chưa lưu phiên đối soát!"}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {hasActiveMultiFileWork && !hasUnsavedSingleSession
+                        ? pendingLeaveAction?.kind === "navigate"
+                          ? `Tiến trình đang chạy sẽ dừng nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
+                          : pendingLeaveAction?.kind === "browser-back"
+                            ? "Tiến trình đang chạy sẽ dừng nếu quay lại trang trước ngay lúc này."
+                            : "Danh sách file đang chọn sẽ mất nếu quay lại ngay lúc này."
+                        : pendingLeaveAction?.kind === "navigate"
+                          ? `Dữ liệu đang xem sẽ mất nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
+                          : pendingLeaveAction?.kind === "browser-back"
+                            ? "Dữ liệu đang xem sẽ mất nếu quay lại trang trước ngay lúc này."
+                            : "Dữ liệu đang xem sẽ mất nếu quay lại ngay lúc này."}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2
-                    id="unsaved-session-dialog-title"
-                    className="text-sm font-extrabold text-slate-900"
-                  >
-                    Bạn chưa lưu phiên đối soát!
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {pendingNavHref
-                      ? `Dữ liệu đang xem sẽ mất nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
-                      : "Dữ liệu đang xem sẽ mất nếu quay lại ngay lúc này."}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={dismissLeaveConfirm}
-                className="rounded-lg p-1 text-slate-400 hover:bg-amber-100/70 hover:text-slate-700 disabled:opacity-50"
-                aria-label="Đóng thông báo"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 px-5 py-4 text-xs text-slate-700">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-                <div className="font-bold text-slate-900 truncate">
-                  {preview.fileName}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
-                  {selectedPlatform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}{" "}
-                  • <strong>{fullResult.summary.totalOrders}</strong> đơn hàng •
-                  Thực nhận:{" "}
-                  <strong className="text-slate-800">
-                    {formatVnd(fullResult.summary.totalNetPayout)}
-                  </strong>
-                </div>
-              </div>
-
-              <p className="leading-relaxed text-slate-600">
-                {pendingNavHref ? (
-                  <>
-                    Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn có
-                    chắc chắn muốn rời đi để chuyển sang{" "}
-                    <strong>{pendingTargetLabel}</strong> không?
-                  </>
-                ) : (
-                  <>
-                    Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn có
-                    chắc chắn muốn <strong>tiếp tục quay lại trang soi file</strong>{" "}
-                    không?
-                  </>
-                )}
-              </p>
-
-              {!profile && (
-                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-                  Mẹo: Nếu muốn lưu lịch sử đối soát để xem lại &amp; theo dõi
-                  Ticket, hãy chọn <strong>Không, ở lại</strong> rồi đăng nhập
-                  tài khoản trước khi lưu.
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-end">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={dismissLeaveConfirm}
-                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
-              >
-                Không, ở lại
-              </button>
-
-              {profile && fullResult.summary.totalOrders > 0 && (
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => void handleSaveAndLeave()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                  onClick={dismissLeaveConfirm}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-amber-100/70 hover:text-slate-700 disabled:opacity-50"
+                  aria-label="Đóng thông báo"
                 >
-                  <Save className="h-3.5 w-3.5" />
-                  {saving
-                    ? "Đang lưu..."
-                    : pendingNavHref
-                      ? "Lưu & Chuyển trang"
-                      : "Lưu & Quay lại"}
+                  <X className="h-4 w-4" />
                 </button>
-              )}
+              </div>
 
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleConfirmLeaveWithoutSaving}
-                className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
-              >
-                {pendingNavHref ? "Rời đi không lưu" : "Tiếp tục quay lại"}
-              </button>
+              <div className="space-y-3 px-5 py-4 text-xs text-slate-700">
+                {hasActiveMultiFileWork && !hasUnsavedSingleSession && multiFileGuard ? (
+                  <>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                      <div className="font-bold text-slate-900">
+                        {multiFileGuard.mode === "batch"
+                          ? "Chế độ chạy hàng loạt nhiều shop (Batch)"
+                          : "Chế độ gộp nhiều file cùng 1 shop"}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {multiFileGuard.mode === "batch" ? (
+                          <>
+                            Đã lưu:{" "}
+                            <strong className="text-emerald-700">
+                              {multiFileGuard.savedCount}/{multiFileGuard.totalFiles}
+                            </strong>{" "}
+                            file • Còn lại:{" "}
+                            <strong className="text-slate-800">
+                              {multiFileGuard.unsavedCount}
+                            </strong>{" "}
+                            file
+                          </>
+                        ) : (
+                          <>
+                            Đang xếp hàng{" "}
+                            <strong>{multiFileGuard.totalFiles}</strong> file chờ
+                            gộp &amp; đối soát
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="leading-relaxed text-slate-600">
+                      {pendingLeaveAction?.kind === "navigate" ? (
+                        <>
+                          Bạn có chắc chắn muốn{" "}
+                          {multiFileGuard.isProcessing
+                            ? "dừng tiến trình và rời đi sang "
+                            : "rời đi để chuyển sang "}
+                          <strong>{pendingTargetLabel}</strong> không?
+                        </>
+                      ) : pendingLeaveAction?.kind === "browser-back" ? (
+                        <>
+                          Bạn có chắc chắn muốn{" "}
+                          {multiFileGuard.isProcessing
+                            ? "dừng tiến trình và quay lại trang trước"
+                            : "quay lại trang trước"}{" "}
+                          không?
+                        </>
+                      ) : (
+                        <>
+                          Bạn có chắc chắn muốn{" "}
+                          <strong>hủy hàng đợi và quay lại trang soi file</strong>{" "}
+                          không?
+                        </>
+                      )}
+                    </p>
+
+                    {multiFileGuard.savedCount > 0 && (
+                      <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
+                        {multiFileGuard.savedCount} file đã hoàn tất trước đó đã
+                        được lưu an toàn trong mục{" "}
+                        <strong>Lịch sử &amp; Shop</strong>. Bạn có thể xem báo
+                        cáo chi tiết từng file bằng nút{" "}
+                        <strong>Mở báo cáo (tab mới)</strong> mà không làm
+                        gián đoạn các file còn lại.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  preview &&
+                  fullResult && (
+                    <>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                        <div className="font-bold text-slate-900 truncate">
+                          {preview.fileName}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {selectedPlatform === "shopee"
+                            ? "Shopee VN"
+                            : "TikTok Shop VN"}{" "}
+                          • <strong>{fullResult.summary.totalOrders}</strong> đơn
+                          hàng • Thực nhận:{" "}
+                          <strong className="text-slate-800">
+                            {formatVnd(fullResult.summary.totalNetPayout)}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <p className="leading-relaxed text-slate-600">
+                        {pendingLeaveAction?.kind === "navigate" ? (
+                          <>
+                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn
+                            có chắc chắn muốn rời đi để chuyển sang{" "}
+                            <strong>{pendingTargetLabel}</strong> không?
+                          </>
+                        ) : pendingLeaveAction?.kind === "browser-back" ? (
+                          <>
+                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn
+                            có chắc chắn muốn{" "}
+                            <strong>quay lại trang trước</strong> không?
+                          </>
+                        ) : (
+                          <>
+                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn
+                            có chắc chắn muốn{" "}
+                            <strong>tiếp tục quay lại trang soi file</strong>{" "}
+                            không?
+                          </>
+                        )}
+                      </p>
+
+                      {!profile && (
+                        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+                          Mẹo: Nếu muốn lưu lịch sử đối soát để xem lại &amp; theo
+                          dõi Ticket, hãy chọn <strong>Không, ở lại</strong> rồi
+                          đăng nhập tài khoản trước khi lưu.
+                        </p>
+                      )}
+                    </>
+                  )
+                )}
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-end">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={dismissLeaveConfirm}
+                  className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Không, ở lại
+                </button>
+
+                {hasUnsavedSingleSession &&
+                  profile &&
+                  fullResult &&
+                  fullResult.summary.totalOrders > 0 && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveAndLeave()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {saving
+                        ? "Đang lưu..."
+                        : pendingLeaveAction?.kind === "navigate"
+                          ? "Lưu & Chuyển trang"
+                          : pendingLeaveAction?.kind === "browser-back"
+                            ? "Lưu & Quay lại"
+                            : "Lưu & Quay lại"}
+                    </button>
+                  )}
+
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleConfirmLeaveWithoutSaving}
+                  className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {hasActiveMultiFileWork &&
+                  !hasUnsavedSingleSession &&
+                  multiFileGuard?.isProcessing
+                    ? "Dừng & Rời đi"
+                    : pendingLeaveAction?.kind === "navigate" ||
+                        pendingLeaveAction?.kind === "browser-back"
+                      ? "Rời đi không lưu"
+                      : "Tiếp tục quay lại"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
   );
 }

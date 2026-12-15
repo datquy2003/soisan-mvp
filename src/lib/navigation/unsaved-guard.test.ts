@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildGuardedHistoryState,
   getRouteDisplayName,
+  hasUnsavedHistorySentinel,
+  shouldGuardMultiFileWork,
   shouldInterceptAnchorClick,
+  UNSAVED_HISTORY_GUARD_KEY,
   type AnchorClickContext,
 } from "./unsaved-guard";
 
@@ -66,5 +70,77 @@ describe("shouldInterceptAnchorClick", () => {
     expect(shouldInterceptAnchorClick(makeCtx({ href: "mailto:support@soisan.vn" }))).toBeNull();
     expect(shouldInterceptAnchorClick(makeCtx({ href: "blob:https://soisan-mvp.vercel.app/123" }))).toBeNull();
     expect(shouldInterceptAnchorClick(makeCtx({ href: null }))).toBeNull();
+  });
+});
+
+describe("shouldGuardMultiFileWork", () => {
+  it("guards when files are queued or actively processing, and stops when all files are saved & idle", () => {
+    expect(shouldGuardMultiFileWork(null)).toBe(false);
+    expect(
+      shouldGuardMultiFileWork({
+        isProcessing: false,
+        mode: "batch",
+        totalFiles: 0,
+        savedCount: 0,
+        unsavedCount: 0,
+        currentIndex: 0,
+        currentTotal: 0,
+      })
+    ).toBe(false);
+
+    // 15 queued files not yet started
+    expect(
+      shouldGuardMultiFileWork({
+        isProcessing: false,
+        mode: "batch",
+        totalFiles: 15,
+        savedCount: 0,
+        unsavedCount: 15,
+        currentIndex: 0,
+        currentTotal: 0,
+      })
+    ).toBe(true);
+
+    // Partially saved & still running (5/15)
+    expect(
+      shouldGuardMultiFileWork({
+        isProcessing: true,
+        mode: "batch",
+        totalFiles: 15,
+        savedCount: 5,
+        unsavedCount: 10,
+        currentIndex: 6,
+        currentTotal: 15,
+      })
+    ).toBe(true);
+
+    // All 15/15 saved and idle -> safe to navigate freely
+    expect(
+      shouldGuardMultiFileWork({
+        isProcessing: false,
+        mode: "batch",
+        totalFiles: 15,
+        savedCount: 15,
+        unsavedCount: 0,
+        currentIndex: 0,
+        currentTotal: 0,
+      })
+    ).toBe(false);
+  });
+});
+
+describe("Browser history sentinel helpers", () => {
+  it("preserves existing Next.js history state keys while attaching and detecting the sentinel", () => {
+    const nextInternal = { __NA: true, tree: ["root", { children: [] }] };
+    const guarded = buildGuardedHistoryState(nextInternal);
+
+    expect(guarded.__NA).toBe(true);
+    expect(guarded.tree).toEqual(nextInternal.tree);
+    expect(guarded[UNSAVED_HISTORY_GUARD_KEY]).toBe(true);
+
+    expect(hasUnsavedHistorySentinel(guarded)).toBe(true);
+    expect(hasUnsavedHistorySentinel(nextInternal)).toBe(false);
+    expect(hasUnsavedHistorySentinel(null)).toBe(false);
+    expect(hasUnsavedHistorySentinel("invalid")).toBe(false);
   });
 });

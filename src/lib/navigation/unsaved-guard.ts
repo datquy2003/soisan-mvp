@@ -1,3 +1,58 @@
+export const UNSAVED_HISTORY_GUARD_KEY = "__soisanUnsavedGuard";
+
+export type PendingLeaveAction =
+  | { kind: "reset" }
+  | { kind: "navigate"; href: string }
+  | { kind: "browser-back" };
+
+export interface MultiFileGuardState {
+  isProcessing: boolean;
+  mode: "merge" | "batch";
+  totalFiles: number;
+  savedCount: number;
+  unsavedCount: number;
+  currentIndex: number;
+  currentTotal: number;
+}
+
+/**
+ * Returns true whenever the user has queued multi-file spreadsheets that aren't processed yet
+ * or an active merge/batch run in progress.
+ */
+export function shouldGuardMultiFileWork(
+  state: MultiFileGuardState | null
+): boolean {
+  if (!state || state.totalFiles <= 0) return false;
+  return state.isProcessing || state.unsavedCount > 0;
+}
+
+/**
+ * Checks whether a browser history state object carries SoiSàn's unsaved-session sentinel marker.
+ */
+export function hasUnsavedHistorySentinel(historyState: unknown): boolean {
+  if (!historyState || typeof historyState !== "object") return false;
+  return (
+    (historyState as Record<string, unknown>)[UNSAVED_HISTORY_GUARD_KEY] === true
+  );
+}
+
+/**
+ * Spreads existing window.history.state keys (preserving Next.js App Router internal fields)
+ * while adding our sentinel marker so browser Back events stay interceptable.
+ */
+export function buildGuardedHistoryState(
+  existingState: unknown
+): Record<string, unknown> {
+  const base =
+    existingState && typeof existingState === "object"
+      ? { ...(existingState as Record<string, unknown>) }
+      : {};
+  return {
+    ...base,
+    [UNSAVED_HISTORY_GUARD_KEY]: true,
+  };
+}
+
 export interface AnchorClickContext {
   href: string | null;
   target: string | null;
