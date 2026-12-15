@@ -28,7 +28,11 @@ interface UploadPanelProps {
   selectedShopId?: string;
   onSelectShopId?: (shopId: string) => void;
   isLoggedIn?: boolean;
+  canMultiFile?: boolean;
+  maxMergeFiles?: number;
+  maxBatchFiles?: number;
   onFileSelected: (file: File, platform: Platform) => void;
+  onMultipleFilesSelected?: (files: File[], platform: Platform) => void;
   onOrderReportSelected?: (file: File | null) => void;
   stagedOrderReportName?: string | null;
   onLoadSample: (platform: Platform) => void;
@@ -42,7 +46,11 @@ export function UploadPanel({
   selectedShopId = "",
   onSelectShopId,
   isLoggedIn = false,
+  canMultiFile = false,
+  maxMergeFiles = 1,
+  maxBatchFiles = 1,
   onFileSelected,
+  onMultipleFilesSelected,
   onOrderReportSelected,
   stagedOrderReportName,
   onLoadSample,
@@ -55,13 +63,24 @@ export function UploadPanel({
 
   const selectedShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
+  const dispatchPickedFiles = (fileList: FileList | null) => {
+    const picked = Array.from(fileList ?? []);
+    if (picked.length === 0) return;
+    if (picked.length === 1) {
+      onFileSelected(picked[0], selectedPlatform);
+      return;
+    }
+    if (onMultipleFilesSelected) {
+      onMultipleFilesSelected(picked, selectedPlatform);
+    } else {
+      onFileSelected(picked[0], selectedPlatform);
+    }
+  };
+
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      onFileSelected(file, selectedPlatform);
-    }
+    dispatchPickedFiles(e.dataTransfer.files);
   };
 
   return (
@@ -247,11 +266,11 @@ export function UploadPanel({
           <input
             ref={inputRef}
             type="file"
+            multiple
             accept=".xlsx,.xls,.csv"
             className="hidden"
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onFileSelected(file, selectedPlatform);
+              dispatchPickedFiles(e.target.files);
               e.target.value = "";
             }}
           />
@@ -259,13 +278,19 @@ export function UploadPanel({
             <Upload className="h-6 w-6" />
           </div>
           <p className="text-sm font-bold text-slate-900 sm:text-base">
-            Kéo thả file Báo cáo Doanh thu / Quyết toán (`.xlsx`, `.csv`) vào đây
+            Kéo thả {canMultiFile ? "1 hoặc nhiều " : ""}file Báo cáo Doanh thu / Quyết toán (`.xlsx`, `.csv`) vào đây
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {selectedPlatform === "shopee"
               ? "Shopee Seller Center → Tài chính → Doanh thu → Xuất file Excel"
               : "TikTok Shop Seller Center → Finance → Settlements → Export"}
           </p>
+          {canMultiFile && (
+            <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
+              Hỗ trợ kéo nhiều file: gộp tối đa {maxMergeFiles} file/shop
+              {maxBatchFiles > 1 ? ` • chạy hàng loạt tối đa ${maxBatchFiles} shop` : ""}
+            </p>
+          )}
           <button
             type="button"
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"

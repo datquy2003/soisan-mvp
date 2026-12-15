@@ -27,6 +27,10 @@ export interface PlanDefinition {
   monthlyOrderLimit: number;
   maxShops: number;
   maxSavedSessions: number;
+  /** Số file tối đa trong 1 lượt gộp nhiều file của CÙNG 1 gian hàng */
+  maxMergeFiles: number;
+  /** Số file tối đa trong 1 lượt chạy hàng loạt nhiều shop (Batch) */
+  maxBatchFiles: number;
   canSaveShopSkuCogs: boolean;
   canTrackTicketStatus: boolean;
   canExportAccountantExcel: boolean;
@@ -46,6 +50,8 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     monthlyOrderLimit: 50,
     maxShops: 1,
     maxSavedSessions: 2,
+    maxMergeFiles: 1,
+    maxBatchFiles: 1,
     canSaveShopSkuCogs: false,
     canTrackTicketStatus: false,
     canExportAccountantExcel: false,
@@ -67,6 +73,8 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     monthlyOrderLimit: 999999,
     maxShops: 5,
     maxSavedSessions: 999999,
+    maxMergeFiles: 12,
+    maxBatchFiles: 5,
     canSaveShopSkuCogs: true,
     canTrackTicketStatus: true,
     canExportAccountantExcel: true,
@@ -91,6 +99,8 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     monthlyOrderLimit: 999999,
     maxShops: 15,
     maxSavedSessions: 999999,
+    maxMergeFiles: 12,
+    maxBatchFiles: 15,
     canSaveShopSkuCogs: true,
     canTrackTicketStatus: true,
     canExportAccountantExcel: true,
@@ -598,6 +608,32 @@ export function canAccessPlanFeature(
   if (role === "superadmin") return true;
   const tier = planTier ?? "free";
   return PLANS[tier][feature];
+}
+
+export interface MultiFileLimits {
+  maxMergeFiles: number;
+  maxBatchFiles: number;
+  canMultiFile: boolean;
+}
+
+export function getMultiFileLimits(
+  planTier: PlanTier | undefined | null,
+  role: "user" | "superadmin" | undefined | null
+): MultiFileLimits {
+  if (role === "superadmin") {
+    return {
+      maxMergeFiles: PLANS.agency.maxMergeFiles,
+      maxBatchFiles: PLANS.agency.maxBatchFiles,
+      canMultiFile: true,
+    };
+  }
+  const tier = planTier ?? "free";
+  const spec = PLANS[tier];
+  return {
+    maxMergeFiles: spec.maxMergeFiles,
+    maxBatchFiles: spec.maxBatchFiles,
+    canMultiFile: spec.maxMergeFiles > 1 || spec.maxBatchFiles > 1,
+  };
 }
 
 export function shouldUpgradePlanTier(

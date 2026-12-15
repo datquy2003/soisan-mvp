@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Package,
   FileSpreadsheet,
+  Layers,
   Table2,
   TableProperties,
   Lock,
@@ -31,7 +32,11 @@ import {
   formatVnd,
   reconcileOrders,
 } from "@/lib/reconcile/engine";
-import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
+import {
+  canAccessPlanFeature,
+  getMultiFileLimits,
+  PLANS,
+} from "@/lib/payments/vietqr";
 import {
   getCurrentProfile,
   getShopSkuCosts,
@@ -46,15 +51,18 @@ import {
   applySavedShopColumnMap,
   serializeShopColumnMap,
 } from "@/lib/parsers/column-mapper-helpers";
+import { filterSupportedSpreadsheetFiles } from "@/lib/parsers/multi-file-helpers";
 import type { ShopRecord, UserProfile } from "@/lib/db/types";
 import type {
   ColumnMapping,
   DateFilterConfig,
+  NormalizedOrder,
   ParsedSheetPreview,
   Platform,
   ReconciledOrder,
   UnsettledCrossCheckResult,
 } from "@/lib/reconcile/types";
+import type { MultiFileMergePayload } from "@/components/MultiFileWorkbench";
 import { AppHeader } from "@/components/AppHeader";
 import { UploadPanel } from "@/components/UploadPanel";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
@@ -81,6 +89,14 @@ const CashflowTab = dynamic(
 
 const ColumnMapperModal = dynamic(() =>
   import("@/components/ColumnMapperModal").then((m) => m.ColumnMapperModal)
+);
+
+const MultiFileWorkbench = dynamic(
+  () =>
+    import("@/components/MultiFileWorkbench").then(
+      (m) => m.MultiFileWorkbench
+    ),
+  { ssr: false }
 );
 
 const OrderDetailDrawer = dynamic(() =>
@@ -129,6 +145,26 @@ export function ReconciliationApp() {
   const [unsettledMod, setUnsettledMod] = useState<UnsettledMod | null>(null);
   const [showMapper, setShowMapper] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Multi-file merge & staging state (Pro: 12 merge / 5 batch; Agency: 12 merge / 15 batch)
+  const [stagedMultiFiles, setStagedMultiFiles] = useState<File[]>([]);
+  const [stagedUnsupportedNotice, setStagedUnsupportedNotice] = useState<
+    string | null
+  >(null);
+  const [mergedOrdersOverride, setMergedOrdersOverride] = useState<
+    NormalizedOrder[] | null
+  >(null);
+  const [mergeMeta, setMergeMeta] = useState<{
+    fileCount: number;
+    fileNames: string[];
+    skippedFiles: Array<{ fileName: string; reason: string }>;
+    duplicateRowsSkipped: number;
+    totalInputRows: number;
+  } | null>(null);
+  const [multiFileNotice, setMultiFileNotice] = useState<{
+    message: string;
+    showUpgradeLink?: boolean;
+  } | null>(null);
 
   // Optional Order Report (.xlsx / .csv) for Unsettled & >15d Held cross-check (Free for ALL tiers)
   const [orderReportBuffer, setOrderReportBuffer] = useState<Uint8Array | null>(
@@ -296,6 +332,10 @@ export function ReconciliationApp() {
       setSaveError(null);
       setShowLeaveConfirm(false);
       setSavedBackNotice(null);
+      setMergedOrdersOverride(null);
+      setMergeMeta(null);
+      setStagedMultiFiles([]);
+      setStagedUnsupportedNotice(null);
       setDateFilter(DEFAULT_DATE_FILTER);
       setSelectedOrder(null);
 
@@ -346,8 +386,118 @@ export function ReconciliationApp() {
   };
 
   const handleFileSelected = async (file: File, platform: Platform) => {
+    setMultiFileNotice(null);
     const buffer = await file.arrayBuffer();
     await loadWorkbookBytes(new Uint8Array(buffer), file.name, platform);
+  };
+
+  const multiFileLimits = useMemo(
+    () => getMultiFileLimits(profile?.planTier, profile?.role),
+    [profile?.planTier, profile?.role]
+  );
+
+  const handleMultipleFilesSelected = async (
+    incomingFiles: File[],
+    platform: Platform
+  ) => {
+    setErrorMessage(null);
+    setMultiFileNotice(null);
+
+    const { supported, unsupportedNames } =
+      filterSupportedSpreadsheetFiles(incomingFiles);
+
+    if (supported.length === 0) {
+      setErrorMessage(
+        "Không có file Excel/CSV hợp lệ nào được chọn (chỉ hỗ trợ .xlsx, .xls, .csv)."
+      );
+      return;
+    }
+
+    if (supported.length === 1) {
+      await handleFileSelected(supported[0], platform);
+      if (unsupportedNames.length > 0) {
+        setMultiFileNotice({
+          message: `Đã bỏ qua ${unsupportedNames.length} file không phải Excel/CSV (${unsupportedNames.slice(0, 2).join(", ")}).`,
+        });
+      }
+      return;
+    }
+
+    // Free users: immediately audit the first file + show a clear upgrade prompt
+    if (!multiFileLimits.canMultiFile) {
+      await handleFileSelected(supported[0], platform);
+      setMultiFileNotice({
+        message: `Bạn vừa chọn ${supported.length} file. Gói Miễn phí chỉ hỗ trợ đối soát 1 file/lần — hệ thống đã mở file đầu tiên ("${supported[0].name}"). Nâng cấp Pro hoặc Agency để gộp tối đa ${PLANS.pro.maxMergeFiles} file hoặc chạy hàng loạt nhiều shop.`,
+        showUpgradeLink: true,
+      });
+      return;
+    }
+
+    setStagedUnsupportedNotice(
+      unsupportedNames.length > 0
+        ? `Đã bỏ qua ${unsupportedNames.length} file không hỗ trợ (chỉ nhận .xlsx, .xls, .csv): ${unsupportedNames.slice(0, 3).join(", ")}`
+        : null
+    );
+    setStagedMultiFiles(supported);
+  };
+
+  const handleMergeComplete = (payload: MultiFileMergePayload) => {
+    const emptyMapping: ColumnMapping = {
+      orderId: null,
+      skuCode: null,
+      productName: null,
+      quantity: null,
+      orderDate: null,
+      settlementDate: null,
+      orderStatus: null,
+      gmv: null,
+      sellerVoucher: null,
+      sellerCoinCashback: null,
+      returnFee: null,
+      platformSubsidy: null,
+      platformFeeFixed: null,
+      platformFeePayment: null,
+      platformFeeService: null,
+      platformFeeInfra: null,
+      affiliateFee: null,
+      shippingDiff: null,
+      taxWithheld: null,
+      netPayout: null,
+    };
+
+    setErrorMessage(null);
+    setSavedSessionId(null);
+    setSaveError(null);
+    setShowLeaveConfirm(false);
+    setSavedBackNotice(null);
+    setMultiFileNotice(null);
+    setDateFilter(DEFAULT_DATE_FILTER);
+    setSelectedOrder(null);
+    setRawBuffer(null);
+    setMapping(emptyMapping);
+    setSelectedPlatform(payload.platform);
+    setSelectedShopId(payload.shopId);
+    setMergedOrdersOverride(payload.orders);
+    setMergeMeta({
+      fileCount: payload.fileNames.length,
+      fileNames: payload.fileNames,
+      skippedFiles: payload.skippedFiles,
+      duplicateRowsSkipped: payload.duplicateRowsSkipped,
+      totalInputRows: payload.totalInputRows,
+    });
+    setPreview({
+      fileName: payload.fileName,
+      sheetName: "Merged",
+      allSheetNames: ["Merged"],
+      detectedPlatform: payload.platform,
+      headerRowIndex: 0,
+      headers: payload.headers,
+      rawRows: payload.rawRows,
+      suggestedMapping: emptyMapping,
+    });
+    setStagedMultiFiles([]);
+    setStagedUnsupportedNotice(null);
+    setActiveTab("cashflow");
   };
 
   const handleOrderReportFile = async (file: File | null) => {
@@ -442,13 +592,14 @@ export function ReconciliationApp() {
       : undefined;
 
   const allNormalizedOrders = useMemo(() => {
+    if (mergedOrdersOverride) return mergedOrdersOverride;
     if (!preview || !mapping || !parserMod) return [];
     return parserMod.extractNormalizedOrders(
       preview.rawRows,
       mapping,
       selectedPlatform
     );
-  }, [preview, mapping, parserMod, selectedPlatform]);
+  }, [mergedOrdersOverride, preview, mapping, parserMod, selectedPlatform]);
 
   const deferredAdSpend = useDeferredValue(adSpend);
   const deferredHighFeeThresholdPct = useDeferredValue(highFeeThresholdPct);
@@ -456,7 +607,8 @@ export function ReconciliationApp() {
 
   // Full period result (used when saving session to Cloud & reused directly when preset === "all"!)
   const fullResult = useMemo(() => {
-    if (!preview || !mapping || !parserMod) return null;
+    if (!preview) return null;
+    if (!mergedOrdersOverride && (!mapping || !parserMod)) return null;
     return reconcileOrders(allNormalizedOrders, {
       platform: selectedPlatform,
       highFeeRatioThreshold: deferredHighFeeThresholdPct / 100,
@@ -467,6 +619,7 @@ export function ReconciliationApp() {
     });
   }, [
     preview,
+    mergedOrdersOverride,
     mapping,
     parserMod,
     allNormalizedOrders,
@@ -622,6 +775,11 @@ export function ReconciliationApp() {
     setPreview(null);
     setMapping(null);
     setRawBuffer(null);
+    setMergedOrdersOverride(null);
+    setMergeMeta(null);
+    setStagedMultiFiles([]);
+    setStagedUnsupportedNotice(null);
+    setMultiFileNotice(null);
     setOrderReportBuffer(null);
     setOrderReportName(null);
     setDateFilter(DEFAULT_DATE_FILTER);
@@ -667,16 +825,17 @@ export function ReconciliationApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showLeaveConfirm, saving]);
 
-  const headerActions = preview ? (
-    <button
-      type="button"
-      onClick={() => setShowMapper(true)}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-    >
-      <Table2 className="h-3.5 w-3.5" />
-      <span className="hidden sm:inline">Sửa cột</span>
-    </button>
-  ) : null;
+  const headerActions =
+    preview && !mergeMeta ? (
+      <button
+        type="button"
+        onClick={() => setShowMapper(true)}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+      >
+        <Table2 className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Sửa cột</span>
+      </button>
+    ) : null;
 
   const totalActionableFlagsBadge = result
     ? result.summary.flaggedOrdersCount +
@@ -687,7 +846,16 @@ export function ReconciliationApp() {
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader
         rightSlot={headerActions}
-        onHomeClick={preview ? handleRequestBack : undefined}
+        onHomeClick={
+          preview
+            ? handleRequestBack
+            : stagedMultiFiles.length > 0
+              ? () => {
+                  setStagedMultiFiles([]);
+                  setStagedUnsupportedNotice(null);
+                }
+              : undefined
+        }
       />
 
       {savedBackNotice && (
@@ -754,7 +922,21 @@ export function ReconciliationApp() {
         </div>
       )}
 
-      {!preview || !result || !fullResult ? (
+      {stagedMultiFiles.length > 0 ? (
+        <MultiFileWorkbench
+          initialFiles={stagedMultiFiles}
+          initialPlatform={selectedPlatform}
+          shops={shops}
+          initialShopId={selectedShopId}
+          limits={multiFileLimits}
+          unsupportedNotice={stagedUnsupportedNotice}
+          onCancel={() => {
+            setStagedMultiFiles([]);
+            setStagedUnsupportedNotice(null);
+          }}
+          onMergeComplete={handleMergeComplete}
+        />
+      ) : !preview || !result || !fullResult ? (
         <UploadPanel
           selectedPlatform={selectedPlatform}
           onSelectPlatform={setSelectedPlatform}
@@ -766,8 +948,14 @@ export function ReconciliationApp() {
             if (found) setSelectedPlatform(found.platform);
           }}
           isLoggedIn={Boolean(profile)}
+          canMultiFile={multiFileLimits.canMultiFile}
+          maxMergeFiles={multiFileLimits.maxMergeFiles}
+          maxBatchFiles={multiFileLimits.maxBatchFiles}
           onFileSelected={(file, platform) =>
             void handleFileSelected(file, platform)
+          }
+          onMultipleFilesSelected={(files, platform) =>
+            void handleMultipleFilesSelected(files, platform)
           }
           onOrderReportSelected={(file) => void handleOrderReportFile(file)}
           stagedOrderReportName={orderReportName}
@@ -808,11 +996,25 @@ export function ReconciliationApp() {
               </span>
 
               <span
-                title={preview.fileName}
+                title={
+                  mergeMeta
+                    ? `Đã gộp ${mergeMeta.fileCount} file: ${mergeMeta.fileNames.join(", ")}`
+                    : preview.fileName
+                }
                 className="max-w-[210px] truncate font-bold text-slate-900 sm:max-w-[280px]"
               >
                 {preview.fileName}
               </span>
+
+              {mergeMeta && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                  <Layers className="h-3 w-3" />
+                  Gộp {mergeMeta.fileCount} file
+                  {mergeMeta.duplicateRowsSkipped > 0
+                    ? ` • Lọc ${mergeMeta.duplicateRowsSkipped} dòng trùng`
+                    : ""}
+                </span>
+              )}
 
               <span className="hidden text-slate-300 sm:inline">•</span>
               <span className="text-[11px] text-slate-500">
@@ -878,6 +1080,48 @@ export function ReconciliationApp() {
             filteredCount={result.summary.totalOrders}
             totalCount={fullResult.summary.totalOrders}
           />
+
+          {multiFileNotice && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>{multiFileNotice.message}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {multiFileNotice.showUpgradeLink && (
+                  <Link
+                    href="/pricing"
+                    className="rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                  >
+                    Xem gói Pro / Agency
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMultiFileNotice(null)}
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          )}
+
+          {mergeMeta && mergeMeta.skippedFiles.length > 0 && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+              <p className="font-bold">
+                Đã gộp thành công {mergeMeta.fileCount} file • Bỏ qua{" "}
+                {mergeMeta.skippedFiles.length} file không hợp lệ:
+              </p>
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-amber-900">
+                {mergeMeta.skippedFiles.map((s, idx) => (
+                  <li key={`${s.fileName}-${idx}`}>
+                    <strong>{s.fileName}:</strong> {s.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {saveError && (
             <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">

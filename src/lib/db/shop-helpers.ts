@@ -1,9 +1,10 @@
-import type { PlanTier } from "@/lib/db/types";
+import type { PlanTier, ShopRecord } from "@/lib/db/types";
 import { PLANS } from "@/lib/payments/vietqr";
 import type { Platform } from "@/lib/reconcile/types";
 
 export const SHOPS_PAGE_SIZE = 6;
 export const MAX_SHOP_NAME_LENGTH = 80;
+export type ShopPlatformFilter = "all" | Platform;
 
 export type ShopInputValidationResult =
   | { ok: true; name: string; platform: Platform }
@@ -78,4 +79,32 @@ export function paginateItems<T>(
     totalPages,
     items: items.slice(start, start + safeSize),
   };
+}
+
+/**
+ * Filter saved shops by platform ("all" | "shopee" | "tiktok") cleanly.
+ */
+export function filterShopsByPlatform(
+  shops: readonly ShopRecord[],
+  platformFilter: ShopPlatformFilter
+): ShopRecord[] {
+  if (platformFilter === "all") return [...shops];
+  return shops.filter((s) => s.platform === platformFilter);
+}
+
+/**
+ * Single-pass shop counts per platform for fast dashboard filter badges.
+ */
+export function countShopsByPlatform(shops: readonly ShopRecord[]): {
+  all: number;
+  shopee: number;
+  tiktok: number;
+} {
+  let shopee = 0;
+  let tiktok = 0;
+  for (const s of shops) {
+    if (s.platform === "shopee") shopee += 1;
+    else if (s.platform === "tiktok") tiktok += 1;
+  }
+  return { all: shops.length, shopee, tiktok };
 }

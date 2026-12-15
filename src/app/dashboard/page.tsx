@@ -39,8 +39,11 @@ import {
   updateShop,
 } from "@/lib/db/audit-service";
 import {
+  countShopsByPlatform,
+  filterShopsByPlatform,
   MAX_SHOP_NAME_LENGTH,
   paginateItems,
+  type ShopPlatformFilter,
   SHOPS_PAGE_SIZE,
 } from "@/lib/db/shop-helpers";
 import type {
@@ -78,6 +81,8 @@ export default function DashboardPage() {
     () => cachedShops === null && cachedSessions === null
   );
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>("ALL");
+  const [shopPlatformFilter, setShopPlatformFilter] =
+    useState<ShopPlatformFilter>("all");
   const [shopsPage, setShopsPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
 
@@ -218,6 +223,12 @@ export default function DashboardPage() {
       setSpotlightCreateShop(false);
       setEditingShopId(null);
       setEditShopError(null);
+      if (
+        shopPlatformFilter !== "all" &&
+        shopPlatformFilter !== created.platform
+      ) {
+        setShopPlatformFilter("all");
+      }
       setShopsPage(1);
       setNewlyCreatedShop(created);
       await refreshData(true);
@@ -310,6 +321,13 @@ export default function DashboardPage() {
     setEditShopError(null);
   };
 
+  const handleShopPlatformFilterChange = (next: ShopPlatformFilter) => {
+    setShopPlatformFilter(next);
+    setShopsPage(1);
+    setEditingShopId(null);
+    setEditShopError(null);
+  };
+
   const handleDeleteSession = async (id: string) => {
     await deleteAuditSession(id);
     setSessions((prev) => prev.filter((s) => s.id !== id));
@@ -335,9 +353,19 @@ export default function DashboardPage() {
     setHistoryPage(1);
   }, [selectedShopFilter]);
 
+  const shopPlatformCounts = useMemo(
+    () => countShopsByPlatform(shops),
+    [shops]
+  );
+
+  const filteredShops = useMemo(
+    () => filterShopsByPlatform(shops, shopPlatformFilter),
+    [shops, shopPlatformFilter]
+  );
+
   const paginatedShops = useMemo(
-    () => paginateItems(shops, shopsPage, SHOPS_PAGE_SIZE),
-    [shops, shopsPage]
+    () => paginateItems(filteredShops, shopsPage, SHOPS_PAGE_SIZE),
+    [filteredShops, shopsPage]
   );
 
   useEffect(() => {
@@ -704,7 +732,102 @@ export default function DashboardPage() {
             </p>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="tablist"
+                  aria-label="Lọc gian hàng theo sàn"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={shopPlatformFilter === "all"}
+                    onClick={() => handleShopPlatformFilterChange("all")}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                      shopPlatformFilter === "all"
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    Tất cả ({shopPlatformCounts.all})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={shopPlatformFilter === "shopee"}
+                    onClick={() => handleShopPlatformFilterChange("shopee")}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                      shopPlatformFilter === "shopee"
+                        ? "border-orange-600 bg-orange-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:text-orange-700"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        shopPlatformFilter === "shopee"
+                          ? "bg-white"
+                          : "bg-orange-500"
+                      }`}
+                    />
+                    Shopee ({shopPlatformCounts.shopee})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={shopPlatformFilter === "tiktok"}
+                    onClick={() => handleShopPlatformFilterChange("tiktok")}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                      shopPlatformFilter === "tiktok"
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        shopPlatformFilter === "tiktok"
+                          ? "bg-white"
+                          : "bg-slate-900"
+                      }`}
+                    />
+                    TikTok Shop ({shopPlatformCounts.tiktok})
+                  </button>
+                </div>
+
+                {shopPlatformFilter !== "all" && (
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Đang lọc{" "}
+                    <strong className="text-slate-800">
+                      {filteredShops.length}
+                    </strong>{" "}
+                    gian hàng{" "}
+                    {shopPlatformFilter === "shopee"
+                      ? "Shopee VN"
+                      : "TikTok Shop VN"}
+                  </span>
+                )}
+              </div>
+
+              {filteredShops.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">
+                  <p>
+                    Chưa có gian hàng{" "}
+                    <strong>
+                      {shopPlatformFilter === "shopee"
+                        ? "Shopee VN"
+                        : "TikTok Shop VN"}
+                    </strong>{" "}
+                    nào.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleShopPlatformFilterChange("all")}
+                    className="mt-2 inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+                  >
+                    Xem tất cả gian hàng
+                  </button>
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {paginatedShops.items.map((shop) => {
                   const shopSessionCount =
                     shopSessionCounts.byShop.get(shop.id) ?? 0;
@@ -907,13 +1030,14 @@ export default function DashboardPage() {
                     </div>
                   );
                 })}
-              </div>
+                </div>
+              )}
 
-              {shops.length > SHOPS_PAGE_SIZE && (
+              {filteredShops.length > SHOPS_PAGE_SIZE && (
                 <div className="mt-4 -mx-5 -mb-5 overflow-hidden rounded-b-2xl">
                   <PaginationBar
                     currentPage={paginatedShops.page}
-                    totalItems={shops.length}
+                    totalItems={filteredShops.length}
                     pageSize={SHOPS_PAGE_SIZE}
                     itemUnit="gian hàng"
                     onPageChange={handleShopsPageChange}

@@ -14,12 +14,15 @@ import {
   updateShopCustomColumnMap,
 } from "@/lib/db/audit-service";
 import {
+  countShopsByPlatform,
+  filterShopsByPlatform,
   getShopQuotaExceededMessage,
   MAX_SHOP_NAME_LENGTH,
   paginateItems,
   SHOPS_PAGE_SIZE,
   validateShopInput,
 } from "@/lib/db/shop-helpers";
+import type { ShopRecord } from "@/lib/db/types";
 import { reconcileOrders } from "@/lib/reconcile/engine";
 import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
 
@@ -65,6 +68,49 @@ describe("Shop Pagination Helpers (6 shops per page)", () => {
     expect(empty.page).toBe(1);
     expect(empty.totalPages).toBe(1);
     expect(empty.items).toEqual([]);
+  });
+
+  it("filters shops by platform (all / shopee / tiktok) and computes accurate counts", () => {
+    const sampleShops: ShopRecord[] = [
+      {
+        id: "1",
+        userId: "u1",
+        name: "Shop A",
+        platform: "shopee",
+        customColumnMap: {},
+        createdAt: "2026-12-15T00:00:00Z",
+      },
+      {
+        id: "2",
+        userId: "u1",
+        name: "Shop B",
+        platform: "tiktok",
+        customColumnMap: {},
+        createdAt: "2026-12-15T00:00:00Z",
+      },
+      {
+        id: "3",
+        userId: "u1",
+        name: "Shop C",
+        platform: "tiktok",
+        customColumnMap: {},
+        createdAt: "2026-12-15T00:00:00Z",
+      },
+    ];
+
+    expect(countShopsByPlatform(sampleShops)).toEqual({
+      all: 3,
+      shopee: 1,
+      tiktok: 2,
+    });
+    expect(filterShopsByPlatform(sampleShops, "all")).toHaveLength(3);
+    expect(filterShopsByPlatform(sampleShops, "shopee").map((s) => s.id)).toEqual([
+      "1",
+    ]);
+    expect(filterShopsByPlatform(sampleShops, "tiktok").map((s) => s.id)).toEqual([
+      "2",
+      "3",
+    ]);
   });
 });
 
