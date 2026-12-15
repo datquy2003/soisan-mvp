@@ -30,7 +30,6 @@ import {
   X,
   Scale,
   CalendarDays,
-  ChevronDown,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { PaginationBar } from "@/components/PaginationBar";
@@ -74,7 +73,6 @@ export function CashflowTab({
   onJumpToSkus,
 }: CashflowTabProps) {
   const orderInputRef = useRef<HTMLInputElement | null>(null);
-  const [showControls, setShowControls] = useState(false);
   const [adjPage, setAdjPage] = useState(1);
 
   useEffect(() => {
@@ -146,8 +144,6 @@ export function CashflowTab({
         ? `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`
         : d.date,
   }));
-
-  const hasCustomControls = adSpend > 0 || highFeeThresholdPct !== 30;
 
   return (
     <div className="space-y-5">
@@ -365,100 +361,53 @@ export function CashflowTab({
           </div>
         )}
 
-        {/* Collapsible Compact Controls Bar (Ad Spend & Fee Threshold) */}
-        <div className="rounded-xl border border-slate-200 bg-white text-xs">
-          <button
-            type="button"
-            onClick={() => setShowControls((v) => !v)}
-            aria-expanded={showControls}
-            className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-slate-50/70"
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
-                Tham số tính lãi &amp; cảnh báo:
-              </span>
-              <span>
-                Chi phí Ads:{" "}
-                <strong
-                  className={
-                    adSpend > 0 ? "text-slate-900" : "font-semibold text-slate-700"
-                  }
-                >
-                  {formatVnd(adSpend)}
-                </strong>
-              </span>
-              <span className="text-slate-300">•</span>
-              <span>
-                Ngưỡng cờ phí cao:{" "}
-                <strong className="text-slate-900">
-                  {highFeeThresholdPct}%
-                </strong>
-              </span>
-              {hasCustomControls && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                  Đã tùy chỉnh
-                </span>
-              )}
-            </div>
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-slate-600">
-              {showControls ? "Thu gọn" : "Tùy chỉnh"}
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${
-                  showControls ? "rotate-180" : ""
-                }`}
+        {/* Always-Visible Compact Controls Bar (Ad Spend & Fee Threshold) */}
+        <div className="grid gap-3.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs sm:grid-cols-2 sm:items-center">
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="cashflow-ad-spend"
+              className="inline-flex items-center gap-1.5 font-semibold text-slate-700"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <span>Chi phí quảng cáo (Ads) kỳ này (VNĐ):</span>
+            </label>
+            <input
+              id="cashflow-ad-spend"
+              type="number"
+              min={0}
+              step={50000}
+              value={adSpend}
+              onChange={(e) =>
+                onChangeAdSpend(Math.max(0, Number(e.target.value) || 0))
+              }
+              className="w-36 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 sm:border-l sm:border-slate-100 sm:pl-4">
+            <label
+              htmlFor="cashflow-fee-threshold"
+              className="font-semibold text-slate-700"
+            >
+              Ngưỡng gắn cờ Phí sàn + Aff cao (%):
+            </label>
+            <div className="flex shrink-0 items-center gap-2">
+              <input
+                id="cashflow-fee-threshold"
+                type="range"
+                min={15}
+                max={45}
+                step={1}
+                value={highFeeThresholdPct}
+                onChange={(e) =>
+                  onChangeHighFeeThresholdPct(Number(e.target.value))
+                }
+                className="w-28 accent-slate-900"
               />
-            </span>
-          </button>
-
-          {showControls && (
-            <div className="grid gap-4 border-t border-slate-100 bg-slate-50/50 px-4 py-3.5 sm:grid-cols-2">
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="cashflow-ad-spend"
-                  className="text-xs font-semibold text-slate-700"
-                >
-                  Chi phí quảng cáo (Ads) kỳ này (VNĐ):
-                </label>
-                <input
-                  id="cashflow-ad-spend"
-                  type="number"
-                  min={0}
-                  step={50000}
-                  value={adSpend}
-                  onChange={(e) =>
-                    onChangeAdSpend(Math.max(0, Number(e.target.value) || 0))
-                  }
-                  className="w-36 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  htmlFor="cashflow-fee-threshold"
-                  className="text-xs font-semibold text-slate-700"
-                >
-                  Ngưỡng gắn cờ Phí sàn + Aff cao (%):
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="cashflow-fee-threshold"
-                    type="range"
-                    min={15}
-                    max={45}
-                    step={1}
-                    value={highFeeThresholdPct}
-                    onChange={(e) =>
-                      onChangeHighFeeThresholdPct(Number(e.target.value))
-                    }
-                    className="w-28 accent-slate-900"
-                  />
-                  <span className="w-10 text-right text-xs font-extrabold text-slate-900 tabular-nums">
-                    {highFeeThresholdPct}%
-                  </span>
-                </div>
-              </div>
+              <span className="w-10 text-right text-xs font-extrabold text-slate-900 tabular-nums">
+                {highFeeThresholdPct}%
+              </span>
             </div>
-          )}
+          </div>
         </div>
       </div>
 
