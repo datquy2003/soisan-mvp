@@ -24,6 +24,7 @@ import {
   generateShopeeSampleWorkbookBytes,
   generateTikTokSampleWorkbookBytes,
 } from "@/lib/samples/generator";
+import { parseExcelWorkbook } from "@/lib/parsers/common";
 import type { NormalizedOrder } from "@/lib/reconcile/types";
 
 function makeOrder(overrides: Partial<NormalizedOrder> = {}): NormalizedOrder {
@@ -311,5 +312,29 @@ describe("Batch Runner End-to-End (Inspect, Reconcile & Isolate Faulty Files)", 
 
     await deleteShop(shopeeShop.id);
     await deleteShop(tiktokShop.id);
+  });
+
+  it("auto-corrects platform when user drops a Shopee file while TikTok toggle is active (and vice versa)", () => {
+    const shopeeBytes = generateShopeeSampleWorkbookBytes(false);
+    const shopeeParsedWhileOnTikTok = parseExcelWorkbook(
+      shopeeBytes,
+      "T10_LeDatQuy1_Shopee.xlsx",
+      "tiktok"
+    );
+    expect(shopeeParsedWhileOnTikTok.detectedPlatform).toBe("shopee");
+    expect(shopeeParsedWhileOnTikTok.suggestedMapping.netPayout).toBe(
+      "Tổng số tiền đã thanh toán"
+    );
+
+    const tiktokBytes = generateTikTokSampleWorkbookBytes(false);
+    const tiktokParsedWhileOnShopee = parseExcelWorkbook(
+      tiktokBytes,
+      "T10_LeDatQuy15_TikTok.xlsx",
+      "shopee"
+    );
+    expect(tiktokParsedWhileOnShopee.detectedPlatform).toBe("tiktok");
+    expect(tiktokParsedWhileOnShopee.suggestedMapping.netPayout).toBe(
+      "Total settlement amount"
+    );
   });
 });

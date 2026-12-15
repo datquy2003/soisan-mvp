@@ -197,10 +197,8 @@ function selectBestSheet(
 ): string {
   const preferred =
     preferredPlatform === "tiktok"
-      ? TIKTOK_PREFERRED_SHEETS
-      : preferredPlatform === "shopee"
-        ? SHOPEE_PREFERRED_SHEETS
-        : [...SHOPEE_PREFERRED_SHEETS, ...TIKTOK_PREFERRED_SHEETS];
+      ? [...TIKTOK_PREFERRED_SHEETS, ...SHOPEE_PREFERRED_SHEETS]
+      : [...SHOPEE_PREFERRED_SHEETS, ...TIKTOK_PREFERRED_SHEETS];
 
   for (const name of sheetNames) {
     const norm = normalizeHeaderText(name);
@@ -255,6 +253,9 @@ export function parseExcelWorkbook(
   let bestPlatform: Platform = preferredPlatform ?? "shopee";
   let bestMapping: ColumnMapping = scoreHeadersForPlatform([], bestPlatform).mapping;
 
+  const hasCoreFields = (m: ColumnMapping): boolean =>
+    Boolean(m.orderId && m.gmv && m.netPayout);
+
   const scanLimit = Math.min(25, matrix.length);
   for (let i = 0; i < scanLimit; i++) {
     const rowCells = (matrix[i] || []).map((c) => String(c ?? "").trim());
@@ -264,9 +265,26 @@ export function parseExcelWorkbook(
     const shopeeEval = scoreHeadersForPlatform(rowCells, "shopee");
     const tiktokEval = scoreHeadersForPlatform(rowCells, "tiktok");
 
-    const chosenPlatform: Platform =
-      preferredPlatform ??
-      (tiktokEval.score > shopeeEval.score ? "tiktok" : "shopee");
+    let chosenPlatform: Platform;
+    if (!preferredPlatform) {
+      chosenPlatform =
+        tiktokEval.score > shopeeEval.score ? "tiktok" : "shopee";
+    } else {
+      const prefEval =
+        preferredPlatform === "tiktok" ? tiktokEval : shopeeEval;
+      const otherPlatform: Platform =
+        preferredPlatform === "tiktok" ? "shopee" : "tiktok";
+      const otherEval = otherPlatform === "tiktok" ? tiktokEval : shopeeEval;
+
+      // Auto-correct platform if user forgot to switch Shopee/TikTok toggle
+      // and the other platform clearly matches the spreadsheet headers.
+      const otherClearlyMatches =
+        otherEval.score >= prefEval.score + 6 ||
+        (hasCoreFields(otherEval.mapping) && !hasCoreFields(prefEval.mapping));
+
+      chosenPlatform = otherClearlyMatches ? otherPlatform : preferredPlatform;
+    }
+
     const chosenEval =
       chosenPlatform === "tiktok" ? tiktokEval : shopeeEval;
 
