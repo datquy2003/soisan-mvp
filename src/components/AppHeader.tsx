@@ -46,6 +46,8 @@ interface AppHeaderProps {
   rightSlot?: React.ReactNode;
   /** Optional hook triggered when user clicks Logo or "Soi file ngay" while already on "/" */
   onHomeClick?: () => void;
+  /** Return false to cancel navigation (e.g. show unsaved session prompt) */
+  onBeforeNavigate?: (href: string) => boolean;
 }
 
 function ProfileAvatar({
@@ -86,7 +88,11 @@ function ProfileAvatar({
   );
 }
 
-export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
+export function AppHeader({
+  rightSlot,
+  onHomeClick,
+  onBeforeNavigate,
+}: AppHeaderProps) {
   const pathname = usePathname();
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
@@ -195,6 +201,38 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
     }
   };
 
+  const handleNavLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    afterClick?: () => void
+  ) => {
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+
+    if (href === "/" && pathname === "/" && onHomeClick) {
+      e.preventDefault();
+      onHomeClick();
+      afterClick?.();
+      return;
+    }
+
+    if (onBeforeNavigate && !onBeforeNavigate(href)) {
+      e.preventDefault();
+      afterClick?.();
+      return;
+    }
+
+    afterClick?.();
+  };
+
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
@@ -243,12 +281,8 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            onClick={(e) => {
-              if (pathname === "/" && onHomeClick) {
-                e.preventDefault();
-                onHomeClick();
-              }
-            }}
+            data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+            onClick={(e) => handleNavLinkClick(e, "/")}
             className="flex items-center gap-2.5 text-left"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -280,12 +314,8 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={(e) => {
-                    if (item.href === "/" && pathname === "/" && onHomeClick) {
-                      e.preventDefault();
-                      onHomeClick();
-                    }
-                  }}
+                  data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+                  onClick={(e) => handleNavLinkClick(e, item.href)}
                   onMouseEnter={() => handlePrefetchHref(item.href)}
                   onFocus={() => handlePrefetchHref(item.href)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
@@ -411,12 +441,19 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
                   </div>
 
                   {/* Menu Items */}
-                  <div className="p-1.5">
+                  <div
+                    className="p-1.5"
+                    data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+                  >
                     <Link
                       href="/profile?tab=info"
                       role="menuitem"
                       onMouseEnter={() => handlePrefetchHref("/profile")}
-                      onClick={() => setMenuOpen(false)}
+                      onClick={(e) =>
+                        handleNavLinkClick(e, "/profile?tab=info", () =>
+                          setMenuOpen(false)
+                        )
+                      }
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                     >
                       <Store className="h-4 w-4 text-slate-500" />
@@ -427,7 +464,11 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
                       href="/profile?tab=password"
                       role="menuitem"
                       onMouseEnter={() => handlePrefetchHref("/profile")}
-                      onClick={() => setMenuOpen(false)}
+                      onClick={(e) =>
+                        handleNavLinkClick(e, "/profile?tab=password", () =>
+                          setMenuOpen(false)
+                        )
+                      }
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                     >
                       <KeyRound className="h-4 w-4 text-slate-500" />
@@ -438,7 +479,11 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
                       href="/pricing"
                       role="menuitem"
                       onMouseEnter={() => handlePrefetchHref("/pricing")}
-                      onClick={() => setMenuOpen(false)}
+                      onClick={(e) =>
+                        handleNavLinkClick(e, "/pricing", () =>
+                          setMenuOpen(false)
+                        )
+                      }
                       className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-amber-50 hover:text-amber-900"
                     >
                       <span className="flex items-center gap-2.5">
@@ -460,7 +505,11 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
                         onMouseEnter={() =>
                           handlePrefetchHref("/admin?tab=reports")
                         }
-                        onClick={() => setMenuOpen(false)}
+                        onClick={(e) =>
+                          handleNavLinkClick(e, "/admin?tab=reports", () =>
+                            setMenuOpen(false)
+                          )
+                        }
                         className="flex items-center justify-between gap-2 rounded-xl bg-purple-50/80 px-3 py-2 text-xs font-bold text-purple-900 transition hover:bg-purple-100"
                       >
                         <span className="flex items-center gap-2.5">
@@ -516,6 +565,8 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
           ) : (
             <Link
               href="/login"
+              data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+              onClick={(e) => handleNavLinkClick(e, "/login")}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
             >
               <LogIn className="h-3.5 w-3.5" />
@@ -537,12 +588,8 @@ export function AppHeader({ rightSlot, onHomeClick }: AppHeaderProps) {
             <Link
               key={item.href}
               href={item.href}
-              onClick={(e) => {
-                if (item.href === "/" && pathname === "/" && onHomeClick) {
-                  e.preventDefault();
-                  onHomeClick();
-                }
-              }}
+              data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+              onClick={(e) => handleNavLinkClick(e, item.href)}
               onTouchStart={() => handlePrefetchHref(item.href)}
               className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
                 active ? "bg-slate-900 text-white" : "text-slate-600"

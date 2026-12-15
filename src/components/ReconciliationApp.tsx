@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   BarChart3,
   AlertOctagon,
@@ -53,6 +54,10 @@ import {
   serializeShopColumnMap,
 } from "@/lib/parsers/column-mapper-helpers";
 import { filterSupportedSpreadsheetFiles } from "@/lib/parsers/multi-file-helpers";
+import {
+  getRouteDisplayName,
+  shouldInterceptAnchorClick,
+} from "@/lib/navigation/unsaved-guard";
 import type { ShopRecord, UserProfile } from "@/lib/db/types";
 import type {
   ColumnMapping,
@@ -138,6 +143,7 @@ const DEFAULT_DATE_FILTER: DateFilterConfig = {
 };
 
 export function ReconciliationApp() {
+  const router = useRouter();
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>("shopee");
   const [rawBuffer, setRawBuffer] = useState<Uint8Array | null>(null);
   const [preview, setPreview] = useState<ParsedSheetPreview | null>(null);
@@ -199,6 +205,7 @@ export function ReconciliationApp() {
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
   const [savedBackNotice, setSavedBackNotice] = useState<string | null>(null);
   const [signedOutBanner, setSignedOutBanner] = useState<
     "manual" | "session_ended" | null
@@ -798,6 +805,7 @@ export function ReconciliationApp() {
     setSavedSessionId(null);
     setSaveError(null);
     setShowLeaveConfirm(false);
+    setPendingNavHref(null);
   };
 
   const handleMoveCurrentFileToOrderReport = async () => {
@@ -816,26 +824,61 @@ export function ReconciliationApp() {
     );
   };
 
+  const hasUnsavedSession = Boolean(
+    preview && !pendingUnvalidatedFile && fullResult && !savedSessionId
+  );
+  const pendingTargetLabel = pendingNavHref
+    ? getRouteDisplayName(pendingNavHref)
+    : "trang soi file";
+
+  const dismissLeaveConfirm = () => {
+    if (saving) return;
+    setShowLeaveConfirm(false);
+    setPendingNavHref(null);
+  };
+
   const handleRequestBack = () => {
     if (!preview) return;
-    if (!savedSessionId) {
+    if (hasUnsavedSession) {
+      setPendingNavHref(null);
       setShowLeaveConfirm(true);
       return;
     }
     handleReset();
   };
 
+  const handleAttemptNavigate = (href: string): boolean => {
+    if (!hasUnsavedSession) return true;
+    setPendingNavHref(href === "/" ? null : href);
+    setShowLeaveConfirm(true);
+    return false;
+  };
+
+  const handleConfirmLeaveWithoutSaving = () => {
+    const targetHref = pendingNavHref;
+    handleReset();
+    if (targetHref && targetHref !== "/") {
+      router.push(targetHref);
+    }
+  };
+
   const handleSaveAndLeave = async () => {
     const fileLabel = preview?.fileName ?? "phiên đối soát";
+    const targetHref = pendingNavHref;
     const ok = await handleSaveSession();
     if (ok) {
       handleReset();
+      if (targetHref && targetHref !== "/") {
+        router.push(targetHref);
+        return;
+      }
       setSavedBackNotice(
         `Đã lưu phiên "${fileLabel}" vào Lịch sử đối soát thành công!`
       );
       window.setTimeout(() => setSavedBackNotice(null), 5000);
     } else {
       setShowLeaveConfirm(false);
+      setPendingNavHref(null);
     }
   };
 
@@ -844,11 +887,60 @@ export function ReconciliationApp() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !saving) {
         setShowLeaveConfirm(false);
+        setPendingNavHref(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showLeaveConfirm, saving]);
+
+  useEffect(() => {
+    if (!hasUnsavedSession) return;
+
+    const handleDocumentClick = (e: MouseEvent) => {
+      const targetEl =
+        e.target instanceof Element
+          ? e.target
+          : e.target instanceof Node
+            ? e.target.parentElement
+            : null;
+      const anchor = targetEl?.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.closest('[data-header-nav-guarded="true"]')) return;
+
+      const interceptHref = shouldInterceptAnchorClick({
+        href: anchor.getAttribute("href"),
+        target: anchor.getAttribute("target"),
+        hasDownloadAttr: anchor.hasAttribute("download"),
+        defaultPrevented: e.defaultPrevented,
+        button: e.button,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        currentOrigin: window.location.origin,
+      });
+
+      if (!interceptHref) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingNavHref(interceptHref === "/" ? null : interceptHref);
+      setShowLeaveConfirm(true);
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    document.addEventListener("click", handleDocumentClick, true);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      document.removeEventListener("click", handleDocumentClick, true);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasUnsavedSession]);
 
   const headerActions =
     preview && !mergeMeta && !pendingUnvalidatedFile ? (
@@ -881,6 +973,7 @@ export function ReconciliationApp() {
                 }
               : undefined
         }
+        onBeforeNavigate={hasUnsavedSession ? handleAttemptNavigate : undefined}
       />
 
       {movedOrderNotice && !preview && (
@@ -1401,9 +1494,7 @@ export function ReconciliationApp() {
           aria-modal="true"
           aria-labelledby="unsaved-session-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
-          onClick={() => {
-            if (!saving) setShowLeaveConfirm(false);
-          }}
+          onClick={dismissLeaveConfirm}
         >
           <div
             className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
@@ -1422,14 +1513,16 @@ export function ReconciliationApp() {
                     Bạn chưa lưu phiên đối soát!
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Dữ liệu đang xem sẽ mất nếu quay lại ngay lúc này.
+                    {pendingNavHref
+                      ? `Dữ liệu đang xem sẽ mất nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
+                      : "Dữ liệu đang xem sẽ mất nếu quay lại ngay lúc này."}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setShowLeaveConfirm(false)}
+                onClick={dismissLeaveConfirm}
                 className="rounded-lg p-1 text-slate-400 hover:bg-amber-100/70 hover:text-slate-700 disabled:opacity-50"
                 aria-label="Đóng thông báo"
               >
@@ -1453,9 +1546,19 @@ export function ReconciliationApp() {
               </div>
 
               <p className="leading-relaxed text-slate-600">
-                Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn có chắc
-                chắn muốn <strong>tiếp tục quay lại trang soi file</strong>{" "}
-                không?
+                {pendingNavHref ? (
+                  <>
+                    Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn có
+                    chắc chắn muốn rời đi để chuyển sang{" "}
+                    <strong>{pendingTargetLabel}</strong> không?
+                  </>
+                ) : (
+                  <>
+                    Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn có
+                    chắc chắn muốn <strong>tiếp tục quay lại trang soi file</strong>{" "}
+                    không?
+                  </>
+                )}
               </p>
 
               {!profile && (
@@ -1471,13 +1574,13 @@ export function ReconciliationApp() {
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setShowLeaveConfirm(false)}
+                onClick={dismissLeaveConfirm}
                 className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >
                 Không, ở lại
               </button>
 
-              {profile && (
+              {profile && fullResult.summary.totalOrders > 0 && (
                 <button
                   type="button"
                   disabled={saving}
@@ -1485,17 +1588,21 @@ export function ReconciliationApp() {
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {saving ? "Đang lưu..." : "Lưu & Quay lại"}
+                  {saving
+                    ? "Đang lưu..."
+                    : pendingNavHref
+                      ? "Lưu & Chuyển trang"
+                      : "Lưu & Quay lại"}
                 </button>
               )}
 
               <button
                 type="button"
                 disabled={saving}
-                onClick={handleReset}
+                onClick={handleConfirmLeaveWithoutSaving}
                 className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
               >
-                Tiếp tục quay lại
+                {pendingNavHref ? "Rời đi không lưu" : "Tiếp tục quay lại"}
               </button>
             </div>
           </div>
