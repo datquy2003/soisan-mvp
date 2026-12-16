@@ -33,6 +33,12 @@ import {
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
+import {
+  getActiveTheme,
+  THEME_CHANGE_EVENT,
+  THEME_STORAGE_KEY,
+  type ThemeMode,
+} from "@/lib/theme/theme-manager";
 import { PaginationBar } from "@/components/PaginationBar";
 import type {
   DailyTrendPoint,
@@ -78,6 +84,30 @@ export function CashflowTab({
     typeof import("@/lib/samples/generator") | null
   >(null);
   const [adjPage, setAdjPage] = useState(1);
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    setIsDark(getActiveTheme() === "dark");
+    const onThemeChange = (e: Event) => {
+      const custom = e as CustomEvent<ThemeMode>;
+      if (custom.detail === "dark" || custom.detail === "light") {
+        setIsDark(custom.detail === "dark");
+      } else {
+        setIsDark(getActiveTheme() === "dark");
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY) {
+        setIsDark(e.newValue === "dark");
+      }
+    };
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -120,8 +150,34 @@ export function CashflowTab({
       ? ((feeTotalWithAff / summary.totalGmv) * 100).toFixed(1)
       : "0.0";
 
+  const chartGridStroke = isDark ? "#263348" : "#e2e8f0";
+  const chartTickFill = isDark ? "#94a3b8" : "#64748b";
+  const chartCategoryFill = isDark ? "#cbd5e1" : "#334155";
+  const chartTooltipStyle: React.CSSProperties = isDark
+    ? {
+        borderRadius: "10px",
+        border: "1px solid #334155",
+        backgroundColor: "#0f172a",
+        color: "#f8fafc",
+        fontSize: "12px",
+      }
+    : {
+        borderRadius: "10px",
+        border: "1px solid #e2e8f0",
+        backgroundColor: "#ffffff",
+        color: "#0f172a",
+        fontSize: "12px",
+      };
+  const chartItemStyle: React.CSSProperties = {
+    color: isDark ? "#f1f5f9" : "#0f172a",
+  };
+
   const chartData = [
-    { name: "Doanh thu (GMV)", value: summary.totalGmv, color: "#0f172a" },
+    {
+      name: "Doanh thu (GMV)",
+      value: summary.totalGmv,
+      color: isDark ? "#e2e8f0" : "#0f172a",
+    },
     { name: "Voucher Shop", value: summary.totalSellerVoucher, color: "#f59e0b" },
     { name: "Phí sàn (4 loại)", value: summary.totalPlatformFees, color: "#ea580c" },
     { name: "Hoa hồng Aff", value: summary.totalAffiliateFee, color: "#e11d48" },
@@ -473,27 +529,28 @@ export function CashflowTab({
                 data={trendChartData}
                 margin={{ top: 8, right: 20, left: 8, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
                 <XAxis
                   dataKey="shortDate"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  tick={{ fontSize: 11, fill: chartTickFill }}
                 />
                 <YAxis
                   tickFormatter={(v) =>
                     `${(Number(v) / 1000000).toFixed(1)}tr`
                   }
-                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  tick={{ fontSize: 11, fill: chartTickFill }}
                   width={54}
                 />
                 <ReferenceLine
                   y={0}
-                  stroke="#dc2626"
+                  stroke={isDark ? "#f87171" : "#dc2626"}
                   strokeDasharray="4 4"
                   label={{
                     value: "Hòa vốn (0₫)",
-                    position: "insideBottomRight",
-                    fill: "#dc2626",
+                    position: "insideTopLeft",
+                    fill: isDark ? "#f87171" : "#dc2626",
                     fontSize: 10,
+                    dy: -2,
                   }}
                 />
                 <Tooltip
@@ -509,11 +566,8 @@ export function CashflowTab({
                       ? `Ngày ${p.date} (${p.orderCount} đơn)`
                       : `Ngày ${label}`;
                   }}
-                  contentStyle={{
-                    borderRadius: "10px",
-                    border: "1px solid #e2e8f0",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={chartTooltipStyle}
+                  itemStyle={chartItemStyle}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: "12px", paddingTop: "6px" }}
@@ -522,7 +576,7 @@ export function CashflowTab({
                   type="monotone"
                   dataKey="gmv"
                   name="Doanh thu (GMV)"
-                  stroke="#64748b"
+                  stroke={isDark ? "#94a3b8" : "#64748b"}
                   strokeWidth={2}
                   strokeDasharray="4 3"
                   dot={{ r: 3 }}
@@ -572,29 +626,30 @@ export function CashflowTab({
                 <CartesianGrid
                   strokeDasharray="3 3"
                   horizontal={false}
-                  stroke="#e2e8f0"
+                  stroke={chartGridStroke}
                 />
                 <XAxis
                   type="number"
                   tickFormatter={(v) => `${(Number(v) / 1000000).toFixed(1)}tr`}
-                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  tick={{ fontSize: 11, fill: chartTickFill }}
                 />
                 <YAxis
                   type="category"
                   dataKey="name"
                   width={118}
-                  tick={{ fontSize: 11, fill: "#334155", fontWeight: 500 }}
+                  tick={{
+                    fontSize: 11,
+                    fill: chartCategoryFill,
+                    fontWeight: 500,
+                  }}
                 />
                 <Tooltip
                   formatter={(value: number | string) => [
                     formatVnd(Number(value)),
                     "Số tiền",
                   ]}
-                  contentStyle={{
-                    borderRadius: "10px",
-                    border: "1px solid #e2e8f0",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={chartTooltipStyle}
+                  itemStyle={chartItemStyle}
                 />
                 <Bar
                   dataKey="value"

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
+import { buildThemeInitScript } from "@/lib/theme/theme-manager";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +15,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi">
+    <html lang="vi" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: buildThemeInitScript() }}
+        />
+      </head>
       <body className="min-h-screen bg-slate-50 text-slate-900">
         <SessionLifecycleGuard />
         {children}

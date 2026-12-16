@@ -8,8 +8,14 @@ import {
   TrendingDown,
   CheckCircle2,
   Search,
+  ArrowUpDown,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import {
+  getSkuSetSignature,
+  isSkuOrderOutOfSync,
+  orderSkusByPinnedCodes,
+} from "@/lib/reconcile/sku-order";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { PaginationBar } from "@/components/PaginationBar";
 import type { SkuSummary } from "@/lib/reconcile/types";
@@ -36,6 +42,29 @@ export function SkuTab({
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [page, setPage] = useState(1);
+  const [pinnedOrder, setPinnedOrder] = useState<string[] | null>(null);
+
+  const skuSetSignature = useMemo(
+    () => getSkuSetSignature(skuSummaries),
+    [skuSummaries]
+  );
+
+  useEffect(() => {
+    setPinnedOrder(skuSummaries.map((s) => s.skuCode));
+    // Re-freeze row order only when the SKU set changes (new file or date filter),
+    // keeping rows stationary while the user types unit COGS inline.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skuSetSignature]);
+
+  const stabilizedSkus = useMemo(
+    () => orderSkusByPinnedCodes(skuSummaries, pinnedOrder),
+    [skuSummaries, pinnedOrder]
+  );
+
+  const orderOutOfSync = useMemo(
+    () => isSkuOrderOutOfSync(skuSummaries, pinnedOrder),
+    [skuSummaries, pinnedOrder]
+  );
 
   useEffect(() => {
     let active = true;
@@ -61,22 +90,22 @@ export function SkuTab({
   const { losingCount, missingCount } = useMemo(() => {
     let losing = 0;
     let missing = 0;
-    for (const s of skuSummaries) {
+    for (const s of stabilizedSkus) {
       if (s.isLosingMoney) losing++;
       if (s.missingCogs) missing++;
     }
     return { losingCount: losing, missingCount: missing };
-  }, [skuSummaries]);
+  }, [stabilizedSkus]);
 
   const filteredSkus = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    if (!q) return skuSummaries;
-    return skuSummaries.filter(
+    if (!q) return stabilizedSkus;
+    return stabilizedSkus.filter(
       (s) =>
         s.skuCode.toLowerCase().includes(q) ||
         s.productName.toLowerCase().includes(q)
     );
-  }, [skuSummaries, deferredQuery]);
+  }, [stabilizedSkus, deferredQuery]);
 
   useEffect(() => {
     setPage(1);
@@ -168,21 +197,37 @@ export function SkuTab({
 
       {/* SKU Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        {skuSummaries.length > 10 && (
+        {(skuSummaries.length > 10 || orderOutOfSync) && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-            <span className="text-xs font-bold text-slate-700">
-              Danh sách SKU ({filteredSkus.length}/{skuSummaries.length} mã)
-            </span>
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm mã SKU hoặc tên sản phẩm..."
-                className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">
+                Danh sách SKU ({filteredSkus.length}/{skuSummaries.length} mã)
+              </span>
+              {orderOutOfSync && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPinnedOrder(skuSummaries.map((s) => s.skuCode))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
+                >
+                  <ArrowUpDown className="h-3 w-3" />
+                  Sắp xếp lại theo lãi/lỗ
+                </button>
+              )}
             </div>
+            {skuSummaries.length > 10 && (
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm mã SKU hoặc tên sản phẩm..."
+                  className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </div>
+            )}
           </div>
         )}
         <div className="overflow-x-auto [contain:layout_style]">

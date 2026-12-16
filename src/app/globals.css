@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   body {
@@ -11,4 +12,355 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   SoiSàn Dark Mode Semantic Palette (scoped under html.dark)
+   Preserves white text on solid accent buttons (emerald/rose/orange/indigo)
+   and maps neutral surfaces, borders, text, and slate-900 CTAs cleanly.
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80 {
+  background-color: #0f172a;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/80,
+html.dark .bg-white\/95 {
+  background-color: #111827;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/70,
+html.dark .bg-slate-200\/80 {
+  background-color: #334155;
+}
+
+html.dark .border-slate-100 {
+  border-color: #1e293b;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/80 {
+  border-color: #263348;
+}
+
+html.dark .border-slate-300,
+html.dark .border-slate-400 {
+  border-color: #334155;
+}
+
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200 > :not(:last-child) {
+  border-color: #1e293b;
+}
+
+html.dark .text-slate-950,
+html.dark .text-slate-900 {
+  color: #f8fafc;
+}
+
+html.dark .text-slate-800 {
+  color: #e2e8f0;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+html.dark .text-slate-400 {
+  color: #64748b;
+}
+
+html.dark .decoration-slate-300 {
+  text-decoration-color: #475569;
+}
+
+html.dark .hover\:bg-slate-50:hover {
+  background-color: #1e293b;
+}
+
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-200:hover {
+  background-color: #273549;
+}
+
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-950:hover,
+html.dark .hover\:text-slate-800:hover {
+  color: #f8fafc;
+}
+
+html.dark .hover\:border-slate-300:hover,
+html.dark .hover\:border-slate-400:hover {
+  border-color: #475569;
+}
+
+html.dark .hover\:border-slate-900:hover {
+  border-color: #e2e8f0;
+}
+
+html.dark .focus\:border-slate-900:focus {
+  border-color: #94a3b8;
+}
+
+html.dark .focus\:bg-white:focus {
+  background-color: #111827;
+}
+
+/* Primary neutral dark buttons/pills invert cleanly to light-slate surfaces in dark mode */
+html.dark .bg-slate-900 {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+html.dark .border-slate-900 {
+  border-color: #f1f5f9;
+}
+
+html.dark .bg-slate-900.text-white,
+html.dark .bg-slate-900 .text-white,
+html.dark .bg-slate-900 .text-slate-900,
+html.dark .bg-slate-900 .text-slate-800 {
+  color: #0f172a;
+}
+
+html.dark .bg-slate-900 .text-slate-300 {
+  color: #475569;
+}
+
+html.dark .bg-slate-900 .bg-white\/20,
+html.dark .bg-slate-900 .bg-white\/15 {
+  background-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+
+/* Keep solid semantic pills inside dark-mode active cards readable with white text */
+html.dark .bg-slate-900 .bg-emerald-500.text-white,
+html.dark .bg-slate-900 .bg-rose-500.text-white,
+html.dark .bg-slate-900 .bg-amber-500.text-white {
+  color: #ffffff;
+}
+
+html.dark .bg-slate-900:hover,
+html.dark .bg-slate-900.hover\:bg-slate-800:hover,
+html.dark .hover\:bg-slate-900:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+html.dark .hover\:bg-slate-900.hover\:text-white:hover {
+  color: #0f172a;
+}
+
+/* Native inputs & selects */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color-scheme: dark;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
+}
+
+html.dark select option {
+  background-color: #111827;
+  color: #f8fafc;
+}
+
+/* Semantic Soft Tints tuned for dark surfaces while keeping solid accents crisp */
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-50\/70 {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+html.dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.22);
+}
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/70,
+html.dark .border-emerald-300 {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+html.dark .text-emerald-600,
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-emerald-950 {
+  color: #6ee7b7;
+}
+html.dark .hover\:bg-emerald-50:hover,
+html.dark .hover\:bg-emerald-100:hover {
+  background-color: rgba(16, 185, 129, 0.24);
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/30,
+html.dark .bg-rose-50\/40,
+html.dark .bg-rose-50\/50,
+html.dark .bg-rose-50\/60,
+html.dark .bg-rose-50\/80 {
+  background-color: rgba(244, 63, 94, 0.14);
+}
+html.dark .bg-rose-100,
+html.dark .bg-rose-200\/80 {
+  background-color: rgba(244, 63, 94, 0.22);
+}
+html.dark .border-rose-100,
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: rgba(251, 113, 133, 0.36);
+}
+html.dark .text-rose-600,
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900,
+html.dark .text-rose-950 {
+  color: #fda4af;
+}
+html.dark .hover\:bg-rose-50:hover,
+html.dark .hover\:bg-rose-100:hover {
+  background-color: rgba(244, 63, 94, 0.24);
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/70 {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+html.dark .bg-amber-100,
+html.dark .bg-amber-100\/70 {
+  background-color: rgba(245, 158, 11, 0.22);
+}
+html.dark .border-amber-100,
+html.dark .border-amber-200,
+html.dark .border-amber-300,
+html.dark .border-amber-400 {
+  border-color: rgba(251, 191, 36, 0.38);
+}
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-950 {
+  color: #fcd34d;
+}
+html.dark .hover\:bg-amber-50:hover,
+html.dark .hover\:bg-amber-100:hover,
+html.dark .hover\:bg-amber-100\/70:hover {
+  background-color: rgba(245, 158, 11, 0.24);
+}
+html.dark .hover\:text-amber-900:hover {
+  color: #fde68a;
+}
+
+html.dark .bg-orange-50 {
+  background-color: rgba(249, 115, 22, 0.14);
+}
+html.dark .bg-orange-100 {
+  background-color: rgba(249, 115, 22, 0.22);
+}
+html.dark .border-orange-200,
+html.dark .border-orange-300 {
+  border-color: rgba(251, 146, 60, 0.36);
+}
+html.dark .text-orange-600,
+html.dark .text-orange-700,
+html.dark .text-orange-800 {
+  color: #fdba74;
+}
+
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/60,
+html.dark .bg-sky-50\/80 {
+  background-color: rgba(14, 165, 233, 0.14);
+}
+html.dark .bg-sky-100,
+html.dark .bg-sky-200\/80 {
+  background-color: rgba(14, 165, 233, 0.22);
+}
+html.dark .border-sky-200 {
+  border-color: rgba(56, 189, 248, 0.36);
+}
+html.dark .text-sky-700,
+html.dark .text-sky-800,
+html.dark .text-sky-900,
+html.dark .text-sky-950 {
+  color: #7dd3fc;
+}
+
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/80 {
+  background-color: rgba(99, 102, 241, 0.16);
+}
+html.dark .bg-indigo-100 {
+  background-color: rgba(99, 102, 241, 0.24);
+}
+html.dark .border-indigo-200,
+html.dark .border-indigo-300 {
+  border-color: rgba(129, 140, 248, 0.38);
+}
+html.dark .text-indigo-600,
+html.dark .text-indigo-700,
+html.dark .text-indigo-800,
+html.dark .text-indigo-900,
+html.dark .text-indigo-950 {
+  color: #a5b4fc;
+}
+
+html.dark .bg-purple-50,
+html.dark .bg-purple-50\/80 {
+  background-color: rgba(168, 85, 247, 0.16);
+}
+html.dark .bg-purple-100 {
+  background-color: rgba(168, 85, 247, 0.24);
+}
+html.dark .border-purple-200 {
+  border-color: rgba(192, 132, 252, 0.36);
+}
+html.dark .text-purple-700,
+html.dark .text-purple-800,
+html.dark .text-purple-900 {
+  color: #d8b4fe;
+}
+html.dark .hover\:bg-purple-100:hover {
+  background-color: rgba(168, 85, 247, 0.28);
+}
+
+/* Always preserve crisp white text on solid saturated buttons/badges */
+html.dark .bg-emerald-600,
+html.dark .bg-emerald-700,
+html.dark .bg-rose-600,
+html.dark .bg-rose-700,
+html.dark .bg-orange-600,
+html.dark .bg-indigo-600,
+html.dark .bg-indigo-700,
+html.dark .bg-sky-600,
+html.dark .bg-purple-600 {
+  color: #ffffff;
 }

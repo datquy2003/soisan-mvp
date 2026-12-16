@@ -41,6 +41,7 @@ import type { UserProfile } from "@/lib/db/types";
 import { getInitials } from "@/lib/profile/validation";
 import { PlanExpiryModal } from "@/components/PlanExpiryModal";
 import { IssueReportModal } from "@/components/IssueReportModal";
+import { ThemeToggleButton } from "@/components/ThemeToggleButton";
 
 interface AppHeaderProps {
   rightSlot?: React.ReactNode;
@@ -344,6 +345,8 @@ export function AppHeader({
               Cục bộ
             </span>
           )}
+
+          <ThemeToggleButton />
 
           {!profileLoaded ? (
             <div className="h-9 w-36 animate-pulse rounded-full bg-slate-200/80" />

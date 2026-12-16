@@ -1,0 +1,73 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { Moon, Sun } from "lucide-react";
+import {
+  getActiveTheme,
+  readStoredTheme,
+  setAppTheme,
+  THEME_CHANGE_EVENT,
+  THEME_STORAGE_KEY,
+  type ThemeMode,
+} from "@/lib/theme/theme-manager";
+
+export function ThemeToggleButton() {
+  const [mounted, setMounted] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>("light");
+
+  useEffect(() => {
+    setMounted(true);
+    setTheme(getActiveTheme());
+
+    const handleThemeEvent = (e: Event) => {
+      const custom = e as CustomEvent<ThemeMode>;
+      if (custom.detail === "dark" || custom.detail === "light") {
+        setTheme(custom.detail);
+      } else {
+        setTheme(getActiveTheme());
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY) {
+        const next = readStoredTheme();
+        setAppTheme(next);
+        setTheme(next);
+      }
+    };
+
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeEvent);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, handleThemeEvent);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  const isDark = mounted && theme === "dark";
+
+  const handleToggle = () => {
+    const next: ThemeMode = isDark ? "light" : "dark";
+    setAppTheme(next);
+    setTheme(next);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleToggle}
+      aria-pressed={isDark}
+      aria-label={
+        isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"
+      }
+      title={isDark ? "Đang bật Chế độ tối (bấm để đổi Sáng)" : "Bật Chế độ tối"}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:h-9 sm:w-9"
+    >
+      {isDark ? (
+        <Sun className="h-4 w-4 text-amber-400" />
+      ) : (
+        <Moon className="h-4 w-4" />
+      )}
+    </button>
+  );
+}
