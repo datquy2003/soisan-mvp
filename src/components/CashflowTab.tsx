@@ -40,6 +40,7 @@ import {
   type ThemeMode,
 } from "@/lib/theme/theme-manager";
 import { PaginationBar } from "@/components/PaginationBar";
+import { HelpTooltip } from "@/components/HelpTooltip";
 import type {
   DailyTrendPoint,
   DateFilterField,
@@ -448,13 +449,20 @@ export function CashflowTab({
         {/* Always-Visible Compact Controls Bar (Ad Spend & Fee Threshold) */}
         <div className="grid gap-3.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs sm:grid-cols-2 sm:items-center">
           <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="cashflow-ad-spend"
-              className="inline-flex items-center gap-1.5 font-semibold text-slate-700"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span>Chi phí quảng cáo (Ads) kỳ này (VNĐ):</span>
-            </label>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <label
+                htmlFor="cashflow-ad-spend"
+                className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-slate-700"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <span>Chi phí quảng cáo (Ads) kỳ này (VNĐ):</span>
+              </label>
+              <HelpTooltip
+                ariaLabel="Giải thích Chi phí quảng cáo (Ads) kỳ này"
+                title="Chi phí quảng cáo (Ads) kỳ này"
+                description="File quyết toán của sàn chưa có tiền nạp chạy Shopee/TikTok Ads. Nhập tổng tiền Ads đã tiêu trong kỳ để trừ thẳng vào Lợi nhuận ròng thực tế, giúp bạn biết lãi bỏ túi thật sự."
+              />
+            </div>
             <input
               id="cashflow-ad-spend"
               type="number"
@@ -464,16 +472,24 @@ export function CashflowTab({
               onChange={(e) =>
                 onChangeAdSpend(Math.max(0, Number(e.target.value) || 0))
               }
-              className="w-36 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              className="w-36 shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
             />
           </div>
           <div className="flex items-center justify-between gap-3 sm:border-l sm:border-slate-100 sm:pl-4">
-            <label
-              htmlFor="cashflow-fee-threshold"
-              className="font-semibold text-slate-700"
-            >
-              Ngưỡng gắn cờ Phí sàn + Aff cao (%):
-            </label>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <label
+                htmlFor="cashflow-fee-threshold"
+                className="font-semibold text-slate-700"
+              >
+                Ngưỡng gắn cờ Phí sàn + Aff cao (%):
+              </label>
+              <HelpTooltip
+                ariaLabel="Giải thích Ngưỡng gắn cờ Phí sàn + Affiliate cao"
+                title="Ngưỡng gắn cờ Phí sàn + Affiliate cao"
+                description="Mức trần báo động cho tỷ lệ (4 loại phí sàn + hoa hồng Affiliate) / Doanh thu đơn. Đơn nào vượt mức này sẽ bị gắn Cờ Đỏ ở Tab 3 để bạn soi lại — không làm thay đổi số tiền thực nhận."
+                tip="Gợi ý: ngành biên lãi mỏng để 18–22%, ngành có booking KOC/biên dày để 30–35%."
+              />
+            </div>
             <div className="flex shrink-0 items-center gap-2">
               <input
                 id="cashflow-fee-threshold"

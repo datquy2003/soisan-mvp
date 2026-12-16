@@ -126,7 +126,7 @@ export default function SavedAuditDetailPage() {
     () => initialDetail?.orders ?? []
   );
   const [loading, setLoading] = useState(() => !initialDetail);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("flags");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
   const [adSpend, setAdSpend] = useState(
     () => initialDetail?.session.adSpend ?? 0
   );
