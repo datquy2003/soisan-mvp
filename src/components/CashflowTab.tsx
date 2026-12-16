@@ -644,6 +644,11 @@ export function CashflowTab({
                   }}
                 />
                 <Tooltip
+                  cursor={{
+                    fill: isDark
+                      ? "rgba(148, 163, 184, 0.1)"
+                      : "rgba(148, 163, 184, 0.14)",
+                  }}
                   formatter={(value: number | string) => [
                     formatVnd(Number(value)),
                     "Số tiền",
