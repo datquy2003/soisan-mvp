@@ -23,6 +23,7 @@ import {
   fetchAdminDashboardData,
   fetchAdminSupportReports,
   fetchBillingPricingContext,
+  fetchMySupportReports,
   fetchProfilePageData,
   getCurrentProfile,
   getStorageMode,
@@ -31,6 +32,7 @@ import {
   peekCachedAdminReports,
   peekCachedAdminSnapshot,
   peekCachedBillingContext,
+  peekCachedMyReports,
   peekCachedProfile,
   peekCachedProfileDetails,
   peekCachedSessions,
@@ -39,6 +41,13 @@ import {
 } from "@/lib/db/audit-service";
 import type { UserProfile } from "@/lib/db/types";
 import { getInitials } from "@/lib/profile/validation";
+import {
+  countUnreadAdminReportIds,
+  countUnreadUserReplies,
+  dispatchSupportBadgeUpdate,
+  SUPPORT_BADGE_EVENT,
+  type SupportBadgeEventDetail,
+} from "@/lib/support/inbox-helpers";
 import { PlanExpiryModal } from "@/components/PlanExpiryModal";
 import { IssueReportModal } from "@/components/IssueReportModal";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
@@ -104,6 +113,31 @@ export function AppHeader({
   const [signingOut, setSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportModalInitialTab, setReportModalInitialTab] = useState<
+    "new" | "mine"
+  >("new");
+  const [adminUnreadCount, setAdminUnreadCount] = useState<number>(() => {
+    const p = peekCachedProfile();
+    const snap = peekCachedAdminSnapshot();
+    if (p?.role !== "superadmin" || !snap?.stats) return 0;
+    return Array.isArray(snap.stats.openReportIds)
+      ? countUnreadAdminReportIds(p.id, snap.stats.openReportIds)
+      : (snap.stats.openReportsCount ?? 0);
+  });
+  const [adminInProgressCount, setAdminInProgressCount] = useState<number>(() => {
+    const p = peekCachedProfile();
+    const snap = peekCachedAdminSnapshot();
+    return p?.role === "superadmin"
+      ? (snap?.stats?.inProgressReportsCount ?? 0)
+      : 0;
+  });
+  const [userUnreadRepliesCount, setUserUnreadRepliesCount] = useState<number>(
+    () => {
+      const p = peekCachedProfile();
+      const cachedMine = peekCachedMyReports();
+      return p?.id && cachedMine ? countUnreadUserReplies(p.id, cachedMine) : 0;
+    }
+  );
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const mode = getStorageMode();
 
@@ -158,6 +192,50 @@ export function AppHeader({
     };
   }, [menuOpen]);
 
+  // Sync live badge counts when admin views inbox or user reads replies
+  useEffect(() => {
+    const syncFromCaches = () => {
+      if (!profile) {
+        setAdminUnreadCount(0);
+        setAdminInProgressCount(0);
+        setUserUnreadRepliesCount(0);
+        return;
+      }
+      if (profile.role === "superadmin") {
+        const snap = peekCachedAdminSnapshot();
+        if (snap?.stats) {
+          setAdminUnreadCount(
+            Array.isArray(snap.stats.openReportIds)
+              ? countUnreadAdminReportIds(profile.id, snap.stats.openReportIds)
+              : (snap.stats.openReportsCount ?? 0)
+          );
+          setAdminInProgressCount(snap.stats.inProgressReportsCount ?? 0);
+        }
+      }
+      const mine = peekCachedMyReports();
+      if (mine) {
+        setUserUnreadRepliesCount(countUnreadUserReplies(profile.id, mine));
+      }
+    };
+
+    syncFromCaches();
+
+    const onBadgeUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<SupportBadgeEventDetail>).detail;
+      if (typeof detail?.adminUnreadOpen === "number") {
+        setAdminUnreadCount(detail.adminUnreadOpen);
+      }
+      if (typeof detail?.adminInProgress === "number") {
+        setAdminInProgressCount(detail.adminInProgress);
+      }
+      if (typeof detail?.userUnreadReplies === "number") {
+        setUserUnreadRepliesCount(detail.userUnreadReplies);
+      }
+    };
+    window.addEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
+    return () => window.removeEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
+  }, [profile]);
+
   // Background Silent Prefetch after login so FIRST click into /pricing, /dashboard, /profile and /admin opens in ~0ms!
   useEffect(() => {
     if (!profile || mode !== "supabase") return;
@@ -168,9 +246,33 @@ export function AppHeader({
       if (!peekCachedShops()) {
         void listShops().catch(() => undefined);
       }
+      if (!peekCachedMyReports()) {
+        void fetchMySupportReports()
+          .then((reports) => {
+            dispatchSupportBadgeUpdate({
+              userUnreadReplies: countUnreadUserReplies(profile.id, reports),
+            });
+          })
+          .catch(() => undefined);
+      }
       if (profile.role === "superadmin") {
         if (!peekCachedAdminSnapshot()) {
-          void fetchAdminDashboardData().catch(() => undefined);
+          void fetchAdminDashboardData()
+            .then((snap) => {
+              if (snap.stats) {
+                const unread = Array.isArray(snap.stats.openReportIds)
+                  ? countUnreadAdminReportIds(
+                      profile.id,
+                      snap.stats.openReportIds
+                    )
+                  : (snap.stats.openReportsCount ?? 0);
+                dispatchSupportBadgeUpdate({
+                  adminUnreadOpen: unread,
+                  adminInProgress: snap.stats.inProgressReportsCount ?? 0,
+                });
+              }
+            })
+            .catch(() => undefined);
         }
         if (!peekCachedAdminReports()) {
           void fetchAdminSupportReports().catch(() => undefined);
@@ -270,10 +372,9 @@ export function AppHeader({
         ? "Gia hạn / Lên Agency"
         : "Quản lý gói Agency";
 
-  const openReportsCount =
-    profile?.role === "superadmin"
-      ? (peekCachedAdminSnapshot()?.stats?.openReportsCount ?? 0)
-      : 0;
+  const hasUrgentAdminDot =
+    profile?.role === "superadmin" && adminUnreadCount > 0;
+  const hasUserReplyDot = userUnreadRepliesCount > 0;
 
   return (
     <>
@@ -377,6 +478,14 @@ export function AppHeader({
                 <span className="hidden max-w-[125px] truncate text-xs font-bold text-slate-800 sm:inline">
                   {profile.fullName}
                 </span>
+                {(hasUrgentAdminDot || hasUserReplyDot) && (
+                  <span
+                    aria-label="Có thông báo mới"
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      hasUrgentAdminDot ? "bg-rose-600" : "bg-emerald-500"
+                    }`}
+                  />
+                )}
                 <ChevronDown
                   className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
                     menuOpen ? "rotate-180 text-slate-700" : ""
@@ -519,11 +628,15 @@ export function AppHeader({
                           <Shield className="h-4 w-4 text-purple-600" />
                           <span>Hộp thư sự cố (Admin)</span>
                         </span>
-                        {openReportsCount > 0 && (
+                        {adminUnreadCount > 0 ? (
                           <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                            {openReportsCount}
+                            {adminUnreadCount} mới
                           </span>
-                        )}
+                        ) : adminInProgressCount > 0 ? (
+                          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                            {adminInProgressCount} đang xử lý
+                          </span>
+                        ) : null}
                       </Link>
                     )}
 
@@ -532,12 +645,22 @@ export function AppHeader({
                       role="menuitem"
                       onClick={() => {
                         setMenuOpen(false);
+                        setReportModalInitialTab(
+                          userUnreadRepliesCount > 0 ? "mine" : "new"
+                        );
                         setReportModalOpen(true);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                     >
-                      <LifeBuoy className="h-4 w-4 text-rose-500" />
-                      <span>Báo cáo sự cố</span>
+                      <span className="flex items-center gap-2.5">
+                        <LifeBuoy className="h-4 w-4 text-rose-500" />
+                        <span>Báo cáo sự cố</span>
+                      </span>
+                      {userUnreadRepliesCount > 0 && (
+                        <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                          {userUnreadRepliesCount} phản hồi
+                        </span>
+                      )}
                     </button>
 
                     {mode === "supabase" && (
@@ -615,6 +738,7 @@ export function AppHeader({
         onClose={() => setReportModalOpen(false)}
         profile={profile}
         currentPath={pathname}
+        initialTab={reportModalInitialTab}
       />
     </>
   );

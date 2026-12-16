@@ -34,7 +34,7 @@ export async function GET() {
     admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     admin
       .from("support_reports")
-      .select("id", { count: "exact", head: true })
+      .select("id, status")
       .in("status", ["open", "in_progress"]),
   ]);
 
@@ -141,6 +141,17 @@ export async function GET() {
     0
   );
 
+  const activeReportRows = openReportsRes.error ? [] : (openReportsRes.data ?? []);
+  const openReportIds: string[] = [];
+  let inProgressReportsCount = 0;
+  for (const row of activeReportRows) {
+    if (row.status === "open") {
+      openReportIds.push(String(row.id));
+    } else if (row.status === "in_progress") {
+      inProgressReportsCount += 1;
+    }
+  }
+
   const stats = {
     totalUsers: users.length,
     proUsers: users.filter((u) => u.planTier === "pro").length,
@@ -148,7 +159,9 @@ export async function GET() {
     bannedUsers: users.filter((u) => u.isBanned).length,
     unverifiedUsers: users.filter((u) => !u.isBanned && !u.isEmailVerified)
       .length,
-    openReportsCount: openReportsRes.error ? 0 : (openReportsRes.count ?? 0),
+    openReportsCount: openReportIds.length,
+    inProgressReportsCount,
+    openReportIds,
     totalSessions: (sessionsRes.data ?? []).length,
     totalGmv,
     totalLeakCaught,

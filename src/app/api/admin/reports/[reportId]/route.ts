@@ -75,3 +75,33 @@ export async function PATCH(
 
   return NextResponse.json({ ok: true, report: data });
 }
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ reportId: string }> }
+) {
+  const guard = await requireSuperadmin();
+  if (!guard.ok) return guard.response;
+
+  const { reportId } = await context.params;
+  if (!reportId) {
+    return NextResponse.json(
+      { ok: false, error: "Thiếu mã báo cáo cần xóa." },
+      { status: 400 }
+    );
+  }
+
+  const { error } = await guard.admin
+    .from("support_reports")
+    .delete()
+    .eq("id", reportId);
+
+  if (error) {
+    return NextResponse.json(
+      { ok: false, error: error.message },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, deletedId: reportId });
+}

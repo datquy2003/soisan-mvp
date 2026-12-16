@@ -22,22 +22,32 @@ import {
   Lock,
   CheckCircle2,
   Sparkles,
+  Search,
+  GitCompareArrows,
+  ArrowLeftRight,
+  BadgeDollarSign,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
 import {
   createShop,
   deleteAuditSession,
+  deleteAuditSessions,
   deleteShop,
+  fetchRecoveredTicketStats,
   getCurrentProfile,
   listAuditSessions,
   listShops,
   peekCachedProfile,
+  peekCachedRecoveredStats,
   peekCachedSessions,
   peekCachedShops,
+  renameAuditSession,
+  type RecoveredTicketStats,
   updateAgencyBrandName,
   updateShop,
 } from "@/lib/db/audit-service";
+import { compareAuditSessions } from "@/lib/reconcile/report-summary";
 import {
   countShopsByPlatform,
   filterShopsByPlatform,
@@ -116,20 +126,50 @@ export default function DashboardPage() {
   const [brandSavedMsg, setBrandSavedMsg] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
+  // Recovered ROI Tracker, History Search, Inline Rename, Bulk Delete, 2-Period Comparison
+  const [recoveredStats, setRecoveredStats] = useState<RecoveredTicketStats>(
+    () =>
+      peekCachedRecoveredStats() ?? {
+        totalAmount: 0,
+        totalCount: 0,
+        bySessionId: {},
+      }
+  );
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [selectedSessionIds, setSelectedSessionIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editSessionName, setEditSessionName] = useState("");
+  const [savingSessionRename, setSavingSessionRename] = useState(false);
+  const [sessionActionError, setSessionActionError] = useState<string | null>(
+    null
+  );
+  const [sessionActionNotice, setSessionActionNotice] = useState<string | null>(
+    null
+  );
+  const [showComparison, setShowComparison] = useState(false);
+  const [compareSessionAId, setCompareSessionAId] = useState<string>("");
+  const [compareSessionBId, setCompareSessionBId] = useState<string>("");
+
   const refreshData = async (force = false) => {
     if (peekCachedShops() === null && peekCachedSessions() === null) {
       setLoading(true);
     }
     try {
-      const [p, s, a] = await Promise.all([
+      const [p, s, a, rec] = await Promise.all([
         getCurrentProfile({ forceRefresh: force }),
         listShops({ forceRefresh: force }),
         listAuditSessions({ forceRefresh: force }),
+        fetchRecoveredTicketStats({ forceRefresh: force }),
       ]);
       setProfile(p);
       setBrandInput(p?.agencyBrandName ?? "");
       setShops(s);
       setSessions(a);
+      setRecoveredStats(rec);
     } finally {
       setLoading(false);
     }
@@ -329,8 +369,76 @@ export default function DashboardPage() {
   };
 
   const handleDeleteSession = async (id: string) => {
-    await deleteAuditSession(id);
-    setSessions((prev) => prev.filter((s) => s.id !== id));
+    setSessionActionError(null);
+    try {
+      await deleteAuditSession(id);
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      setSelectedSessionIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      void fetchRecoveredTicketStats({ forceRefresh: true })
+        .then(setRecoveredStats)
+        .catch(() => undefined);
+    } catch (err) {
+      setSessionActionError(
+        err instanceof Error ? err.message : "Không thể xóa phiên đối soát."
+      );
+    }
+  };
+
+  const handleBulkDeleteSessions = async () => {
+    const ids = Array.from(selectedSessionIds);
+    if (ids.length === 0) return;
+    setBulkDeleting(true);
+    setSessionActionError(null);
+    try {
+      await deleteAuditSessions(ids);
+      const idSet = new Set(ids);
+      setSessions((prev) => prev.filter((s) => !idSet.has(s.id)));
+      setSelectedSessionIds(new Set());
+      setConfirmBulkDelete(false);
+      setSessionActionNotice(`Đã xóa ${ids.length} phiên đối soát khỏi lịch sử.`);
+      window.setTimeout(() => setSessionActionNotice(null), 2800);
+      void fetchRecoveredTicketStats({ forceRefresh: true })
+        .then(setRecoveredStats)
+        .catch(() => undefined);
+    } catch (err) {
+      setSessionActionError(
+        err instanceof Error ? err.message : "Không thể xóa các phiên đã chọn."
+      );
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const startRenameSession = (s: AuditSessionRecord) => {
+    setSessionActionError(null);
+    setEditingSessionId(s.id);
+    setEditSessionName(s.fileName);
+  };
+
+  const handleSaveRenameSession = async (sessionId: string) => {
+    if (savingSessionRename) return;
+    setSavingSessionRename(true);
+    setSessionActionError(null);
+    try {
+      const updated = await renameAuditSession(sessionId, editSessionName);
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sessionId ? { ...s, fileName: updated.fileName } : s))
+      );
+      setEditingSessionId(null);
+      setSessionActionNotice("Đã đổi tên phiên đối soát!");
+      window.setTimeout(() => setSessionActionNotice(null), 2500);
+    } catch (err) {
+      setSessionActionError(
+        err instanceof Error ? err.message : "Không thể đổi tên phiên."
+      );
+    } finally {
+      setSavingSessionRename(false);
+    }
   };
 
   const handleSaveBrand = async (e: React.FormEvent) => {
@@ -351,7 +459,8 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setHistoryPage(1);
-  }, [selectedShopFilter]);
+    setConfirmBulkDelete(false);
+  }, [selectedShopFilter, historyQuery]);
 
   const shopPlatformCounts = useMemo(
     () => countShopsByPlatform(shops),
@@ -395,10 +504,68 @@ export default function DashboardPage() {
     return sessions.filter((s) => s.shopId === selectedShopFilter);
   }, [sessions, selectedShopFilter]);
 
+  const searchedSessions = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    if (!q) return filteredSessions;
+    return filteredSessions.filter(
+      (s) =>
+        s.fileName.toLowerCase().includes(q) ||
+        (s.shopName ?? "").toLowerCase().includes(q) ||
+        (s.periodStart ?? "").toLowerCase().includes(q) ||
+        (s.periodEnd ?? "").toLowerCase().includes(q) ||
+        s.platform.toLowerCase().includes(q)
+    );
+  }, [filteredSessions, historyQuery]);
+
   const pagedSessions = useMemo(() => {
     const start = (historyPage - 1) * HISTORY_PAGE_SIZE;
-    return filteredSessions.slice(start, start + HISTORY_PAGE_SIZE);
-  }, [filteredSessions, historyPage]);
+    return searchedSessions.slice(start, start + HISTORY_PAGE_SIZE);
+  }, [searchedSessions, historyPage]);
+
+  useEffect(() => {
+    if (filteredSessions.length < 2) {
+      setShowComparison(false);
+      return;
+    }
+    const validIds = new Set(filteredSessions.map((s) => s.id));
+    if (!compareSessionBId || !validIds.has(compareSessionBId)) {
+      setCompareSessionBId(filteredSessions[0].id);
+    }
+    if (!compareSessionAId || !validIds.has(compareSessionAId)) {
+      setCompareSessionAId(filteredSessions[1].id);
+    }
+  }, [filteredSessions, compareSessionAId, compareSessionBId]);
+
+  const comparisonResult = useMemo(() => {
+    if (!showComparison || filteredSessions.length < 2) return null;
+    const sessA = filteredSessions.find((s) => s.id === compareSessionAId);
+    const sessB = filteredSessions.find((s) => s.id === compareSessionBId);
+    if (!sessA || !sessB) return null;
+    return compareAuditSessions(sessA, sessB);
+  }, [showComparison, filteredSessions, compareSessionAId, compareSessionBId]);
+
+  const recoveredScopeStats = useMemo(() => {
+    if (selectedShopFilter === "ALL") {
+      return {
+        amount: recoveredStats.totalAmount,
+        count: recoveredStats.totalCount,
+      };
+    }
+    let amount = 0;
+    let count = 0;
+    for (const s of filteredSessions) {
+      const entry = recoveredStats.bySessionId[s.id];
+      if (entry) {
+        amount += entry.amount;
+        count += entry.count;
+      }
+    }
+    return { amount, count };
+  }, [selectedShopFilter, filteredSessions, recoveredStats]);
+
+  const allPagedSelected =
+    pagedSessions.length > 0 &&
+    pagedSessions.every((s) => selectedSessionIds.has(s.id));
 
   const activeShopObj = useMemo(
     () => shops.find((s) => s.id === selectedShopFilter) ?? null,
@@ -456,8 +623,8 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Aggregate KPIs */}
-        <div className="grid gap-4 sm:grid-cols-3">
+        {/* Aggregate KPIs (4 cards incl. ROI Tracker) */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="text-xs font-semibold text-slate-500">
               {activeShopObj
@@ -503,6 +670,21 @@ export default function DashboardPage() {
             </div>
             <div className="mt-1 text-xs text-rose-600">
               Bấm vào từng phiên bên dưới để cập nhật tiến độ Ticket hoàn tiền
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-xs">
+            <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
+              <span>ĐÃ ĐÒI LẠI TỪ SÀN (ROI)</span>
+              <BadgeDollarSign className="h-4 w-4 text-emerald-600" />
+            </div>
+            <div className="mt-2 text-2xl font-extrabold text-emerald-700 tabular-nums">
+              {formatVnd(recoveredScopeStats.amount)}
+            </div>
+            <div className="mt-1 text-xs text-emerald-700">
+              {recoveredScopeStats.count > 0
+                ? `${recoveredScopeStats.count} đơn sàn đã đền bù (khiếu nại thành công)`
+                : "Đánh dấu 'Đã được hoàn tiền' ở Tab 3 để ghi nhận tiền đòi về"}
             </div>
           </div>
         </div>
@@ -1050,16 +1232,60 @@ export default function DashboardPage() {
 
         {/* Saved Audit Sessions History */}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <History className="h-5 w-5 text-slate-700" />
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Lịch sử các kỳ đã đối soát ({filteredSessions.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Chỉ lưu số liệu tổng hợp và danh sách đơn đã chuẩn hóa — không lưu file Excel thô.
-                </p>
+          <div className="space-y-3 border-b border-slate-200 px-5 py-4">
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div className="flex items-center gap-2">
+                <History className="h-5 w-5 text-slate-700" />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Lịch sử các kỳ đã đối soát ({searchedSessions.length}
+                    {historyQuery.trim()
+                      ? ` / ${filteredSessions.length}`
+                      : ""}
+                    )
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Chỉ lưu số liệu tổng hợp và danh sách đơn đã chuẩn hóa — không lưu file Excel thô.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 sm:w-64 sm:flex-none">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={historyQuery}
+                    onChange={(e) => setHistoryQuery(e.target.value)}
+                    placeholder="Tìm tên file, shop, kỳ..."
+                    className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                  />
+                  {historyQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setHistoryQuery("")}
+                      aria-label="Xóa từ khóa tìm kiếm"
+                      className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {filteredSessions.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowComparison((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      showComparison
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    So sánh 2 kỳ
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1111,42 +1337,247 @@ export default function DashboardPage() {
             )}
           </div>
 
+          {sessionActionError && (
+            <div className="mx-5 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              {sessionActionError}
+            </div>
+          )}
+
+          {sessionActionNotice && (
+            <div className="mx-5 mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              {sessionActionNotice}
+            </div>
+          )}
+
+          {/* 2-Period Comparison Panel */}
+          {showComparison && comparisonResult && (
+            <div className="border-b border-slate-200 bg-slate-50/70 p-5">
+              <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-2">
+                  <GitCompareArrows className="h-4 w-4 text-indigo-600" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+                    So sánh hiệu quả giữa 2 kỳ đối soát
+                  </h3>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <select
+                    aria-label="Chọn Kỳ A (gốc)"
+                    value={compareSessionAId}
+                    onChange={(e) => setCompareSessionAId(e.target.value)}
+                    className="max-w-[220px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
+                  >
+                    {filteredSessions.map((s) => (
+                      <option key={`cmp-a-${s.id}`} value={s.id}>
+                        Kỳ A: {s.fileName}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prevA = compareSessionAId;
+                      setCompareSessionAId(compareSessionBId);
+                      setCompareSessionBId(prevA);
+                    }}
+                    title="Đổi chiều so sánh Kỳ A ↔ Kỳ B"
+                    className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                  </button>
+
+                  <select
+                    aria-label="Chọn Kỳ B (so sánh)"
+                    value={compareSessionBId}
+                    onChange={(e) => setCompareSessionBId(e.target.value)}
+                    className="max-w-[220px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
+                  >
+                    {filteredSessions.map((s) => (
+                      <option key={`cmp-b-${s.id}`} value={s.id}>
+                        Kỳ B: {s.fileName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {comparisonResult.metrics.map((m) => {
+                  const fmtVal = (v: number) =>
+                    m.unit === "vnd"
+                      ? formatVnd(v)
+                      : m.unit === "pct"
+                        ? `${v.toFixed(1)}%`
+                        : `${v} đơn`;
+                  const deltaSign = m.delta > 0 ? "+" : "";
+                  const deltaFormatted =
+                    m.unit === "vnd"
+                      ? `${deltaSign}${formatVnd(m.delta)}`
+                      : m.unit === "pct"
+                        ? `${deltaSign}${m.delta.toFixed(1)} điểm %`
+                        : `${deltaSign}${m.delta} đơn`;
+                  const badgeTone =
+                    m.isImprovement === null
+                      ? "bg-slate-100 text-slate-600"
+                      : m.isImprovement
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-rose-100 text-rose-800";
+
+                  return (
+                    <div
+                      key={m.id}
+                      className="rounded-xl border border-slate-200 bg-white p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-slate-500">
+                          {m.label}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${badgeTone}`}
+                        >
+                          {deltaFormatted}
+                          {m.unit !== "pct" && m.pctChange !== null
+                            ? ` (${deltaSign}${m.pctChange.toFixed(1)}%)`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex items-baseline justify-between gap-2 text-xs">
+                        <span className="text-slate-500 tabular-nums">
+                          A: <strong className="text-slate-700">{fmtVal(m.valueA)}</strong>
+                        </span>
+                        <ArrowRight className="h-3 w-3 shrink-0 text-slate-300" />
+                        <span className="text-slate-900 tabular-nums">
+                          B: <strong className="font-extrabold">{fmtVal(m.valueB)}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Bulk Select Action Bar */}
+          {selectedSessionIds.size > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-amber-50/70 px-5 py-2.5 text-xs">
+              <span className="font-bold text-slate-800">
+                Đã chọn {selectedSessionIds.size} phiên đối soát
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {confirmBulkDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => void handleBulkDeleteSessions()}
+                      className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+                    >
+                      {bulkDeleting
+                        ? "Đang xóa..."
+                        : `Xác nhận xóa (${selectedSessionIds.size})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => setConfirmBulkDelete(false)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Hủy
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSessionIds(new Set())}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Bỏ chọn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBulkDelete(true)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Xóa đã chọn ({selectedSessionIds.size})
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="space-y-3 p-6 animate-pulse">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="h-14 rounded-xl bg-slate-200/70" />
               ))}
             </div>
-          ) : filteredSessions.length === 0 ? (
+          ) : searchedSessions.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-sm font-bold text-slate-800">
-                {activeShopObj
-                  ? `Gian hàng "${activeShopObj.name}" chưa có kỳ đối soát nào`
-                  : "Chưa có phiên đối soát nào được lưu"}
+                {historyQuery.trim()
+                  ? `Không tìm thấy phiên đối soát nào khớp "${historyQuery.trim()}"`
+                  : activeShopObj
+                    ? `Gian hàng "${activeShopObj.name}" chưa có kỳ đối soát nào`
+                    : "Chưa có phiên đối soát nào được lưu"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Hãy chạy thử file mẫu hoặc tải file Excel Shopee/TikTok rồi bấm nút{" "}
-                <strong>Lưu phiên đối soát</strong>.
+                {historyQuery.trim()
+                  ? "Thử xóa bộ lọc tìm kiếm để xem toàn bộ lịch sử."
+                  : "Hãy chạy thử file mẫu hoặc tải file Excel Shopee/TikTok rồi bấm nút Lưu phiên đối soát."}
               </p>
-              <Link
-                href={
-                  activeShopObj
-                    ? `/?shopId=${encodeURIComponent(activeShopObj.id)}&platform=${activeShopObj.platform}`
-                    : "/"
-                }
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
-              >
-                {activeShopObj
-                  ? `Tải file kỳ mới cho ${activeShopObj.name}`
-                  : "Đi tới màn hình Soi file"}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              {historyQuery.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setHistoryQuery("")}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  Xóa tìm kiếm
+                </button>
+              ) : (
+                <Link
+                  href={
+                    activeShopObj
+                      ? `/?shopId=${encodeURIComponent(activeShopObj.id)}&platform=${activeShopObj.platform}`
+                      : "/"
+                  }
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  {activeShopObj
+                    ? `Tải file kỳ mới cho ${activeShopObj.name}`
+                    : "Đi tới màn hình Soi file"}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                   <tr>
+                    <th className="w-10 px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Chọn tất cả phiên trong trang này"
+                        checked={allPagedSelected}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSelectedSessionIds((prev) => {
+                            const next = new Set(prev);
+                            for (const row of pagedSessions) {
+                              if (checked) next.add(row.id);
+                              else next.delete(row.id);
+                            }
+                            return next;
+                          });
+                        }}
+                        className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
+                      />
+                    </th>
                     <th className="px-4 py-3">Sàn / File / Shop</th>
                     <th className="px-4 py-3">Kỳ quyết toán</th>
                     <th className="px-4 py-3 text-right">Số đơn</th>
@@ -1157,87 +1588,157 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pagedSessions.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
-                              s.platform === "shopee"
-                                ? "bg-orange-600"
-                                : "bg-slate-900"
-                            }`}
-                          >
-                            {s.platform === "shopee" ? "Shopee" : "TikTok"}
-                          </span>
-                          <span className="font-bold text-slate-900">
-                            {s.fileName}
-                          </span>
-                        </div>
-                        {s.shopName && (
-                          <div className="mt-0.5 text-[11px] text-slate-500">
-                            Shop: {s.shopName}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        <div>
-                          {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          Lưu lúc{" "}
-                          {new Date(s.createdAt).toLocaleString("vi-VN")}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                        {s.totalOrders}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                        {formatVnd(s.totalGmv)}
-                      </td>
-                      <td
-                        className={`px-4 py-3 text-right font-bold tabular-nums ${
-                          s.totalNetProfit < 0
-                            ? "text-rose-600"
-                            : "text-emerald-700"
-                        }`}
+                  {pagedSessions.map((s) => {
+                    const isChecked = selectedSessionIds.has(s.id);
+                    const isRenaming = editingSessionId === s.id;
+                    return (
+                      <tr
+                        key={s.id}
+                        className={`hover:bg-slate-50 ${isChecked ? "bg-slate-50/80" : ""}`}
                       >
-                        {formatVnd(s.totalNetProfit)}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        <div className="font-extrabold text-rose-700">
-                          {formatVnd(s.potentialLeakAmount)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          {s.flaggedOrdersCount} đơn cờ đỏ
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <Link
-                            href={`/audit/${s.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
-                          >
-                            Mở báo cáo
-                            <ArrowRight className="h-3 w-3" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteSession(s.id)}
-                            title="Xóa phiên"
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="px-4 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn phiên ${s.fileName}`}
+                            checked={isChecked}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setSelectedSessionIds((prev) => {
+                                const next = new Set(prev);
+                                if (checked) next.add(s.id);
+                                else next.delete(s.id);
+                                return next;
+                              });
+                            }}
+                            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
+                          />
+                        </td>
+                        <td className="px-4 py-3">
+                          {isRenaming ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                autoFocus
+                                value={editSessionName}
+                                maxLength={120}
+                                onChange={(e) => setEditSessionName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    void handleSaveRenameSession(s.id);
+                                  } else if (e.key === "Escape") {
+                                    setEditingSessionId(null);
+                                  }
+                                }}
+                                className="w-48 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingSessionRename}
+                                onClick={() => void handleSaveRenameSession(s.id)}
+                                title="Lưu tên mới"
+                                className="rounded-lg bg-slate-900 p-1.5 text-white hover:bg-slate-800 disabled:opacity-50"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingSessionId(null)}
+                                title="Hủy"
+                                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                  s.platform === "shopee"
+                                    ? "bg-orange-600"
+                                    : "bg-slate-900"
+                                }`}
+                              >
+                                {s.platform === "shopee" ? "Shopee" : "TikTok"}
+                              </span>
+                              <span className="font-bold text-slate-900">
+                                {s.fileName}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => startRenameSession(s)}
+                                title="Đổi tên phiên đối soát"
+                                className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )}
+                          {s.shopName && (
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              Shop: {s.shopName}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          <div>
+                            {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Lưu lúc{" "}
+                            {new Date(s.createdAt).toLocaleString("vi-VN")}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                          {s.totalOrders}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                          {formatVnd(s.totalGmv)}
+                        </td>
+                        <td
+                          className={`px-4 py-3 text-right font-bold tabular-nums ${
+                            s.totalNetProfit < 0
+                              ? "text-rose-600"
+                              : "text-emerald-700"
+                          }`}
+                        >
+                          {formatVnd(s.totalNetProfit)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          <div className="font-extrabold text-rose-700">
+                            {formatVnd(s.potentialLeakAmount)}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            {s.flaggedOrdersCount} đơn cờ đỏ
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Link
+                              href={`/audit/${s.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                            >
+                              Mở báo cáo
+                              <ArrowRight className="h-3 w-3" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteSession(s.id)}
+                              title="Xóa phiên"
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
               <PaginationBar
                 currentPage={historyPage}
-                totalItems={filteredSessions.length}
+                totalItems={searchedSessions.length}
                 pageSize={HISTORY_PAGE_SIZE}
                 itemUnit="phiên đối soát"
                 onPageChange={setHistoryPage}

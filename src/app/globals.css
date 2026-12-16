@@ -123,7 +123,8 @@ html.dark .hover\:bg-slate-50\/90:hover {
 
 html.dark .hover\:bg-slate-100:hover,
 html.dark .hover\:bg-slate-100\/70:hover,
-html.dark .hover\:bg-slate-200:hover {
+html.dark .hover\:bg-slate-200:hover,
+html.dark .hover\:bg-slate-200\/70:hover {
   background-color: #273549;
 }
 

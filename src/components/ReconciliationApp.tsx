@@ -1476,6 +1476,11 @@ export function ReconciliationApp() {
           {activeTab === "cashflow" && (
             <CashflowTab
               summary={result.summary}
+              reportTitle={
+                shops.find((s) => s.id === selectedShopId)?.name ||
+                preview.fileName
+              }
+              skuSummaries={result.skuSummaries}
               dailyTrends={result.dailyTrends}
               adjustmentOrders={result.adjustmentOrders}
               dateField={dateFilter.field}

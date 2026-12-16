@@ -30,8 +30,11 @@ import {
   X,
   Scale,
   CalendarDays,
+  Copy,
+  Check,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { buildZaloSummaryText } from "@/lib/reconcile/report-summary";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import {
   getActiveTheme,
@@ -46,11 +49,15 @@ import type {
   DateFilterField,
   ReconciledOrder,
   ReconciliationSummary,
+  SkuSummary,
   UnsettledCrossCheckResult,
 } from "@/lib/reconcile/types";
 
 interface CashflowTabProps {
   summary: ReconciliationSummary;
+  reportTitle?: string;
+  periodLabel?: string;
+  skuSummaries?: SkuSummary[];
   dailyTrends?: DailyTrendPoint[];
   adjustmentOrders?: ReconciledOrder[];
   dateField?: DateFilterField;
@@ -67,6 +74,9 @@ interface CashflowTabProps {
 
 export function CashflowTab({
   summary,
+  reportTitle,
+  periodLabel,
+  skuSummaries = [],
   dailyTrends = [],
   adjustmentOrders = [],
   dateField = "settlementDate",
@@ -86,6 +96,44 @@ export function CashflowTab({
   >(null);
   const [adjPage, setAdjPage] = useState(1);
   const [isDark, setIsDark] = useState(false);
+  const [copiedZalo, setCopiedZalo] = useState(false);
+
+  const handleCopyZaloSummary = async () => {
+    const text = buildZaloSummaryText({
+      title:
+        reportTitle?.trim() ||
+        (summary.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"),
+      platform: summary.platform,
+      periodLabel,
+      summary,
+      skuSummaries,
+      unsettledResult,
+    });
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("fallback");
+      }
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    setCopiedZalo(true);
+    window.setTimeout(() => setCopiedZalo(false), 2600);
+  };
 
   useEffect(() => {
     setIsDark(getActiveTheme() === "dark");
@@ -229,6 +277,34 @@ export function CashflowTab({
 
   return (
     <div className="space-y-5">
+      {/* Quick Share Bar: One-click Zalo/Telegram Summary Copy */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-500">
+          Tổng quan dòng tiền, phí sàn &amp; lợi nhuận ròng kỳ này
+        </span>
+        <button
+          type="button"
+          onClick={() => void handleCopyZaloSummary()}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold shadow-2xs transition ${
+            copiedZalo
+              ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+          }`}
+        >
+          {copiedZalo ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Đã Copy tóm tắt Zalo!</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5 text-slate-500" />
+              <span>Copy tóm tắt gửi Zalo</span>
+            </>
+          )}
+        </button>
+      </div>
+
       {/* 1. Top 4 Primary KPI Cards (Hero metrics first, zero duplication!) */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4.5 shadow-2xs">

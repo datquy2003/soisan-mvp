@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { validateSupportReportInput } from "@/lib/profile/validation";
+import { isDuplicateReportSubmission } from "@/lib/support/inbox-helpers";
 import type { SupportReportRecord } from "@/lib/db/types";
 
 // Lightweight per-user anti-spam limit: max 5 reports per 15 minutes
@@ -141,6 +142,49 @@ export async function POST(request: Request) {
 
   const admin = getSupabaseAdminClient();
   const db = admin ?? supabase;
+
+  // DB-backed anti-spam + duplicate submission check (survives serverless cold starts)
+  const fifteenMinsAgoIso = new Date(Date.now() - 15 * 60_000).toISOString();
+  const { data: recentReports } = await db
+    .from("support_reports")
+    .select("id, title, description, created_at")
+    .eq("user_id", user.id)
+    .gte("created_at", fifteenMinsAgoIso)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (recentReports && recentReports.length >= 5) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Bạn đã gửi quá nhiều báo cáo trong 15 phút qua. Vui lòng đợi ít phút rồi thử lại.",
+      },
+      { status: 429 }
+    );
+  }
+
+  if (
+    recentReports &&
+    isDuplicateReportSubmission(
+      recentReports.map((r) => ({
+        title: String(r.title ?? ""),
+        description: String(r.description ?? ""),
+        createdAt: String(r.created_at),
+      })),
+      check.data.title,
+      check.data.description
+    )
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Bạn vừa gửi báo cáo có nội dung giống hệt trong 10 phút gần đây. Vui lòng theo dõi tiến độ tại tab Báo cáo của tôi.",
+      },
+      { status: 409 }
+    );
+  }
 
   const { data: profile } = await db
     .from("profiles")

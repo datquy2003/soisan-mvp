@@ -460,6 +460,12 @@ export default function SavedAuditDetailPage() {
             {activeTab === "cashflow" && (
               <CashflowTab
                 summary={result.summary}
+                reportTitle={
+                  session.shopName
+                    ? `${session.shopName} — ${session.fileName}`
+                    : session.fileName
+                }
+                skuSummaries={result.skuSummaries}
                 dailyTrends={result.dailyTrends}
                 adjustmentOrders={result.adjustmentOrders}
                 dateField={dateFilter.field}

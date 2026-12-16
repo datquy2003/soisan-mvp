@@ -31,8 +31,14 @@ import {
   invalidateBillingAndProfileCache,
   peekCachedAdminReports,
   peekCachedAdminSnapshot,
+  peekCachedProfile,
   setAdminSnapshotCache,
 } from "@/lib/db/audit-service";
+import {
+  countUnreadAdminReportIds,
+  SUPPORT_BADGE_EVENT,
+  type SupportBadgeEventDetail,
+} from "@/lib/support/inbox-helpers";
 
 const AdminSupportReportsTab = dynamic(
   () =>
@@ -75,8 +81,16 @@ export default function AdminDashboardPage() {
 
   const [query, setQuery] = useState("");
   const [adminTab, setAdminTab] = useState<"users" | "reports">("users");
-  const [openReportsCount, setOpenReportsCount] = useState<number>(
-    () => initialSnap?.stats?.openReportsCount ?? 0
+  const initialAdminId = peekCachedProfile()?.id ?? "admin";
+  const [unreadOpenReportsCount, setUnreadOpenReportsCount] = useState<number>(
+    () =>
+      countUnreadAdminReportIds(
+        initialAdminId,
+        initialSnap?.stats?.openReportIds ?? []
+      )
+  );
+  const [inProgressReportsCount, setInProgressReportsCount] = useState<number>(
+    () => initialSnap?.stats?.inProgressReportsCount ?? 0
   );
   const [filter, setFilter] = useState<
     "all" | PlanTier | "unverified" | "banned"
@@ -92,8 +106,16 @@ export default function AdminDashboardPage() {
       const snap = await fetchAdminDashboardData({ forceRefresh: force });
       setStats(snap.stats);
       setUsers(snap.users);
-      if (typeof snap.stats?.openReportsCount === "number") {
-        setOpenReportsCount(snap.stats.openReportsCount);
+      const adminId = peekCachedProfile()?.id ?? "admin";
+      if (Array.isArray(snap.stats?.openReportIds)) {
+        setUnreadOpenReportsCount(
+          countUnreadAdminReportIds(adminId, snap.stats.openReportIds)
+        );
+      } else if (typeof snap.stats?.openReportsCount === "number") {
+        setUnreadOpenReportsCount(snap.stats.openReportsCount);
+      }
+      if (typeof snap.stats?.inProgressReportsCount === "number") {
+        setInProgressReportsCount(snap.stats.inProgressReportsCount);
       }
     } catch (err) {
       setError(
@@ -102,6 +124,20 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const onBadgeUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<SupportBadgeEventDetail>).detail;
+      if (typeof detail?.adminUnreadOpen === "number") {
+        setUnreadOpenReportsCount(detail.adminUnreadOpen);
+      }
+      if (typeof detail?.adminInProgress === "number") {
+        setInProgressReportsCount(detail.adminInProgress);
+      }
+    };
+    window.addEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
+    return () => window.removeEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
   }, []);
 
   useEffect(() => {
@@ -418,18 +454,27 @@ export default function AdminDashboardPage() {
             >
               <LifeBuoy className="h-4 w-4 text-rose-500" />
               Báo cáo sự cố khách hàng
-              {openReportsCount > 0 && (
+              {unreadOpenReportsCount > 0 ? (
                 <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                  {openReportsCount} mới
+                  {unreadOpenReportsCount} mới
                 </span>
-              )}
+              ) : inProgressReportsCount > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                  {inProgressReportsCount} đang xử lý
+                </span>
+              ) : null}
             </button>
           </div>
         )}
 
         {/* Support Reports Inbox Tab (lazy-loaded on demand!) */}
         {!error && adminTab === "reports" && (
-          <AdminSupportReportsTab onOpenCountChange={setOpenReportsCount} />
+          <AdminSupportReportsTab
+            onCountsChange={(counts) => {
+              setUnreadOpenReportsCount(counts.unreadOpen);
+              setInProgressReportsCount(counts.inProgress);
+            }}
+          />
         )}
 
         {/* User Table */}

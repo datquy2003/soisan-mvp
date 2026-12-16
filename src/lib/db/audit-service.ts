@@ -35,6 +35,7 @@ import {
   getShopQuotaExceededMessage,
   validateShopInput,
 } from "@/lib/db/shop-helpers";
+import { validateSessionRename } from "@/lib/reconcile/report-summary";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
 const LOCAL_SESSIONS_KEY = "soisan_local_sessions_v1";
@@ -92,6 +93,8 @@ export interface AdminStats {
   bannedUsers: number;
   unverifiedUsers: number;
   openReportsCount?: number;
+  inProgressReportsCount?: number;
+  openReportIds?: string[];
   totalSessions: number;
   totalGmv: number;
   totalLeakCaught: number;
@@ -106,6 +109,12 @@ export interface AdminDashboardSnapshot {
 export interface AdminReportsSnapshot {
   reports: SupportReportRecord[];
   migrationPending: boolean;
+}
+
+export interface RecoveredTicketStats {
+  totalAmount: number;
+  totalCount: number;
+  bySessionId: Record<string, { amount: number; count: number }>;
 }
 
 export interface ProfilePageSnapshot {
@@ -124,6 +133,8 @@ let sessionsCache: CacheEntry<AuditSessionRecord[]> | null = null;
 let billingCtxCache: CacheEntry<BillingPricingContext> | null = null;
 let adminSnapshotCache: CacheEntry<AdminDashboardSnapshot> | null = null;
 let adminReportsCache: CacheEntry<AdminReportsSnapshot> | null = null;
+let myReportsCache: CacheEntry<SupportReportRecord[]> | null = null;
+let recoveredStatsCache: CacheEntry<RecoveredTicketStats> | null = null;
 const shopSessionsCache = new Map<string, CacheEntry<AuditSessionRecord[]>>();
 const shopSkuRowsCache = new Map<string, CacheEntry<ShopSkuCostRow[]>>();
 const shopSkuMapCache = new Map<string, CacheEntry<Record<string, number>>>();
@@ -135,8 +146,11 @@ const sessionDetailCache = new Map<
 const inFlightMap = new Map<string, Promise<unknown>>();
 let authListenerBound = false;
 
-function isFresh<T>(entry: CacheEntry<T> | null | undefined): boolean {
-  return Boolean(entry && Date.now() - entry.fetchedAt < CACHE_FRESH_TTL_MS);
+function isFresh<T>(
+  entry: CacheEntry<T> | null | undefined,
+  ttlMs: number = CACHE_FRESH_TTL_MS
+): boolean {
+  return Boolean(entry && Date.now() - entry.fetchedAt < ttlMs);
 }
 
 function dedupeRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -157,6 +171,8 @@ export function invalidateAllClientCaches(): void {
   billingCtxCache = null;
   adminSnapshotCache = null;
   adminReportsCache = null;
+  myReportsCache = null;
+  recoveredStatsCache = null;
   shopSessionsCache.clear();
   shopSkuRowsCache.clear();
   shopSkuMapCache.clear();
@@ -271,6 +287,65 @@ export async function fetchAdminSupportReports(opts?: {
     adminReportsCache = { value: snap, fetchedAt: Date.now() };
     return snap;
   });
+}
+
+export function peekCachedMyReports(): SupportReportRecord[] | null {
+  return myReportsCache?.value ?? null;
+}
+
+export function invalidateMyReportsCache(): void {
+  myReportsCache = null;
+}
+
+export async function fetchMySupportReports(opts?: {
+  forceRefresh?: boolean;
+}): Promise<SupportReportRecord[]> {
+  if (!isSupabaseConfigured()) {
+    return myReportsCache?.value ?? [];
+  }
+
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") {
+    return [];
+  }
+
+  if (!opts?.forceRefresh && myReportsCache && isFresh(myReportsCache, 60_000)) {
+    return myReportsCache.value;
+  }
+
+  return dedupeRequest("fetchMySupportReports", async () => {
+    const res = await fetch("/api/support-reports", { cache: "no-store" });
+    if (res.status === 401) return [];
+    const data = (await res.json()) as {
+      ok?: boolean;
+      reports?: SupportReportRecord[];
+    };
+    if (!res.ok || !data.ok) {
+      return myReportsCache?.value ?? [];
+    }
+    const list = data.reports ?? [];
+    myReportsCache = { value: list, fetchedAt: Date.now() };
+    return list;
+  });
+}
+
+export async function deleteAdminSupportReport(reportId: string): Promise<void> {
+  const res = await fetch(`/api/admin/reports/${encodeURIComponent(reportId)}`, {
+    method: "DELETE",
+  });
+  const data = (await res.json()) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error ?? "Không thể xóa báo cáo sự cố.");
+  }
+  if (adminReportsCache?.value) {
+    adminReportsCache = {
+      value: {
+        ...adminReportsCache.value,
+        reports: adminReportsCache.value.reports.filter((r) => r.id !== reportId),
+      },
+      fetchedAt: Date.now(),
+    };
+  }
 }
 
 function ensureAuthCacheGuard(): void {
@@ -1516,33 +1591,219 @@ export async function listAuditSessionsByShop(
 }
 
 export async function deleteAuditSession(sessionId: string): Promise<void> {
+  return deleteAuditSessions([sessionId]);
+}
+
+export async function deleteAuditSessions(
+  sessionIds: string[]
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(sessionIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const idSet = new Set(uniqueIds);
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const sessions = safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
-    const next = sessions.filter((s) => s.id !== sessionId);
+    const next = sessions.filter((s) => !idSet.has(s.id));
     safeWriteJson(LOCAL_SESSIONS_KEY, next);
     sessionsCache = { value: next, fetchedAt: Date.now() };
-    sessionDetailCache.delete(sessionId);
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(`${LOCAL_ORDERS_PREFIX}${sessionId}`);
+    recoveredStatsCache = null;
+    for (const id of uniqueIds) {
+      sessionDetailCache.delete(id);
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(`${LOCAL_ORDERS_PREFIX}${id}`);
+      }
     }
     return;
   }
 
-  await supabase.from("audit_sessions").delete().eq("id", sessionId);
+  const { error } = await supabase
+    .from("audit_sessions")
+    .delete()
+    .in("id", uniqueIds);
+  if (error) {
+    throw new Error(error.message ?? "Không thể xóa phiên đối soát đã chọn.");
+  }
+
   if (sessionsCache?.value) {
     sessionsCache = {
-      value: sessionsCache.value.filter((s) => s.id !== sessionId),
+      value: sessionsCache.value.filter((s) => !idSet.has(s.id)),
       fetchedAt: Date.now(),
     };
   }
   for (const [k, entry] of shopSessionsCache.entries()) {
     shopSessionsCache.set(k, {
-      value: entry.value.filter((s) => s.id !== sessionId),
+      value: entry.value.filter((s) => !idSet.has(s.id)),
       fetchedAt: entry.fetchedAt,
     });
   }
-  sessionDetailCache.delete(sessionId);
+  for (const id of uniqueIds) {
+    sessionDetailCache.delete(id);
+  }
+  recoveredStatsCache = null;
+}
+
+function syncRenamedSessionAcrossCaches(
+  sessionId: string,
+  nextFileName: string
+): void {
+  const now = Date.now();
+  if (sessionsCache?.value) {
+    sessionsCache = {
+      value: sessionsCache.value.map((s) =>
+        s.id === sessionId ? { ...s, fileName: nextFileName } : s
+      ),
+      fetchedAt: now,
+    };
+  }
+  for (const [k, entry] of shopSessionsCache.entries()) {
+    shopSessionsCache.set(k, {
+      value: entry.value.map((s) =>
+        s.id === sessionId ? { ...s, fileName: nextFileName } : s
+      ),
+      fetchedAt: now,
+    });
+  }
+  const cachedDetail = sessionDetailCache.get(sessionId);
+  if (cachedDetail) {
+    sessionDetailCache.set(sessionId, {
+      value: {
+        ...cachedDetail.value,
+        session: { ...cachedDetail.value.session, fileName: nextFileName },
+      },
+      fetchedAt: now,
+    });
+  }
+}
+
+export async function renameAuditSession(
+  sessionId: string,
+  rawName: string
+): Promise<AuditSessionRecord> {
+  const validated = validateSessionRename(rawName);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const sessions = safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
+    const target = sessions.find((s) => s.id === sessionId);
+    if (!target) {
+      throw new Error("Không tìm thấy phiên đối soát cần đổi tên.");
+    }
+    const updated: AuditSessionRecord = {
+      ...target,
+      fileName: validated.value,
+    };
+    const next = sessions.map((s) => (s.id === sessionId ? updated : s));
+    safeWriteJson(LOCAL_SESSIONS_KEY, next);
+    syncRenamedSessionAcrossCaches(sessionId, validated.value);
+    return updated;
+  }
+
+  const { data, error } = await supabase
+    .from("audit_sessions")
+    .update({ file_name: validated.value })
+    .eq("id", sessionId)
+    .select("*, shops(name)")
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      error?.message ?? "Không thể cập nhật tên phiên đối soát."
+    );
+  }
+
+  const mapped = mapAuditSessionRow(data as Record<string, unknown>);
+  syncRenamedSessionAcrossCaches(sessionId, mapped.fileName);
+  return mapped;
+}
+
+export function peekCachedRecoveredStats(): RecoveredTicketStats | null {
+  return recoveredStatsCache?.value ?? null;
+}
+
+export async function fetchRecoveredTicketStats(opts?: {
+  forceRefresh?: boolean;
+}): Promise<RecoveredTicketStats> {
+  const empty: RecoveredTicketStats = {
+    totalAmount: 0,
+    totalCount: 0,
+    bySessionId: {},
+  };
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const localSessions = safeReadJson<AuditSessionRecord[]>(
+      LOCAL_SESSIONS_KEY,
+      []
+    );
+    const bySessionId: Record<string, { amount: number; count: number }> = {};
+    let totalAmount = 0;
+    let totalCount = 0;
+
+    for (const s of localSessions) {
+      const orders = safeReadJson<SavedOrderRecord[]>(
+        `${LOCAL_ORDERS_PREFIX}${s.id}`,
+        []
+      );
+      for (const o of orders) {
+        if (o.ticketStatus === "refunded") {
+          const amt = Number(o.estimatedLeakAmount) || 0;
+          if (!bySessionId[s.id]) bySessionId[s.id] = { amount: 0, count: 0 };
+          bySessionId[s.id].amount += amt;
+          bySessionId[s.id].count += 1;
+          totalAmount += amt;
+          totalCount += 1;
+        }
+      }
+    }
+
+    const res: RecoveredTicketStats = { totalAmount, totalCount, bySessionId };
+    recoveredStatsCache = { value: res, fetchedAt: Date.now() };
+    return res;
+  }
+
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "expired") {
+    return empty;
+  }
+
+  if (!opts?.forceRefresh && recoveredStatsCache && isFresh(recoveredStatsCache)) {
+    return recoveredStatsCache.value;
+  }
+
+  return dedupeRequest("fetchRecoveredTicketStats", async () => {
+    const { data, error } = await supabase
+      .from("reconciled_orders")
+      .select("session_id, estimated_leak_amount")
+      .eq("ticket_status", "refunded");
+
+    if (error || !data) {
+      return recoveredStatsCache?.value ?? empty;
+    }
+
+    const bySessionId: Record<string, { amount: number; count: number }> = {};
+    let totalAmount = 0;
+    let totalCount = 0;
+
+    for (const row of data) {
+      const sid = String(row.session_id ?? "");
+      const amt = Number(row.estimated_leak_amount ?? 0);
+      if (sid) {
+        if (!bySessionId[sid]) bySessionId[sid] = { amount: 0, count: 0 };
+        bySessionId[sid].amount += amt;
+        bySessionId[sid].count += 1;
+      }
+      totalAmount += amt;
+      totalCount += 1;
+    }
+
+    const res: RecoveredTicketStats = { totalAmount, totalCount, bySessionId };
+    recoveredStatsCache = { value: res, fetchedAt: Date.now() };
+    return res;
+  });
 }
 
 export async function getAuditSessionDetail(
@@ -1650,6 +1911,7 @@ export async function updateOrderTicketStatus(
       o.id === orderRowId ? { ...o, ticketStatus } : o
     );
     safeWriteJson(`${LOCAL_ORDERS_PREFIX}${sessionId}`, updated);
+    recoveredStatsCache = null;
     return;
   }
 
@@ -1658,6 +1920,7 @@ export async function updateOrderTicketStatus(
     .update({ ticket_status: ticketStatus })
     .eq("id", orderRowId);
 
+  recoveredStatsCache = null;
   const cached = sessionDetailCache.get(sessionId);
   if (cached) {
     sessionDetailCache.set(sessionId, {
