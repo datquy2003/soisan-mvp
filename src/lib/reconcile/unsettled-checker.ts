@@ -164,6 +164,11 @@ export function analyzeUnsettledOrders(params: {
   });
 
   const orderIdCol = findBestHeader(headers, ORDER_ID_ALIASES);
+  if (!orderIdCol) {
+    throw new Error(
+      "File Đơn hàng không hợp lệ hoặc bị hỏng — không tìm thấy cột 'Mã đơn hàng' / 'Order ID'. Vui lòng chọn đúng File Danh sách Đơn hàng xuất từ Seller Center."
+    );
+  }
   const statusCol = findBestHeader(headers, STATUS_ALIASES);
   const orderDateCol = findBestHeader(headers, ORDER_DATE_ALIASES);
   const deliveredDateCol = findBestHeader(headers, DELIVERED_DATE_ALIASES);
@@ -228,6 +233,12 @@ export function analyzeUnsettledOrders(params: {
         amount,
       });
     }
+  }
+
+  if (orderMap.size === 0) {
+    throw new Error(
+      "File Đơn hàng không chứa dòng dữ liệu đơn hàng hợp lệ nào để đối chiếu."
+    );
   }
 
   const refDate =

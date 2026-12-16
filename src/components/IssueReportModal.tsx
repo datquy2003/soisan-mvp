@@ -207,7 +207,15 @@ export function IssueReportModal({
         <div className="flex gap-1 border-b border-slate-100 bg-white px-5 pt-2.5">
           <button
             type="button"
-            onClick={() => setActiveTab("new")}
+            onClick={() => {
+              if (submitted) {
+                setSubmitted(false);
+                setTitle("");
+                setDescription("");
+                setError(null);
+              }
+              setActiveTab("new");
+            }}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-bold transition ${
               activeTab === "new"
                 ? "border-slate-900 text-slate-900"
@@ -220,6 +228,12 @@ export function IssueReportModal({
           <button
             type="button"
             onClick={() => {
+              if (submitted) {
+                setSubmitted(false);
+                setTitle("");
+                setDescription("");
+                setError(null);
+              }
               setActiveTab("mine");
               void loadMyReports(true);
             }}

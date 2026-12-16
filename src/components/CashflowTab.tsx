@@ -62,6 +62,8 @@ interface CashflowTabProps {
   adjustmentOrders?: ReconciledOrder[];
   dateField?: DateFilterField;
   unsettledResult?: UnsettledCrossCheckResult | null;
+  orderReportError?: string | null;
+  onDismissOrderReportError?: () => void;
   onAttachOrderReport?: (file: File | null) => void;
   onSelectOrder?: (order: ReconciledOrder) => void;
   adSpend: number;
@@ -81,6 +83,8 @@ export function CashflowTab({
   adjustmentOrders = [],
   dateField = "settlementDate",
   unsettledResult,
+  orderReportError,
+  onDismissOrderReportError,
   onAttachOrderReport,
   onSelectOrder,
   adSpend,
@@ -517,6 +521,22 @@ export function CashflowTab({
                     Kẹp File Đơn hàng
                   </button>
                 </div>
+              </div>
+            )}
+
+            {orderReportError && (
+              <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                <span>{orderReportError}</span>
+                {onDismissOrderReportError && (
+                  <button
+                    type="button"
+                    onClick={onDismissOrderReportError}
+                    aria-label="Đóng cảnh báo File Đơn hàng"
+                    className="rounded p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-800"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             )}
           </div>

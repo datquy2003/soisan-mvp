@@ -145,6 +145,7 @@ export default function SavedAuditDetailPage() {
     null
   );
   const [orderReportName, setOrderReportName] = useState<string | null>(null);
+  const [orderReportError, setOrderReportError] = useState<string | null>(null);
   const [unsettledMod, setUnsettledMod] = useState<UnsettledMod | null>(null);
 
   useEffect(() => {
@@ -269,17 +270,32 @@ export default function SavedAuditDetailPage() {
     if (!file) {
       setOrderReportBuffer(null);
       setOrderReportName(null);
+      setOrderReportError(null);
       return;
     }
-    const [buf, checkerMod] = await Promise.all([
-      file.arrayBuffer(),
-      unsettledMod
-        ? Promise.resolve(unsettledMod)
-        : import("@/lib/reconcile/unsettled-checker"),
-    ]);
-    setUnsettledMod(checkerMod);
-    setOrderReportBuffer(new Uint8Array(buf));
-    setOrderReportName(file.name);
+    try {
+      const [buf, checkerMod] = await Promise.all([
+        file.arrayBuffer(),
+        unsettledMod
+          ? Promise.resolve(unsettledMod)
+          : import("@/lib/reconcile/unsettled-checker"),
+      ]);
+      const bytes = new Uint8Array(buf);
+      checkerMod.analyzeUnsettledOrders({
+        orderReportData: bytes,
+        fileName: file.name,
+        settledOrderIds: new Set(allNormalized.map((o) => o.orderId)),
+        platform: session?.platform ?? "shopee",
+      });
+      setUnsettledMod(checkerMod);
+      setOrderReportBuffer(bytes);
+      setOrderReportName(file.name);
+      setOrderReportError(null);
+    } catch (err) {
+      setOrderReportError(
+        `Không thể đọc File Đơn hàng "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+      );
+    }
   };
 
   const handleUpdateTicketStatus = async (
@@ -470,6 +486,8 @@ export default function SavedAuditDetailPage() {
                 adjustmentOrders={result.adjustmentOrders}
                 dateField={dateFilter.field}
                 unsettledResult={unsettledResult}
+                orderReportError={orderReportError}
+                onDismissOrderReportError={() => setOrderReportError(null)}
                 onAttachOrderReport={(f) => void handleAttachOrderReport(f)}
                 onSelectOrder={setSelectedOrder}
                 adSpend={adSpend}

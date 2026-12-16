@@ -185,6 +185,7 @@ export function ReconciliationApp() {
     null
   );
   const [orderReportName, setOrderReportName] = useState<string | null>(null);
+  const [orderReportError, setOrderReportError] = useState<string | null>(null);
 
   // v2.0 Date Filter & Slide-Over Order Drawer state
   const [dateFilter, setDateFilter] =
@@ -524,6 +525,7 @@ export function ReconciliationApp() {
     if (!file) {
       setOrderReportBuffer(null);
       setOrderReportName(null);
+      setOrderReportError(null);
       return;
     }
     try {
@@ -533,14 +535,25 @@ export function ReconciliationApp() {
           ? Promise.resolve(unsettledMod)
           : import("@/lib/reconcile/unsettled-checker"),
       ]);
+      const bytes = new Uint8Array(buffer);
+      // Eagerly validate Order Report before replacing any active state so corrupt/invalid files show a clear error!
+      checkerMod.analyzeUnsettledOrders({
+        orderReportData: bytes,
+        fileName: file.name,
+        settledOrderIds: new Set(allNormalizedOrders.map((o) => o.orderId)),
+        platform: selectedPlatform,
+      });
       setUnsettledMod(checkerMod);
-      setOrderReportBuffer(new Uint8Array(buffer));
+      setOrderReportBuffer(bytes);
       setOrderReportName(file.name);
+      setOrderReportError(null);
       setErrorMessage(null);
     } catch (err) {
-      setErrorMessage(
-        `Không thể đọc File Đơn hàng: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
-      );
+      const msg = `Không thể đọc File Đơn hàng "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`;
+      setOrderReportError(msg);
+      if (!preview) {
+        setErrorMessage(msg);
+      }
     }
   };
 
@@ -653,7 +666,8 @@ export function ReconciliationApp() {
 
   // Active view result: zero duplicate work when viewing full period or empty custom range!
   const result = useMemo(() => {
-    if (!preview || !mapping || !parserMod || !fullResult) return null;
+    if (!preview || !fullResult) return null;
+    if (!mergedOrdersOverride && (!mapping || !parserMod)) return null;
     if (
       dateFilter.preset === "all" ||
       (dateFilter.preset === "custom" &&
@@ -689,6 +703,7 @@ export function ReconciliationApp() {
     return computed;
   }, [
     preview,
+    mergedOrdersOverride,
     mapping,
     parserMod,
     fullResult,
@@ -808,6 +823,7 @@ export function ReconciliationApp() {
     setMultiFileNotice(null);
     setOrderReportBuffer(null);
     setOrderReportName(null);
+    setOrderReportError(null);
     setDateFilter(DEFAULT_DATE_FILTER);
     setSelectedOrder(null);
     setErrorMessage(null);
@@ -1485,6 +1501,8 @@ export function ReconciliationApp() {
               adjustmentOrders={result.adjustmentOrders}
               dateField={dateFilter.field}
               unsettledResult={unsettledResult}
+              orderReportError={orderReportError}
+              onDismissOrderReportError={() => setOrderReportError(null)}
               onAttachOrderReport={(f) => void handleOrderReportFile(f)}
               onSelectOrder={setSelectedOrder}
               adSpend={adSpend}

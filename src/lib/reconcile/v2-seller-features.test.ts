@@ -352,4 +352,18 @@ describe("v2.0 Feature #5: Dedicated Adjustments / Compensation / Penalties Brea
     expect(ttResult.summary.adjustmentDeductionTotal).toBe(25000);
     expect(ttResult.summary.adjustmentNetTotal).toBe(55000);
   });
+
+  it("throws a clear error when attaching a corrupt or missing-column Order Report file", () => {
+    const corruptBytes = new TextEncoder().encode(
+      "CORRUPT_TEXT_NOT_AN_ORDER_REPORT_12345"
+    );
+    expect(() =>
+      analyzeUnsettledOrders({
+        orderReportData: corruptBytes,
+        fileName: "QA_Invalid_Corrupt.xlsx",
+        settledOrderIds: new Set(["261101ABC101"]),
+        platform: "shopee",
+      })
+    ).toThrow(/Mã đơn hàng|Order ID/i);
+  });
 });
