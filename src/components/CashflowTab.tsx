@@ -32,6 +32,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { PaginationBar } from "@/components/PaginationBar";
 import type {
   DailyTrendPoint,
@@ -73,7 +74,31 @@ export function CashflowTab({
   onJumpToSkus,
 }: CashflowTabProps) {
   const orderInputRef = useRef<HTMLInputElement | null>(null);
+  const generatorModRef = useRef<
+    typeof import("@/lib/samples/generator") | null
+  >(null);
   const [adjPage, setAdjPage] = useState(1);
+
+  useEffect(() => {
+    let active = true;
+    void import("@/lib/samples/generator").then((m) => {
+      if (active) generatorModRef.current = m;
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDownloadOrderSample = () => {
+    if (generatorModRef.current) {
+      generatorModRef.current.downloadSampleOrderReportExcel(summary.platform);
+      return;
+    }
+    void import("@/lib/samples/generator").then((m) => {
+      generatorModRef.current = m;
+      m.downloadSampleOrderReportExcel(summary.platform);
+    });
+  };
 
   useEffect(() => {
     setAdjPage(1);
@@ -262,7 +287,7 @@ export function CashflowTab({
               <input
                 ref={orderInputRef}
                 type="file"
-                accept=".xlsx,.xls,.csv"
+                accept={SPREADSHEET_FILE_ACCEPT}
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
@@ -344,11 +369,7 @@ export function CashflowTab({
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      void import("@/lib/samples/generator").then((m) =>
-                        m.downloadSampleOrderReportExcel(summary.platform)
-                      )
-                    }
+                    onClick={handleDownloadOrderSample}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                   >
                     <Download className="h-3 w-3" />

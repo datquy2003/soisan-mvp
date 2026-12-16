@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   FileSpreadsheet,
@@ -18,6 +18,7 @@ import {
   BookOpen,
   ChevronDown,
 } from "lucide-react";
+import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 
@@ -58,8 +59,44 @@ export function UploadPanel({
 }: UploadPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const orderReportInputRef = useRef<HTMLInputElement | null>(null);
+  const generatorModRef = useRef<
+    typeof import("@/lib/samples/generator") | null
+  >(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showOrderExtra, setShowOrderExtra] = useState(false);
+
+  // Pre-warm Excel sample generator so mobile Safari preserves the tap gesture on download
+  useEffect(() => {
+    let active = true;
+    void import("@/lib/samples/generator").then((m) => {
+      if (active) generatorModRef.current = m;
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDownloadSampleFile = () => {
+    if (generatorModRef.current) {
+      generatorModRef.current.downloadSampleExcel(selectedPlatform);
+      return;
+    }
+    void import("@/lib/samples/generator").then((m) => {
+      generatorModRef.current = m;
+      m.downloadSampleExcel(selectedPlatform);
+    });
+  };
+
+  const handleDownloadOrderSample = () => {
+    if (generatorModRef.current) {
+      generatorModRef.current.downloadSampleOrderReportExcel(selectedPlatform);
+      return;
+    }
+    void import("@/lib/samples/generator").then((m) => {
+      generatorModRef.current = m;
+      m.downloadSampleOrderReportExcel(selectedPlatform);
+    });
+  };
 
   const selectedShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
@@ -267,7 +304,7 @@ export function UploadPanel({
             ref={inputRef}
             type="file"
             multiple
-            accept=".xlsx,.xls,.csv"
+            accept={SPREADSHEET_FILE_ACCEPT}
             className="hidden"
             onChange={(e) => {
               dispatchPickedFiles(e.target.files);
@@ -278,7 +315,7 @@ export function UploadPanel({
             <Upload className="h-6 w-6" />
           </div>
           <p className="text-sm font-bold text-slate-900 sm:text-base">
-            Kéo thả {canMultiFile ? "1 hoặc nhiều " : ""}file Báo cáo Doanh thu / Quyết toán (`.xlsx`, `.csv`) vào đây
+            Kéo thả {canMultiFile ? "1 hoặc nhiều " : ""}file Báo cáo Doanh thu / Quyết toán (.xlsx, .csv) vào đây
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {selectedPlatform === "shopee"
@@ -293,10 +330,14 @@ export function UploadPanel({
           )}
           <button
             type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              inputRef.current?.click();
+            }}
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            Chọn file Quyết toán từ máy tính
+            Chọn file Quyết toán từ thiết bị
           </button>
         </div>
 
@@ -306,7 +347,7 @@ export function UploadPanel({
             <input
               ref={orderReportInputRef}
               type="file"
-              accept=".xlsx,.xls,.csv"
+              accept={SPREADSHEET_FILE_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
@@ -378,11 +419,7 @@ export function UploadPanel({
                 </p>
                 <button
                   type="button"
-                  onClick={() =>
-                    void import("@/lib/samples/generator").then((m) =>
-                      m.downloadSampleOrderReportExcel(selectedPlatform)
-                    )
-                  }
+                  onClick={handleDownloadOrderSample}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   <Download className="h-3 w-3" />
@@ -415,11 +452,7 @@ export function UploadPanel({
           </button>
           <button
             type="button"
-            onClick={() =>
-              void import("@/lib/samples/generator").then((m) =>
-                m.downloadSampleExcel(selectedPlatform)
-              )
-            }
+            onClick={handleDownloadSampleFile}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-500 hover:text-slate-900"
           >
             <Download className="h-3.5 w-3.5" />

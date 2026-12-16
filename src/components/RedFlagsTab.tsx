@@ -397,19 +397,35 @@ export function RedFlagsTab({
       {visibleOrders.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto [contain:layout_style]">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Mã đơn / Ngày</th>
-                  <th className="px-4 py-3">SKU / Trạng thái</th>
-                  <th className="px-4 py-3 text-right">GMV</th>
-                  <th className="px-4 py-3 text-right">Phí + Aff</th>
-                  <th className="px-4 py-3 text-right">Thực nhận</th>
-                  <th className="px-4 py-3 text-right">Lãi ròng</th>
-                  <th className="px-4 py-3 text-right">Ước tính lệch</th>
-                  <th className="px-4 py-3">Chi tiết Cờ Đỏ / Diễn giải</th>
+                  <th className="min-w-[130px] whitespace-nowrap px-4 py-3">
+                    Mã đơn / Ngày
+                  </th>
+                  <th className="min-w-[140px] whitespace-nowrap px-4 py-3">
+                    SKU / Trạng thái
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">GMV</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                    Phí + Aff
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                    Thực nhận
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                    Lãi ròng
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                    Ước tính lệch
+                  </th>
+                  <th className="min-w-[220px] px-4 py-3">
+                    Chi tiết Cờ Đỏ / Diễn giải
+                  </th>
                   {hasTicketTracking && (
-                    <th className="px-4 py-3">Tiến độ Ticket</th>
+                    <th className="min-w-[130px] whitespace-nowrap px-4 py-3">
+                      Tiến độ Ticket
+                    </th>
                   )}
                 </tr>
               </thead>
@@ -427,7 +443,7 @@ export function RedFlagsTab({
                           : "hover:bg-rose-50/30"
                       }
                     >
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-900">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-slate-900">
                         <div className="flex items-center gap-1.5">
                           <span className="underline decoration-slate-300 underline-offset-2">
                             {order.orderId}
@@ -437,7 +453,7 @@ export function RedFlagsTab({
                           {order.settlementDate || order.orderDate || "N/A"}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <div className="font-semibold text-slate-800">
                           {order.skuCode}
                         </div>

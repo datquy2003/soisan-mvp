@@ -247,22 +247,22 @@ export function OrderDetailDrawer({
 
             <div className="divide-y divide-slate-100 px-4">
               {/* 1. GMV */}
-              <div className="flex items-center justify-between py-2.5">
-                <span className="font-semibold text-slate-800">
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="min-w-0 font-semibold text-slate-800">
                   1. Giá trị sản phẩm / Doanh thu gộp (GMV)
                 </span>
-                <span className="font-bold text-slate-900 tabular-nums">
+                <span className="shrink-0 font-bold text-slate-900 tabular-nums">
                   {formatVnd(order.gmv)}
                 </span>
               </div>
 
               {/* 2. Seller Voucher */}
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-slate-600">
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="min-w-0 text-slate-600">
                   2. Mã giảm giá / Trợ giá của Shop
                 </span>
                 <span
-                  className={`font-semibold tabular-nums ${
+                  className={`shrink-0 font-semibold tabular-nums ${
                     order.sellerVoucher > 0 ? "text-amber-700" : "text-slate-400"
                   }`}
                 >
@@ -274,33 +274,33 @@ export function OrderDetailDrawer({
 
               {/* Optional: Platform Subsidy / Seller Coin Cashback / Return Fee */}
               {order.platformSubsidy > 0 && (
-                <div className="flex items-center justify-between py-2.5">
-                  <span className="text-slate-600">
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <span className="min-w-0 text-slate-600">
                     • Sàn trợ giá / Hoàn bù từ sàn [14]
                   </span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">
+                  <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">
                     +{formatVnd(order.platformSubsidy)}
                   </span>
                 </div>
               )}
 
               {order.sellerCoinCashback > 0 && (
-                <div className="flex items-center justify-between py-2.5">
-                  <span className="text-slate-600">
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <span className="min-w-0 text-slate-600">
                     • Hoàn xu người bán [11]
                   </span>
-                  <span className="font-semibold text-amber-700 tabular-nums">
+                  <span className="shrink-0 font-semibold text-amber-700 tabular-nums">
                     -{formatVnd(order.sellerCoinCashback)}
                   </span>
                 </div>
               )}
 
               {order.returnFee > 0 && (
-                <div className="flex items-center justify-between py-2.5">
-                  <span className="text-slate-600">
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <span className="min-w-0 text-slate-600">
                     • Phí hoàn hàng [12]
                   </span>
-                  <span className="font-semibold text-rose-700 tabular-nums">
+                  <span className="shrink-0 font-semibold text-rose-700 tabular-nums">
                     -{formatVnd(order.returnFee)}
                   </span>
                 </div>
@@ -308,44 +308,44 @@ export function OrderDetailDrawer({
 
               {/* 3. Platform Fees Group */}
               <div className="py-2.5 space-y-1.5">
-                <div className="flex items-center justify-between font-semibold text-slate-800">
-                  <span>
+                <div className="flex items-start justify-between gap-3 font-semibold text-slate-800">
+                  <span className="min-w-0">
                     3. Tổng Phí sàn thu ({feeRatioPct ? `${feeRatioPct}% GMV tính cả Aff` : "4 khoản"})
                   </span>
-                  <span className="text-orange-700 tabular-nums">
+                  <span className="shrink-0 text-orange-700 tabular-nums">
                     {order.totalPlatformFees > 0
                       ? `-${formatVnd(order.totalPlatformFees)}`
                       : formatVnd(-order.totalPlatformFees)}
                   </span>
                 </div>
                 <div className="space-y-1 pl-3 border-l-2 border-slate-100 text-[11px] text-slate-500">
-                  <div className="flex justify-between">
-                    <span>• Phí cố định / Hoa hồng nền tảng</span>
-                    <span className="tabular-nums">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">• Phí cố định / Hoa hồng nền tảng</span>
+                    <span className="shrink-0 tabular-nums">
                       {order.platformFeeFixed > 0
                         ? `-${formatVnd(order.platformFeeFixed)}`
                         : formatVnd(-order.platformFeeFixed)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>• Phí thanh toán / Giao dịch</span>
-                    <span className="tabular-nums">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">• Phí thanh toán / Giao dịch</span>
+                    <span className="shrink-0 tabular-nums">
                       {order.platformFeePayment > 0
                         ? `-${formatVnd(order.platformFeePayment)}`
                         : formatVnd(-order.platformFeePayment)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>• Phí dịch vụ (Freeship / Voucher Xtra / SFP)</span>
-                    <span className="tabular-nums">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">• Phí dịch vụ (Freeship / Voucher Xtra / SFP)</span>
+                    <span className="shrink-0 tabular-nums">
                       {order.platformFeeService > 0
                         ? `-${formatVnd(order.platformFeeService)}`
                         : formatVnd(-order.platformFeeService)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>• Phí hạ tầng / Xử lý đơn hàng</span>
-                    <span className="tabular-nums">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">• Phí hạ tầng / Xử lý đơn hàng</span>
+                    <span className="shrink-0 tabular-nums">
                       {order.platformFeeInfra > 0
                         ? `-${formatVnd(order.platformFeeInfra)}`
                         : formatVnd(-order.platformFeeInfra)}
@@ -355,12 +355,12 @@ export function OrderDetailDrawer({
               </div>
 
               {/* 4. Affiliate */}
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-slate-600">
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="min-w-0 text-slate-600">
                   4. Hoa hồng Tiếp thị liên kết (Affiliate)
                 </span>
                 <span
-                  className={`font-semibold tabular-nums ${
+                  className={`shrink-0 font-semibold tabular-nums ${
                     order.affiliateFee > 0 ? "text-rose-600" : "text-slate-400"
                   }`}
                 >
@@ -371,12 +371,12 @@ export function OrderDetailDrawer({
               </div>
 
               {/* 5. Shipping Diff */}
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-slate-600">
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="min-w-0 text-slate-600">
                   5. Chênh lệch phí vận chuyển (Thực tế vs Ước tính)
                 </span>
                 <span
-                  className={`font-semibold tabular-nums ${
+                  className={`shrink-0 font-semibold tabular-nums ${
                     order.shippingDiff < 0
                       ? "text-rose-700 font-bold"
                       : order.shippingDiff > 0
@@ -389,12 +389,12 @@ export function OrderDetailDrawer({
               </div>
 
               {/* 6. Tax Withheld */}
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-slate-600">
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="min-w-0 text-slate-600">
                   6. Thuế GTGT + TNCN sàn khấu trừ hộ (1.5%)
                 </span>
                 <span
-                  className={`font-semibold tabular-nums ${
+                  className={`shrink-0 font-semibold tabular-nums ${
                     order.taxWithheld > 0 ? "text-indigo-700" : "text-slate-400"
                   }`}
                 >
@@ -406,10 +406,10 @@ export function OrderDetailDrawer({
             </div>
 
             {/* Net Payout Subtotal */}
-            <div className="flex items-center justify-between border-t border-sky-200 bg-sky-50/80 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-sky-700" />
-                <div>
+            <div className="flex items-center justify-between gap-3 border-t border-sky-200 bg-sky-50/80 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Wallet className="h-4 w-4 shrink-0 text-sky-700" />
+                <div className="min-w-0">
                   <div className="font-extrabold text-sky-950">
                     = TIỀN SÀN TRẢ VỀ VÍ [18]
                   </div>
@@ -421,7 +421,7 @@ export function OrderDetailDrawer({
                 </div>
               </div>
               <span
-                className={`text-base font-black tabular-nums ${
+                className={`shrink-0 text-base font-black tabular-nums ${
                   order.netPayout < 0 ? "text-rose-600" : "text-sky-800"
                 }`}
               >
@@ -467,8 +467,8 @@ export function OrderDetailDrawer({
             )}
 
             {/* SoiSàn Exclusive: COGS & Real Net Profit */}
-            <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 flex items-center justify-between">
-              <div>
+            <div className="border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <span className="font-semibold text-slate-700">
                   7. Trừ Giá vốn hàng bán (COGS)
                 </span>
@@ -480,7 +480,7 @@ export function OrderDetailDrawer({
                       : "Chưa nhập giá vốn cho SKU này ở Tab 2"}
                 </div>
               </div>
-              <span className="font-bold text-slate-800 tabular-nums">
+              <span className="shrink-0 font-bold text-slate-800 tabular-nums">
                 {order.totalCogs > 0 ? `-${formatVnd(order.totalCogs)}` : "0₫"}
               </span>
             </div>

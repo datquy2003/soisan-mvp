@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { triggerBlobDownload } from "@/lib/files/mobile-file-io";
 import type { Platform } from "@/lib/reconcile/types";
 
 export const SAMPLE_SKU_COSTS: Record<string, number> = {
@@ -150,15 +151,12 @@ export function downloadSampleExcel(platform: Platform): void {
   const blob = new Blob([bytes.slice().buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download =
+  triggerBlobDownload(
+    blob,
     platform === "shopee"
       ? "Mau_DoanhThu_Shopee_VN.xlsx"
-      : "Mau_Settlement_TikTokShop_VN.xlsx";
-  a.click();
-  URL.revokeObjectURL(url);
+      : "Mau_Settlement_TikTokShop_VN.xlsx"
+  );
 }
 
 /**
@@ -186,12 +184,7 @@ export function downloadSampleSkuCogsExcel(): void {
   const blob = new Blob([bytes.slice().buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "Mau_Bang_Gia_Von_SKU.xlsx";
-  a.click();
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, "Mau_Bang_Gia_Von_SKU.xlsx");
 }
 
 /**
@@ -257,13 +250,10 @@ export function downloadSampleOrderReportExcel(platform: Platform): void {
   const blob = new Blob([bytes.slice().buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download =
+  triggerBlobDownload(
+    blob,
     platform === "shopee"
       ? "Mau_DanhSach_DonHang_Shopee_VN.xlsx"
-      : "Mau_OrderList_TikTokShop_VN.xlsx";
-  a.click();
-  URL.revokeObjectURL(url);
+      : "Mau_OrderList_TikTokShop_VN.xlsx"
+  );
 }

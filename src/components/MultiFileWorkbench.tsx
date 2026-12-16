@@ -38,6 +38,7 @@ import {
 import { formatVnd } from "@/lib/reconcile/engine";
 import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
 import type { MultiFileGuardState } from "@/lib/navigation/unsaved-guard";
+import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 
 export type MultiFileMode = "merge" | "batch";
 
@@ -863,7 +864,7 @@ export function MultiFileWorkbench({
           ref={addMoreRef}
           type="file"
           multiple
-          accept=".xlsx,.xls,.csv"
+          accept={SPREADSHEET_FILE_ACCEPT}
           className="hidden"
           onChange={(e) => {
             const list = Array.from(e.target.files ?? []);
