@@ -12,8 +12,15 @@ import {
   Lock,
   Clock,
   Eye,
+  FileSpreadsheet,
+  ListChecks,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import {
+  buildBulkOrderIdListText,
+  exportBulkClaimExcel,
+  selectClaimableOrders,
+} from "@/lib/reconcile/bulk-claim";
 import {
   generateClaimTicket,
   generateOverdueUnsettledTicket,
@@ -75,6 +82,9 @@ export function RedFlagsTab({
   const [page, setPage] = useState(1);
   const [overduePage, setOverduePage] = useState(1);
   const [copied, setCopied] = useState(false);
+  const [copiedIds, setCopiedIds] = useState(false);
+  const [exportingClaim, setExportingClaim] = useState(false);
+  const [onlyOpenTickets, setOnlyOpenTickets] = useState(true);
   const [copiedOverdue, setCopiedOverdue] = useState(false);
 
   useEffect(() => {
@@ -133,16 +143,31 @@ export function RedFlagsTab({
     return { submittedCount, refundedCount, refundedAmount };
   }, [flaggedOrders, ticketStatusByOrderId]);
 
-  const ticket = useMemo(
+  const activeFlagFilter =
+    selectedFilter === "ALL" || selectedFilter === "ADJUSTMENTS"
+      ? undefined
+      : selectedFilter;
+
+  const claimOrders = useMemo(
     () =>
-      generateClaimTicket(
-        platform,
+      selectClaimableOrders({
         flaggedOrders,
-        selectedFilter === "ALL" || selectedFilter === "ADJUSTMENTS"
-          ? undefined
-          : selectedFilter
-      ),
-    [platform, flaggedOrders, selectedFilter]
+        filterCode: activeFlagFilter,
+        ticketStatusByOrderId,
+        onlyOpenTickets: hasTicketTracking && onlyOpenTickets,
+      }),
+    [
+      flaggedOrders,
+      activeFlagFilter,
+      ticketStatusByOrderId,
+      hasTicketTracking,
+      onlyOpenTickets,
+    ]
+  );
+
+  const ticket = useMemo(
+    () => generateClaimTicket(platform, claimOrders, activeFlagFilter),
+    [platform, claimOrders, activeFlagFilter]
   );
 
   const overdueTicket = useMemo(
@@ -576,49 +601,108 @@ export function RedFlagsTab({
         </div>
       )}
 
-      {/* Claim Ticket Generator Panel */}
+      {/* Claim Ticket Generator Panel + Bulk Claim Pack */}
       {flaggedOrders.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <FileWarning className="h-5 w-5 text-rose-600" />
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+            <div className="flex items-start gap-2.5">
+              <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Mẫu Ticket Khiếu Nại Phí &amp; Cước Gửi Hỗ Trợ{" "}
-                  {platform === "shopee" ? "Shopee" : "TikTok Shop"}
+                  Mẫu Ticket Khiếu Nại Phí &amp; Gom Mã Đơn Hàng Loạt (
+                  {platform === "shopee" ? "Shopee" : "TikTok Shop"})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Gom sẵn <strong>{ticket.orderCount}</strong> đơn cần khiếu nại (ước tính{" "}
+                  Gom sẵn <strong>{claimOrders.length}</strong> đơn cần khiếu nại (ước tính{" "}
                   <strong className="text-rose-600">
                     {formatVnd(ticket.totalClaimAmount)}
                   </strong>
                   ). Nhớ gửi trong vòng 15–30 ngày kể từ ngày quyết toán!
                 </p>
+                {hasTicketTracking && (
+                  <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={onlyOpenTickets}
+                      onChange={(e) => setOnlyOpenTickets(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-900"
+                    />
+                    <span>
+                      Chỉ gom đơn &quot;Chưa gửi Ticket&quot; (tránh gửi trùng đơn đã đòi)
+                    </span>
+                  </label>
+                )}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                void copyToClipboard(
-                  `${ticket.title}\n\n${ticket.body}`,
-                  setCopied
-                )
-              }
-              disabled={ticket.orderCount === 0}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-emerald-400" />
-                  Đã Copy nội dung Ticket!
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" />
-                  Copy mẫu Ticket (1 chạm)
-                </>
-              )}
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void copyToClipboard(
+                    buildBulkOrderIdListText(claimOrders, platform),
+                    setCopiedIds
+                  )
+                }
+                disabled={claimOrders.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {copiedIds ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    Đã Copy {claimOrders.length} mã đơn!
+                  </>
+                ) : (
+                  <>
+                    <ListChecks className="h-4 w-4 text-slate-600" />
+                    Copy toàn bộ mã đơn ({claimOrders.length})
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={claimOrders.length === 0 || exportingClaim}
+                onClick={() => {
+                  setExportingClaim(true);
+                  void exportBulkClaimExcel(
+                    claimOrders,
+                    platform,
+                    ticketStatusByOrderId
+                  ).finally(() => setExportingClaim(false));
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                {exportingClaim
+                  ? "Đang xuất..."
+                  : "Tải Excel khiếu nại (.xlsx)"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  void copyToClipboard(
+                    `${ticket.title}\n\n${ticket.body}`,
+                    setCopied
+                  )
+                }
+                disabled={ticket.orderCount === 0}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-400" />
+                    Đã Copy nội dung Ticket!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copy mẫu Ticket (1 chạm)
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">

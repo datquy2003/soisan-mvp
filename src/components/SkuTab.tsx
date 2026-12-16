@@ -9,6 +9,9 @@ import {
   CheckCircle2,
   Search,
   ArrowUpDown,
+  Calculator,
+  X,
+  RotateCcw,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
@@ -16,6 +19,11 @@ import {
   isSkuOrderOutOfSync,
   orderSkusByPinnedCodes,
 } from "@/lib/reconcile/sku-order";
+import {
+  calculateSkuPricing,
+  deriveDefaultShopFeePct,
+  extractSkuPricingPreset,
+} from "@/lib/reconcile/pricing-simulator";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { PaginationBar } from "@/components/PaginationBar";
 import type { SkuSummary } from "@/lib/reconcile/types";
@@ -36,6 +44,7 @@ export function SkuTab({
   onBulkMergeSkuCosts,
 }: SkuTabProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const calcSectionRef = useRef<HTMLDivElement | null>(null);
   const generatorModRef = useRef<
     typeof import("@/lib/samples/generator") | null
   >(null);
@@ -43,6 +52,83 @@ export function SkuTab({
   const deferredQuery = useDeferredValue(query);
   const [page, setPage] = useState(1);
   const [pinnedOrder, setPinnedOrder] = useState<string[] | null>(null);
+
+  const defaultShopFeePct = useMemo(
+    () => deriveDefaultShopFeePct(skuSummaries),
+    [skuSummaries]
+  );
+
+  // Break-even & Target Margin SKU Pricing Simulator state
+  const [showPricingCalc, setShowPricingCalc] = useState(false);
+  const [simSelectedSku, setSimSelectedSku] = useState<{
+    skuCode: string;
+    productName: string;
+  } | null>(null);
+  const [simCogs, setSimCogs] = useState<number>(80_000);
+  const [simFixedFee, setSimFixedFee] = useState<number>(3_000);
+  const [simFeePct, setSimFeePct] = useState<number>(() => defaultShopFeePct);
+  const [simAdsPct, setSimAdsPct] = useState<number>(8);
+  const [simReturnPct, setSimReturnPct] = useState<number>(3);
+  const [simTargetMarginPct, setSimTargetMarginPct] = useState<number>(20);
+  const [simCurrentPrice, setSimCurrentPrice] = useState<number>(0);
+
+  useEffect(() => {
+    if (!simSelectedSku) {
+      setSimFeePct(defaultShopFeePct);
+    }
+  }, [defaultShopFeePct, simSelectedSku]);
+
+  const simResult = useMemo(
+    () =>
+      calculateSkuPricing({
+        cogsUnit: simCogs,
+        fixedFeePerOrder: simFixedFee,
+        platformFeeAndTaxPct: simFeePct,
+        adsPct: simAdsPct,
+        returnRatePct: simReturnPct,
+        targetNetMarginPct: simTargetMarginPct,
+        currentSellingPrice: simCurrentPrice > 0 ? simCurrentPrice : null,
+      }),
+    [
+      simCogs,
+      simFixedFee,
+      simFeePct,
+      simAdsPct,
+      simReturnPct,
+      simTargetMarginPct,
+      simCurrentPrice,
+    ]
+  );
+
+  const handleLoadSkuIntoCalc = (sku: SkuSummary) => {
+    const preset = extractSkuPricingPreset(sku, defaultShopFeePct);
+    setSimSelectedSku({
+      skuCode: preset.skuCode,
+      productName: preset.productName,
+    });
+    setSimCogs(preset.cogsUnit);
+    setSimFeePct(preset.platformFeeAndTaxPct);
+    setSimReturnPct(preset.returnRatePct);
+    setSimCurrentPrice(preset.currentSellingPrice);
+    setShowPricingCalc(true);
+    window.setTimeout(() => {
+      calcSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }, 60);
+  };
+
+  const handleResetCalc = () => {
+    setSimSelectedSku(null);
+    setSimCogs(80_000);
+    setSimFixedFee(3_000);
+    setSimFeePct(defaultShopFeePct);
+    setSimAdsPct(8);
+    setSimReturnPct(3);
+    setSimTargetMarginPct(20);
+    setSimCurrentPrice(0);
+  };
 
   const skuSetSignature = useMemo(
     () => getSkuSetSignature(skuSummaries),
@@ -154,6 +240,18 @@ export function SkuTab({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => setShowPricingCalc((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition ${
+                showPricingCalc
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+              }`}
+            >
+              <Calculator className="h-3.5 w-3.5" />
+              Máy tính giá hòa vốn
+            </button>
+            <button
+              type="button"
               onClick={handleDownloadSkuSample}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
@@ -171,6 +269,274 @@ export function SkuTab({
           </div>
         </div>
       </div>
+
+      {/* Collapsible SKU Break-even & Pricing Simulator */}
+      {showPricingCalc && (
+        <div
+          ref={calcSectionRef}
+          className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-xs space-y-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                <Calculator className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Máy tính Điểm hòa vốn &amp; Định giá bán SKU
+                  </h3>
+                  {simSelectedSku && (
+                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                      Đang nạp: {simSelectedSku.skuCode}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {simSelectedSku
+                    ? `${simSelectedSku.productName} — đã tự lấy % Phí + Thuế và Giá bán TB từ file vừa đối soát.`
+                    : `Tự động lấy tỷ lệ Phí + Thuế trung bình từ file này (${defaultShopFeePct}%). Bấm "Định giá" ở bất kỳ dòng SKU nào để nạp số liệu tức thì.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleResetCalc}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Đặt lại
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPricingCalc(false)}
+                aria-label="Thu gọn máy tính giá hòa vốn"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold text-slate-700">
+                Giá vốn nhập / SP (VNĐ)
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                value={simCogs}
+                onChange={(e) =>
+                  setSimCogs(Math.max(0, Number(e.target.value) || 0))
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold text-slate-700">
+                Đóng gói + Hạ tầng / đơn (VNĐ)
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={simFixedFee}
+                onChange={(e) =>
+                  setSimFixedFee(Math.max(0, Number(e.target.value) || 0))
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold text-slate-700">
+                Phí sàn + Aff + Thuế (%)
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={95}
+                step={0.5}
+                value={simFeePct}
+                onChange={(e) =>
+                  setSimFeePct(
+                    Math.min(95, Math.max(0, Number(e.target.value) || 0))
+                  )
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold text-slate-700">
+                Chi phí Ads dự kiến (%)
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={80}
+                step={0.5}
+                value={simAdsPct}
+                onChange={(e) =>
+                  setSimAdsPct(
+                    Math.min(80, Math.max(0, Number(e.target.value) || 0))
+                  )
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold text-slate-700">
+                Dự phòng hoàn / bom (%)
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                step={0.5}
+                value={simReturnPct}
+                onChange={(e) =>
+                  setSimReturnPct(
+                    Math.min(50, Math.max(0, Number(e.target.value) || 0))
+                  )
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold text-slate-700">
+                Biên lãi ròng mục tiêu (%)
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={80}
+                step={1}
+                value={simTargetMarginPct}
+                onChange={(e) =>
+                  setSimTargetMarginPct(
+                    Math.min(80, Math.max(0, Number(e.target.value) || 0))
+                  )
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs sm:col-span-2">
+              <span className="block font-bold text-slate-700">
+                Giá bán đang niêm yết (VNĐ — tùy chọn để so sánh lãi/lỗ)
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                placeholder="VD: 199000 hoặc bấm Định giá ở bảng SKU"
+                value={simCurrentPrice > 0 ? simCurrentPrice : ""}
+                onChange={(e) =>
+                  setSimCurrentPrice(Math.max(0, Number(e.target.value) || 0))
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+          </div>
+
+          {/* Calculated Outputs */}
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs">
+              <div className="font-bold uppercase tracking-wide text-amber-800">
+                Giá tối thiểu để HÒA VỐN
+              </div>
+              {simResult.breakEvenFeasible && simResult.breakEvenPrice !== null ? (
+                <>
+                  <div className="mt-1.5 text-2xl font-extrabold text-amber-900 tabular-nums">
+                    {formatVnd(simResult.breakEvenPrice)}
+                  </div>
+                  <div className="mt-1 text-[11px] text-amber-800">
+                    Bán dưới mức này là lỗ • Chi phí biến đổi tổng{" "}
+                    <strong>{simResult.totalVariablePct}%</strong>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-2 font-bold text-rose-700">
+                  Không khả thi: Tổng % biến đổi ({simResult.totalVariablePct}%) ≥ 100% doanh thu!
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
+              <div className="font-bold uppercase tracking-wide text-emerald-800">
+                Giá đề xuất (Lãi ròng {simTargetMarginPct}%)
+              </div>
+              {simResult.targetFeasible && simResult.targetPrice !== null ? (
+                <>
+                  <div className="mt-1.5 text-2xl font-extrabold text-emerald-700 tabular-nums">
+                    {formatVnd(simResult.targetPrice)}
+                  </div>
+                  <div className="mt-1 text-[11px] text-emerald-800">
+                    Lãi thực bỏ túi:{" "}
+                    <strong>{formatVnd(simResult.profitAtTargetPrice ?? 0)}</strong>
+                    /SP (đã làm tròn nghìn)
+                  </div>
+                </>
+              ) : (
+                <div className="mt-2 font-bold text-rose-700">
+                  Tổng % biến đổi + % lãi mục tiêu ≥ 100% — hãy giảm % Ads hoặc hạ biên lãi mục tiêu.
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+              <div className="font-bold uppercase tracking-wide text-slate-600">
+                So sánh giá đang bán
+              </div>
+              {simCurrentPrice > 0 && simResult.currentNetProfitPerUnit !== null ? (
+                <>
+                  <div
+                    className={`mt-1.5 text-2xl font-extrabold tabular-nums ${
+                      simResult.currentNetProfitPerUnit < 0
+                        ? "text-rose-600"
+                        : "text-emerald-700"
+                    }`}
+                  >
+                    {simResult.currentNetProfitPerUnit >= 0 ? "+" : ""}
+                    {formatVnd(simResult.currentNetProfitPerUnit)}/SP
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-600">
+                    Biên thực tế{" "}
+                    <strong>{simResult.currentNetMarginPct}%</strong>
+                    {simResult.gapToBreakEven !== null &&
+                    simResult.gapToBreakEven > 0 ? (
+                      <span className="ml-1 font-bold text-rose-600">
+                        • Cần tăng tối thiểu +{formatVnd(simResult.gapToBreakEven)} để hết lỗ
+                      </span>
+                    ) : simResult.gapToTarget !== null &&
+                      simResult.gapToTarget > 0 ? (
+                      <span className="ml-1 font-semibold text-amber-800">
+                        • Tăng +{formatVnd(simResult.gapToTarget)} để đạt {simTargetMarginPct}% lãi
+                      </span>
+                    ) : simResult.targetPrice !== null ? (
+                      <span className="ml-1 font-semibold text-emerald-700">
+                        • Đang đạt/vượt mục tiêu lãi!
+                      </span>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                  Nhập giá đang bán ở ô trên hoặc bấm <strong>Định giá</strong> ở 1 dòng SKU bên dưới để biết ngay mỗi đơn đang dư hay hụt bao nhiêu.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Alerts */}
       {(losingCount > 0 || missingCount > 0) && (
@@ -316,20 +682,31 @@ export function SkuTab({
                     </div>
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {sku.missingCogs ? (
-                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                        Thiếu giá vốn
-                      </span>
-                    ) : sku.isLosingMoney ? (
-                      <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800">
-                        ĐANG BÁN LỖ
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Có lãi
-                      </span>
-                    )}
+                    <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                      {sku.missingCogs ? (
+                        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Thiếu giá vốn
+                        </span>
+                      ) : sku.isLosingMoney ? (
+                        <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800">
+                          ĐANG BÁN LỖ
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Có lãi
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSkuIntoCalc(sku)}
+                        title="Tính giá hòa vốn & giá đề xuất cho SKU này"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
+                      >
+                        <Calculator className="h-3 w-3" />
+                        Định giá
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
