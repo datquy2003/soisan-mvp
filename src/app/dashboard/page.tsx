@@ -1362,18 +1362,23 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <select
-                    aria-label="Chọn Kỳ A (gốc)"
-                    value={compareSessionAId}
-                    onChange={(e) => setCompareSessionAId(e.target.value)}
-                    className="max-w-[220px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
-                  >
-                    {filteredSessions.map((s) => (
-                      <option key={`cmp-a-${s.id}`} value={s.id}>
-                        Kỳ A: {s.fileName}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
+                    <span className="shrink-0 rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-extrabold text-slate-900">
+                      Kỳ A
+                    </span>
+                    <select
+                      aria-label="Chọn Kỳ A (gốc)"
+                      value={compareSessionAId}
+                      onChange={(e) => setCompareSessionAId(e.target.value)}
+                      className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
+                    >
+                      {filteredSessions.map((s) => (
+                        <option key={`cmp-a-${s.id}`} value={s.id}>
+                          {s.fileName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
                   <button
                     type="button"
@@ -1388,18 +1393,23 @@ export default function DashboardPage() {
                     <ArrowLeftRight className="h-3.5 w-3.5" />
                   </button>
 
-                  <select
-                    aria-label="Chọn Kỳ B (so sánh)"
-                    value={compareSessionBId}
-                    onChange={(e) => setCompareSessionBId(e.target.value)}
-                    className="max-w-[220px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
-                  >
-                    {filteredSessions.map((s) => (
-                      <option key={`cmp-b-${s.id}`} value={s.id}>
-                        Kỳ B: {s.fileName}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
+                    <span className="shrink-0 rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                      Kỳ B
+                    </span>
+                    <select
+                      aria-label="Chọn Kỳ B (so sánh)"
+                      value={compareSessionBId}
+                      onChange={(e) => setCompareSessionBId(e.target.value)}
+                      className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
+                    >
+                      {filteredSessions.map((s) => (
+                        <option key={`cmp-b-${s.id}`} value={s.id}>
+                          {s.fileName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -1444,12 +1454,14 @@ export default function DashboardPage() {
                         </span>
                       </div>
                       <div className="mt-2 flex items-baseline justify-between gap-2 text-xs">
-                        <span className="text-slate-500 tabular-nums">
-                          A: <strong className="text-slate-700">{fmtVal(m.valueA)}</strong>
+                        <span className="text-slate-700 tabular-nums">
+                          <span className="font-extrabold text-slate-900">A:</span>{" "}
+                          <strong className="font-bold text-slate-800">{fmtVal(m.valueA)}</strong>
                         </span>
                         <ArrowRight className="h-3 w-3 shrink-0 text-slate-300" />
                         <span className="text-slate-900 tabular-nums">
-                          B: <strong className="font-extrabold">{fmtVal(m.valueB)}</strong>
+                          <span className="font-extrabold text-slate-900">B:</span>{" "}
+                          <strong className="font-extrabold text-slate-950">{fmtVal(m.valueB)}</strong>
                         </span>
                       </div>
                     </div>
