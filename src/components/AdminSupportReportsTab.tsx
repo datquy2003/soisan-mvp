@@ -31,6 +31,7 @@ import {
   SUPPORT_STATUS_META,
   type SupportReportStatus,
 } from "@/lib/profile/validation";
+import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
 import {
   ADMIN_QUICK_REPLIES,
   computeAdminInboxCounts,
@@ -516,9 +517,9 @@ export function AdminSupportReportsTab({
                       {r.userPhone}
                     </span>
                   )}
-                  {r.userShopeeUrl && (
+                  {toSafeExternalHttpUrl(r.userShopeeUrl) && (
                     <a
-                      href={r.userShopeeUrl}
+                      href={toSafeExternalHttpUrl(r.userShopeeUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-0.5 font-bold text-orange-700 hover:underline"
@@ -527,9 +528,9 @@ export function AdminSupportReportsTab({
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
-                  {r.userTiktokUrl && (
+                  {toSafeExternalHttpUrl(r.userTiktokUrl) && (
                     <a
-                      href={r.userTiktokUrl}
+                      href={toSafeExternalHttpUrl(r.userTiktokUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-0.5 font-bold text-slate-900 hover:underline"

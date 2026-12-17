@@ -176,6 +176,23 @@ export async function PATCH(request: Request) {
   const admin = getSupabaseAdminClient();
   const db = admin ?? supabase;
 
+  const { data: currentProf } = await db
+    .from("profiles")
+    .select("is_banned")
+    .eq("id", user.id)
+    .single();
+
+  if (currentProf?.is_banned) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Tài khoản đang bị cấm sử dụng, không thể cập nhật thông tin hồ sơ.",
+      },
+      { status: 403 }
+    );
+  }
+
   const updatePayload: Record<string, string | null> = {
     full_name: fullName,
     phone: phoneCheck.value || null,
@@ -219,8 +236,9 @@ export async function PATCH(request: Request) {
         );
       }
     }
+    console.error("[api/profile PATCH] update error:", updateErr.message);
     return NextResponse.json(
-      { ok: false, error: updateErr.message },
+      { ok: false, error: "Không thể cập nhật hồ sơ lúc này. Vui lòng thử lại." },
       { status: 500 }
     );
   }

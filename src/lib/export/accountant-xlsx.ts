@@ -5,6 +5,7 @@ import type {
   ReconciliationResult,
 } from "@/lib/reconcile/types";
 import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
+import { sanitizeExcelText } from "@/lib/security/excel-safety";
 
 /**
  * Generates a clean 4-sheet Excel workbook ready for Vietnamese accountants & claim tickets.
@@ -17,14 +18,17 @@ export function buildAccountantWorkbook(
   const wb = XLSX.utils.book_new();
   const { summary, flaggedOrders, skuSummaries, orders } = result;
   const platformName = summary.platform === "shopee" ? "Shopee" : "TikTok Shop";
-  const displayBrand = brandName?.trim() || "SOISÀN";
+  const displayBrand = sanitizeExcelText(brandName?.trim() || "SOISÀN");
 
   // Sheet 1: Tổng quan dòng tiền & Thuế
   const overviewRows = [
     [`BÁO CÁO ĐỐI SOÁT DÒNG TIỀN & THUẾ SÀN TMĐT (${displayBrand.toUpperCase()})`, ""],
     ["Đơn vị lập báo cáo", displayBrand],
     ["Sàn TMĐT", platformName],
-    ["Kỳ quyết toán", `${summary.periodStart || "N/A"} đến ${summary.periodEnd || "N/A"}`],
+    [
+      "Kỳ quyết toán",
+      sanitizeExcelText(`${summary.periodStart || "N/A"} đến ${summary.periodEnd || "N/A"}`),
+    ],
     ["Tổng số đơn đối soát", summary.totalOrders],
     ["Đơn hoàn thành", summary.completedOrders],
     ["Đơn hoàn / trả hàng", summary.returnedOrders],
@@ -57,10 +61,10 @@ export function buildAccountantWorkbook(
 
   // Sheet 2: Đơn cờ đỏ cần khiếu nại
   const flagRows = flaggedOrders.map((o) => ({
-    "Mã đơn hàng": o.orderId,
-    "Ngày quyết toán": o.settlementDate || o.orderDate,
-    "Trạng thái": o.rawStatus,
-    "Mã SKU": o.skuCode,
+    "Mã đơn hàng": sanitizeExcelText(o.orderId),
+    "Ngày quyết toán": sanitizeExcelText(o.settlementDate || o.orderDate),
+    "Trạng thái": sanitizeExcelText(o.rawStatus),
+    "Mã SKU": sanitizeExcelText(o.skuCode),
     "Doanh thu (GMV)": o.gmv,
     "Tổng phí sàn + Aff": o.totalFeesWithAffiliate,
     "Chênh lệch ship": o.shippingDiff,
@@ -71,10 +75,12 @@ export function buildAccountantWorkbook(
     "Giá vốn": o.totalCogs,
     "Lãi ròng": o.netProfit,
     "Ước tính thất thoát": o.estimatedLeakAmount,
-    "Lý do Cờ Đỏ": o.flags
-      .filter((f) => f.code !== "MISSING_COGS")
-      .map((f) => f.title)
-      .join(" | "),
+    "Lý do Cờ Đỏ": sanitizeExcelText(
+      o.flags
+        .filter((f) => f.code !== "MISSING_COGS")
+        .map((f) => f.title)
+        .join(" | ")
+    ),
   }));
   const wsFlags = XLSX.utils.json_to_sheet(
     flagRows.length > 0
@@ -85,8 +91,8 @@ export function buildAccountantWorkbook(
 
   // Sheet 3: Hiệu quả theo SKU
   const skuRows = skuSummaries.map((s) => ({
-    "Mã SKU": s.skuCode,
-    "Tên sản phẩm": s.productName,
+    "Mã SKU": sanitizeExcelText(s.skuCode),
+    "Tên sản phẩm": sanitizeExcelText(s.productName),
     "Số đơn": s.orderCount,
     "SL bán thành công": s.unitsSold,
     "Số đơn hoàn": s.returnedOrders,
@@ -109,11 +115,11 @@ export function buildAccountantWorkbook(
 
   // Sheet 4: Bảng kê thuế & đối soát chi tiết từng đơn
   const ledgerRows = orders.map((o) => ({
-    "[1] Mã đơn hàng": o.orderId,
-    "Ngày đặt": o.orderDate,
-    "Ngày quyết toán": o.settlementDate,
-    "[21] Trạng thái": o.rawStatus,
-    "Mã SKU": o.skuCode,
+    "[1] Mã đơn hàng": sanitizeExcelText(o.orderId),
+    "Ngày đặt": sanitizeExcelText(o.orderDate),
+    "Ngày quyết toán": sanitizeExcelText(o.settlementDate),
+    "[21] Trạng thái": sanitizeExcelText(o.rawStatus),
+    "Mã SKU": sanitizeExcelText(o.skuCode),
     "SL": o.quantity,
     "[5] Phí thanh toán": o.platformFeePayment,
     "[6] Phí cố định": o.platformFeeFixed,
@@ -150,11 +156,11 @@ export function downloadSelectedOrdersExcel(
 ): void {
   const wb = XLSX.utils.book_new();
   const rows = selectedOrders.map((o) => ({
-    "[1] Mã đơn hàng": o.orderId,
-    "Ngày đặt": o.orderDate,
-    "Ngày quyết toán": o.settlementDate,
-    "Mã SKU": o.skuCode,
-    "Tên sản phẩm": o.productName,
+    "[1] Mã đơn hàng": sanitizeExcelText(o.orderId),
+    "Ngày đặt": sanitizeExcelText(o.orderDate),
+    "Ngày quyết toán": sanitizeExcelText(o.settlementDate),
+    "Mã SKU": sanitizeExcelText(o.skuCode),
+    "Tên sản phẩm": sanitizeExcelText(o.productName),
     "SL": o.quantity,
     "[5] Phí thanh toán": o.platformFeePayment,
     "[6] Phí cố định": o.platformFeeFixed,
@@ -174,11 +180,13 @@ export function downloadSelectedOrdersExcel(
     "[19] Chênh lệch": o.payoutDiscrepancy,
     "[20] Lợi nhuận": o.netProfit,
     "Biên lợi nhuận (%)": `${(o.profitMargin * 100).toFixed(2)}%`,
-    "[21] Trạng thái sàn": o.rawStatus,
-    "Cảnh báo Cờ Đỏ": o.flags
-      .filter((f) => f.code !== "MISSING_COGS")
-      .map((f) => f.title)
-      .join(" | "),
+    "[21] Trạng thái sàn": sanitizeExcelText(o.rawStatus),
+    "Cảnh báo Cờ Đỏ": sanitizeExcelText(
+      o.flags
+        .filter((f) => f.code !== "MISSING_COGS")
+        .map((f) => f.title)
+        .join(" | ")
+    ),
   }));
   const ws = XLSX.utils.json_to_sheet(
     rows.length > 0 ? rows : [{ "Thông báo": "Chưa chọn đơn hàng nào." }]
@@ -286,8 +294,8 @@ export function buildConsolidatedAgencyWorkbook(
   options?: ConsolidatedAgencyExportOptions
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
-  const displayBrand = brandName?.trim() || "SOISÀN AGENCY";
-  const scopeLabel = options?.reportScopeLabel?.trim() || "";
+  const displayBrand = sanitizeExcelText(brandName?.trim() || "SOISÀN AGENCY");
+  const scopeLabel = sanitizeExcelText(options?.reportScopeLabel?.trim() || "");
 
   const totalOrders = sessions.reduce((s, r) => s + r.totalOrders, 0);
   const totalGmv = sessions.reduce((s, r) => s + r.totalGmv, 0);
@@ -393,7 +401,7 @@ export function buildConsolidatedAgencyWorkbook(
   }
 
   const shopCompareRows = Array.from(grouped.values()).map((g) => ({
-    "Tên Gian Hàng": g.shopName,
+    "Tên Gian Hàng": sanitizeExcelText(g.shopName),
     "Sàn TMĐT": g.platform,
     "Số kỳ gộp": g.sessionCount,
     "Tổng số đơn": g.orders,
@@ -416,11 +424,11 @@ export function buildConsolidatedAgencyWorkbook(
 
   // Sheet 3: Danh sách kỳ đối soát chi tiết
   const sessionListRows = sessions.map((s) => ({
-    "Gian hàng": s.shopName ?? "Chưa gắn shop",
+    "Gian hàng": sanitizeExcelText(s.shopName ?? "Chưa gắn shop"),
     "Sàn": s.platform === "shopee" ? "Shopee" : "TikTok Shop",
-    "Tên File": s.fileName,
-    "Từ ngày": s.periodStart ?? "N/A",
-    "Đến ngày": s.periodEnd ?? "N/A",
+    "Tên File": sanitizeExcelText(s.fileName),
+    "Từ ngày": sanitizeExcelText(s.periodStart ?? "N/A"),
+    "Đến ngày": sanitizeExcelText(s.periodEnd ?? "N/A"),
     "Số đơn": s.totalOrders,
     "GMV": s.totalGmv,
     "Phí sàn": s.totalFees,

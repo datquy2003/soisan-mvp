@@ -216,12 +216,11 @@ export async function POST(request: Request) {
     .single();
 
   if (insertErr || !inserted) {
+    console.error("[api/subscriptions/checkout] insert error:", insertErr?.message);
     return NextResponse.json(
       {
         ok: false,
-        error:
-          insertErr?.message ??
-          "Không thể tạo đơn thanh toán (nhớ chạy Migration 004 trên Supabase).",
+        error: "Không thể tạo đơn thanh toán lúc này. Vui lòng thử lại.",
       },
       { status: 500 }
     );

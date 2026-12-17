@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
+import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
 import type { SupportReportRecord } from "@/lib/db/types";
 
 export async function GET() {
@@ -25,13 +26,14 @@ export async function GET() {
         migrationPending: true,
       });
     }
+    console.error("[api/admin/reports GET] query error:", reportsRes.error.message);
     return NextResponse.json(
-      { ok: false, error: reportsRes.error.message },
+      { ok: false, error: "Không thể tải danh sách báo cáo sự cố lúc này." },
       { status: 500 }
     );
   }
 
-  // Enrich reports with latest phone / Shopee / TikTok URLs from profiles (gracefully handles missing columns)
+  // Enrich reports with latest phone / Shopee / TikTok URLs from profiles (defense-in-depth sanitized)
   const contactById = new Map<
     string,
     { phone: string; shopeeUrl: string; tiktokUrl: string }
@@ -40,8 +42,8 @@ export async function GET() {
     for (const p of profilesRes.data) {
       contactById.set(p.id, {
         phone: (p.phone as string | null) ?? "",
-        shopeeUrl: (p.shopee_url as string | null) ?? "",
-        tiktokUrl: (p.tiktok_url as string | null) ?? "",
+        shopeeUrl: toSafeExternalHttpUrl(p.shopee_url as string | null),
+        tiktokUrl: toSafeExternalHttpUrl(p.tiktok_url as string | null),
       });
     }
   }

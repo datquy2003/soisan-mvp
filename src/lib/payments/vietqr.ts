@@ -649,12 +649,38 @@ export function shouldUpgradePlanTier(
 
 export function generatePaymentRef(planCode: PaidPlanCode): string {
   const prefix = planCode === "agency" ? "SOISANAG" : "SOISANPRO";
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars (exact power of 2 -> zero modulo bias)
+  const randomBytes = new Uint8Array(6);
+  if (
+    typeof globalThis.crypto !== "undefined" &&
+    typeof globalThis.crypto.getRandomValues === "function"
+  ) {
+    globalThis.crypto.getRandomValues(randomBytes);
+  } else {
+    for (let i = 0; i < randomBytes.length; i++) {
+      randomBytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
   let suffix = "";
-  for (let i = 0; i < 6; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < randomBytes.length; i++) {
+    suffix += chars[randomBytes[i] & 31];
   }
   return `${prefix}${suffix}`;
+}
+
+/**
+ * Verifies an incoming SePay webhook `accountNumber` matches the configured merchant bank account.
+ * Ignores comparison safely if no real merchant account is configured (or payload omits accountNumber).
+ */
+export function matchesConfiguredBankAccount(
+  incomingAccountNo: string | null | undefined,
+  configuredAccountNo: string | null | undefined
+): boolean {
+  const cleanCfg = (configuredAccountNo ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  if (!cleanCfg || cleanCfg === "0123456789") return true;
+  const cleanIncoming = (incomingAccountNo ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  if (!cleanIncoming) return true;
+  return cleanIncoming === cleanCfg;
 }
 
 export function extractPaymentRefFromTransferContent(

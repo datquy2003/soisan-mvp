@@ -41,6 +41,7 @@ import {
 } from "@/lib/db/audit-service";
 import type { UserProfile } from "@/lib/db/types";
 import { getInitials } from "@/lib/profile/validation";
+import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
 import {
   countUnreadAdminReportIds,
   countUnreadUserReplies,
@@ -524,11 +525,12 @@ export function AppHeader({
                       </div>
                     </div>
 
-                    {(profile.shopeeUrl || profile.tiktokUrl) && (
+                    {(toSafeExternalHttpUrl(profile.shopeeUrl) ||
+                      toSafeExternalHttpUrl(profile.tiktokUrl)) && (
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {profile.shopeeUrl && (
+                        {toSafeExternalHttpUrl(profile.shopeeUrl) && (
                           <a
-                            href={profile.shopeeUrl}
+                            href={toSafeExternalHttpUrl(profile.shopeeUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100"
@@ -537,9 +539,9 @@ export function AppHeader({
                             <ExternalLink className="h-2.5 w-2.5" />
                           </a>
                         )}
-                        {profile.tiktokUrl && (
+                        {toSafeExternalHttpUrl(profile.tiktokUrl) && (
                           <a
-                            href={profile.tiktokUrl}
+                            href={toSafeExternalHttpUrl(profile.tiktokUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"

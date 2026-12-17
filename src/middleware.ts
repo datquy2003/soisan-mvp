@@ -2,9 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { toSessionCookieOptions } from "@/lib/auth/session-cookies";
-
-const BAN_CHECK_COOKIE = "soisan_mw_ok";
-const BAN_CHECK_TTL_MS = 45_000;
+import {
+  BAN_CHECK_COOKIE,
+  BAN_CHECK_TTL_MS,
+  getBanCookieSecret,
+  signBanCheckToken,
+  verifyBanCheckToken,
+} from "@/lib/security/ban-cookie";
 
 export async function middleware(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -73,14 +77,18 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/reset-password");
 
   if (user) {
-    // Always perform a live DB verification on /admin; on normal pages, reuse 45s cached ban check
-    const cachedStamp = request.cookies.get(BAN_CHECK_COOKIE)?.value ?? "";
-    const [stampedUid, stampedTsStr] = cachedStamp.split(":");
-    const stampedTs = Number(stampedTsStr) || 0;
+    // Always perform a live DB verification on /admin; on normal pages, reuse 45s HMAC-signed ban check
+    const banCookieSecret = getBanCookieSecret();
+    const cachedStamp = request.cookies.get(BAN_CHECK_COOKIE)?.value;
     const hasFreshNormalCheck =
       !isAdminRoute &&
-      stampedUid === user.id &&
-      Date.now() - stampedTs < BAN_CHECK_TTL_MS;
+      (await verifyBanCheckToken({
+        token: cachedStamp,
+        expectedUserId: user.id,
+        nowMs: Date.now(),
+        secret: banCookieSecret,
+        ttlMs: BAN_CHECK_TTL_MS,
+      }));
 
     if (!hasFreshNormalCheck) {
       const { data: profile } = await supabase
@@ -103,16 +111,21 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(homeUrl);
       }
 
-      if (!profile?.is_banned) {
-        supabaseResponse.cookies.set(
-          BAN_CHECK_COOKIE,
-          `${user.id}:${Date.now()}`,
-          {
-            httpOnly: true,
-            sameSite: "lax",
-            path: "/",
-          }
+      if (!profile?.is_banned && banCookieSecret) {
+        const signedToken = await signBanCheckToken(
+          user.id,
+          Date.now(),
+          banCookieSecret
         );
+        supabaseResponse.cookies.set(BAN_CHECK_COOKIE, signedToken, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure:
+            request.nextUrl.protocol === "https:" ||
+            process.env.NODE_ENV === "production",
+          maxAge: 60,
+          path: "/",
+        });
       }
     }
   } else if (isAdminRoute) {

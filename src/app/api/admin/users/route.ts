@@ -39,8 +39,9 @@ export async function GET() {
   ]);
 
   if (profilesRes.error) {
+    console.error("[api/admin/users GET] query error:", profilesRes.error.message);
     return NextResponse.json(
-      { ok: false, error: profilesRes.error.message },
+      { ok: false, error: "Không thể tải danh sách người dùng lúc này." },
       { status: 500 }
     );
   }

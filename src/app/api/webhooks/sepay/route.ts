@@ -6,6 +6,7 @@ import {
   computeSubscriptionWindow,
   evaluatePlanExpiry,
   extractPaymentRefFromTransferContent,
+  matchesConfiguredBankAccount,
   PLANS,
   shouldUpgradePlanTier,
   verifySepayAuthHeader,
@@ -60,6 +61,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, ignored: "outbound_transfer" });
   }
 
+  if (
+    !matchesConfiguredBankAccount(
+      payload.accountNumber,
+      process.env.NEXT_PUBLIC_VIETQR_ACCOUNT_NO
+    )
+  ) {
+    return NextResponse.json({ ok: true, ignored: "account_number_mismatch" });
+  }
+
   const paymentRef = extractPaymentRefFromTransferContent(
     payload.content ?? ""
   );
@@ -68,6 +78,23 @@ export async function POST(request: Request) {
       ok: true,
       ignored: "no_soisan_payment_ref_found",
     });
+  }
+
+  const providerTxId = String(payload.id ?? payload.referenceCode ?? "").trim();
+  if (providerTxId) {
+    const { data: existingTx } = await admin
+      .from("subscriptions")
+      .select("id, payment_ref")
+      .eq("provider_tx_id", providerTxId)
+      .maybeSingle();
+
+    if (existingTx) {
+      return NextResponse.json({
+        ok: true,
+        alreadyActivated: true,
+        paymentRef: existingTx.payment_ref ?? paymentRef,
+      });
+    }
   }
 
   const transferAmount = Number(payload.transferAmount ?? 0);
@@ -190,6 +217,36 @@ export async function POST(request: Request) {
     billingMonths,
   });
 
+  // Atomically claim the pending subscription FIRST (prevents duplicate activation / double-stacking under concurrent SePay retries!)
+  const { data: claimedSub, error: subUpdateErr } = await admin
+    .from("subscriptions")
+    .update({
+      status: "active",
+      provider_tx_id: providerTxId || null,
+      starts_at: now.toISOString(),
+      ends_at: window.endsAt.toISOString(),
+    })
+    .eq("id", sub.id)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
+
+  if (subUpdateErr) {
+    // Handle unique constraint collision on provider_tx_id cleanly as idempotent replay
+    if (subUpdateErr.code === "23505") {
+      return NextResponse.json({ ok: true, alreadyActivated: true, paymentRef });
+    }
+    console.error("[webhook/sepay] subscription claim failed:", subUpdateErr.message);
+    return NextResponse.json(
+      { ok: false, error: "Failed to activate subscription" },
+      { status: 500 }
+    );
+  }
+
+  if (!claimedSub) {
+    return NextResponse.json({ ok: true, alreadyActivated: true, paymentRef });
+  }
+
   // If upgrading from Pro -> Agency, mark old active Pro subscription as superseded ('expired') so its credit cannot be reused twice!
   if (
     planCode === "agency" &&
@@ -200,23 +257,6 @@ export async function POST(request: Request) {
       .from("subscriptions")
       .update({ status: "expired" })
       .eq("id", latestActiveProRes.data.id);
-  }
-
-  const { error: subUpdateErr } = await admin
-    .from("subscriptions")
-    .update({
-      status: "active",
-      provider_tx_id: String(payload.id ?? payload.referenceCode ?? ""),
-      starts_at: now.toISOString(),
-      ends_at: window.endsAt.toISOString(),
-    })
-    .eq("id", sub.id);
-
-  if (subUpdateErr) {
-    return NextResponse.json(
-      { ok: false, error: subUpdateErr.message },
-      { status: 500 }
-    );
   }
 
   const nextTier = shouldUpgradePlanTier(evalCurrent.effectiveTier, planCode)
@@ -236,8 +276,9 @@ export async function POST(request: Request) {
     .eq("id", sub.user_id);
 
   if (profileErr) {
+    console.error("[webhook/sepay] profile upgrade failed:", profileErr.message);
     return NextResponse.json(
-      { ok: false, error: profileErr.message },
+      { ok: false, error: "Failed to update account tier" },
       { status: 500 }
     );
   }

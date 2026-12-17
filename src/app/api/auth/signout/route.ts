@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { FRESH_AUTH_COOKIE_NAME } from "@/lib/auth/session-cookies";
-
-const BAN_CHECK_COOKIE = "soisan_mw_ok";
+import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
 
 /**
  * Server-side clean signout endpoint: revokes SSR Supabase session AND explicitly
@@ -14,18 +13,24 @@ export async function POST(request: NextRequest) {
     await supabase.auth.signOut().catch(() => undefined);
   }
 
+  const isSecure =
+    request.nextUrl.protocol === "https:" ||
+    process.env.NODE_ENV === "production";
+
   const res = NextResponse.json({ ok: true, signedOut: true });
-  res.cookies.delete(BAN_CHECK_COOKIE);
-  res.cookies.delete(FRESH_AUTH_COOKIE_NAME);
+  const expiredOpts = {
+    path: "/",
+    maxAge: 0,
+    sameSite: "lax" as const,
+    secure: isSecure,
+  };
+  res.cookies.set(BAN_CHECK_COOKIE, "", { ...expiredOpts, httpOnly: true });
+  res.cookies.set(FRESH_AUTH_COOKIE_NAME, "", expiredOpts);
 
   // Explicitly wipe any Supabase auth cookies (including chunked sb-*-auth-token.0/.1)
   for (const cookie of request.cookies.getAll()) {
     if (cookie.name.startsWith("sb-")) {
-      res.cookies.set(cookie.name, "", {
-        path: "/",
-        maxAge: 0,
-        sameSite: "lax",
-      });
+      res.cookies.set(cookie.name, "", expiredOpts);
     }
   }
 

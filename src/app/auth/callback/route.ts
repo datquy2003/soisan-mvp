@@ -2,15 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { FRESH_AUTH_COOKIE_NAME } from "@/lib/auth/session-cookies";
-
-const BAN_CHECK_COOKIE = "soisan_mw_ok";
-
-function sanitizeNextPath(rawNext: string | null): string {
-  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
-    return "/dashboard";
-  }
-  return rawNext;
-}
+import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
+import { sanitizeNextPath } from "@/lib/security/url-safety";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { resolveTrustedAppOrigin } from "@/lib/security/url-safety";
 
 // Lightweight per-IP rate limit (max 8 checks per 60s) to prevent automated enumeration
 const ipWindowMap = new Map<string, { count: number; resetAt: number }>();
@@ -114,11 +115,11 @@ export async function POST(request: Request) {
     );
   }
 
-  // 3. Account exists & is active -> send password reset link
-  const origin =
-    body.origin && body.origin.startsWith("http")
-      ? body.origin
-      : new URL(request.url).origin;
+  // 3. Account exists & is active -> send password reset link using strictly trusted server origin
+  const origin = resolveTrustedAppOrigin(
+    request.url,
+    process.env.NEXT_PUBLIC_SITE_URL
+  );
 
   const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
     profile.email,
@@ -128,8 +129,13 @@ export async function POST(request: Request) {
   );
 
   if (resetErr) {
+    console.error("[forgot-password] resetPasswordForEmail failed:", resetErr.message);
     return NextResponse.json(
-      { ok: false, error: resetErr.message },
+      {
+        ok: false,
+        error:
+          "Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau ít phút.",
+      },
       { status: 400 }
     );
   }

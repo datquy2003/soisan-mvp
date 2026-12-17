@@ -72,8 +72,9 @@ export async function GET() {
         migrationPending: true,
       });
     }
+    console.error("[api/support-reports GET] query error:", error.message);
     return NextResponse.json(
-      { ok: false, error: error.message },
+      { ok: false, error: "Không thể tải danh sách báo cáo lúc này." },
       { status: 500 }
     );
   }
@@ -141,11 +142,35 @@ export async function POST(request: Request) {
   }
 
   const admin = getSupabaseAdminClient();
-  const db = admin ?? supabase;
+  if (!admin) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Hệ thống báo cáo sự cố chưa được cấu hình đầy đủ.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .single();
+
+  if (profile?.is_banned) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Tài khoản đang bị cấm sử dụng, không thể gửi báo cáo.",
+      },
+      { status: 403 }
+    );
+  }
 
   // DB-backed anti-spam + duplicate submission check (survives serverless cold starts)
   const fifteenMinsAgoIso = new Date(Date.now() - 15 * 60_000).toISOString();
-  const { data: recentReports } = await db
+  const { data: recentReports } = await admin
     .from("support_reports")
     .select("id, title, description, created_at")
     .eq("user_id", user.id)
@@ -186,12 +211,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: profile } = await db
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-
   const insertPayload = {
     user_id: user.id,
     user_email: profile?.email ?? user.email ?? "",
@@ -209,7 +228,7 @@ export async function POST(request: Request) {
     status: "open",
   };
 
-  const { data: created, error: insertErr } = await db
+  const { data: created, error: insertErr } = await admin
     .from("support_reports")
     .insert(insertPayload)
     .select("*")
@@ -226,8 +245,9 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+    console.error("[api/support-reports POST] insert error:", insertErr.message);
     return NextResponse.json(
-      { ok: false, error: insertErr.message },
+      { ok: false, error: "Không thể gửi báo cáo lúc này. Vui lòng thử lại." },
       { status: 500 }
     );
   }

@@ -62,9 +62,24 @@ export async function POST(request: Request) {
   }
 
   const admin = getSupabaseAdminClient();
-  const authLookup = admin
-    ? await admin.auth.admin.getUserById(user.id)
-    : { data: { user } };
+  const db = admin ?? supabase;
+  const [{ data: profileStatus }, authLookup] = await Promise.all([
+    db.from("profiles").select("is_banned").eq("id", user.id).single(),
+    admin
+      ? admin.auth.admin.getUserById(user.id)
+      : Promise.resolve({ data: { user } }),
+  ]);
+
+  if (profileStatus?.is_banned) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Tài khoản đang bị cấm sử dụng, không thể đổi mật khẩu.",
+      },
+      { status: 403 }
+    );
+  }
+
   const authUser = authLookup.data?.user ?? user;
 
   const providers = extractAuthProviders({

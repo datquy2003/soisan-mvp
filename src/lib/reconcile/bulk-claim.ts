@@ -1,6 +1,7 @@
 import { formatVnd } from "@/lib/reconcile/engine";
 import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
 import { triggerBlobDownload } from "@/lib/files/mobile-file-io";
+import { sanitizeExcelText } from "@/lib/security/excel-safety";
 import type { FlagCode, Platform, ReconciledOrder } from "@/lib/reconcile/types";
 
 export const DEFAULT_CLAIMABLE_FLAG_CODES: FlagCode[] = [
@@ -104,18 +105,18 @@ export function buildBulkClaimRows(
     const statusKey = ticketStatusByOrderId?.[o.orderId] ?? "open";
     return {
       STT: idx + 1,
-      "Mã đơn hàng": o.orderId,
-      "Mã SKU": o.skuCode,
-      "Tên sản phẩm": o.productName,
-      "Ngày đặt": o.orderDate || "N/A",
-      "Ngày quyết toán": o.settlementDate || "N/A",
-      "Trạng thái đơn": o.rawStatus,
+      "Mã đơn hàng": sanitizeExcelText(o.orderId),
+      "Mã SKU": sanitizeExcelText(o.skuCode),
+      "Tên sản phẩm": sanitizeExcelText(o.productName),
+      "Ngày đặt": sanitizeExcelText(o.orderDate || "N/A"),
+      "Ngày quyết toán": sanitizeExcelText(o.settlementDate || "N/A"),
+      "Trạng thái đơn": sanitizeExcelText(o.rawStatus),
       GMV: o.gmv,
       "Tổng phí sàn + Aff": o.totalFeesWithAffiliate,
       "Chênh lệch ship": o.shippingDiff,
       "Thực nhận về ví": o.netPayout,
       "Ước tính lệch / Cần đòi": o.estimatedLeakAmount,
-      "Lý do Cờ Đỏ": o.flags.map((f) => f.title).join("; "),
+      "Lý do Cờ Đỏ": sanitizeExcelText(o.flags.map((f) => f.title).join("; ")),
       "Trạng thái Ticket": TICKET_STATUS_META[statusKey].label,
     };
   });

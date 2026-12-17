@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
 import { addExactMonths, BILLING_CYCLES, PLANS } from "@/lib/payments/vietqr";
+import { isValidUuid } from "@/lib/security/url-safety";
 import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
 interface AdminUpdateUserPayload {
@@ -20,6 +21,12 @@ export async function PATCH(
   if (!guard.ok) return guard.response;
 
   const { userId } = await context.params;
+  if (!isValidUuid(userId)) {
+    return NextResponse.json(
+      { ok: false, error: "Mã người dùng không hợp lệ." },
+      { status: 400 }
+    );
+  }
   const { admin, currentUserId } = guard;
 
   let body: AdminUpdateUserPayload;
@@ -103,10 +110,11 @@ export async function PATCH(
       ban_duration: body.isBanned ? "876000h" : "none",
     });
     if (authBanErr) {
+      console.error("[api/admin/users PATCH] auth ban error:", authBanErr.message);
       return NextResponse.json(
         {
           ok: false,
-          error: `Lỗi cập nhật trạng thái Auth: ${authBanErr.message}`,
+          error: "Lỗi cập nhật trạng thái khóa tài khoản. Vui lòng thử lại.",
         },
         { status: 500 }
       );
@@ -132,8 +140,9 @@ export async function PATCH(
     .single();
 
   if (error) {
+    console.error("[api/admin/users PATCH] update error:", error.message);
     return NextResponse.json(
-      { ok: false, error: error.message },
+      { ok: false, error: "Không thể cập nhật tài khoản người dùng lúc này." },
       { status: 500 }
     );
   }
@@ -167,6 +176,12 @@ export async function DELETE(
   if (!guard.ok) return guard.response;
 
   const { userId } = await context.params;
+  if (!isValidUuid(userId)) {
+    return NextResponse.json(
+      { ok: false, error: "Mã người dùng cần xóa không hợp lệ." },
+      { status: 400 }
+    );
+  }
   const { admin, currentUserId } = guard;
 
   if (userId === currentUserId) {
@@ -182,8 +197,9 @@ export async function DELETE(
   // Deleting from auth.users cascades cleanly to profiles, shops, sku_costs, audit_sessions, reconciled_orders, subscriptions
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) {
+    console.error("[api/admin/users DELETE] deleteUser error:", error.message);
     return NextResponse.json(
-      { ok: false, error: `Không thể xóa người dùng: ${error.message}` },
+      { ok: false, error: "Không thể xóa tài khoản người dùng lúc này." },
       { status: 500 }
     );
   }

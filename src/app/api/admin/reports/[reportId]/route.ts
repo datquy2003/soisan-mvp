@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
+import { isValidUuid } from "@/lib/security/url-safety";
 import {
   type SupportReportStatus,
   VALID_SUPPORT_STATUSES,
@@ -13,9 +14,9 @@ export async function PATCH(
   if (!guard.ok) return guard.response;
 
   const { reportId } = await context.params;
-  if (!reportId) {
+  if (!isValidUuid(reportId)) {
     return NextResponse.json(
-      { ok: false, error: "Thiếu mã báo cáo." },
+      { ok: false, error: "Mã báo cáo không hợp lệ." },
       { status: 400 }
     );
   }
@@ -67,9 +68,12 @@ export async function PATCH(
     .single();
 
   if (error || !data) {
+    if (error) {
+      console.error("[api/admin/reports PATCH] update error:", error.message);
+    }
     return NextResponse.json(
-      { ok: false, error: error?.message ?? "Không tìm thấy báo cáo sự cố." },
-      { status: 500 }
+      { ok: false, error: "Không tìm thấy hoặc không thể cập nhật báo cáo sự cố." },
+      { status: error ? 500 : 404 }
     );
   }
 
@@ -84,9 +88,9 @@ export async function DELETE(
   if (!guard.ok) return guard.response;
 
   const { reportId } = await context.params;
-  if (!reportId) {
+  if (!isValidUuid(reportId)) {
     return NextResponse.json(
-      { ok: false, error: "Thiếu mã báo cáo cần xóa." },
+      { ok: false, error: "Mã báo cáo cần xóa không hợp lệ." },
       { status: 400 }
     );
   }
@@ -97,8 +101,9 @@ export async function DELETE(
     .eq("id", reportId);
 
   if (error) {
+    console.error("[api/admin/reports DELETE] delete error:", error.message);
     return NextResponse.json(
-      { ok: false, error: error.message },
+      { ok: false, error: "Không thể xóa báo cáo sự cố lúc này." },
       { status: 500 }
     );
   }
