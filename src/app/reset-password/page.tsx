@@ -24,6 +24,10 @@ export default function ResetPasswordPage() {
       setError("Mật khẩu mới cần tối thiểu 6 ký tự.");
       return;
     }
+    if (password.length > 128) {
+      setError("Mật khẩu mới tối đa 128 ký tự.");
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp.");
       return;
@@ -46,11 +50,14 @@ export default function ResetPasswordPage() {
         router.refresh();
       }, 1800);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Liên kết đặt lại mật khẩu đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu gửi lại email."
-      );
+      const msg = err instanceof Error ? err.message.toLowerCase() : "";
+      if (msg.includes("different from the old password")) {
+        setError("Mật khẩu mới phải khác với mật khẩu cũ của bạn.");
+      } else {
+        setError(
+          "Liên kết đặt lại mật khẩu đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu gửi lại email."
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -95,6 +102,7 @@ export default function ResetPasswordPage() {
                     type="password"
                     required
                     minLength={6}
+                    maxLength={128}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Tối thiểu 6 ký tự"
@@ -113,6 +121,7 @@ export default function ResetPasswordPage() {
                     type="password"
                     required
                     minLength={6}
+                    maxLength={128}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Nhập lại giống mật khẩu trên"

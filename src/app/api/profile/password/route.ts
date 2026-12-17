@@ -3,8 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { extractAuthProviders } from "@/lib/auth/account-status";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 
 export async function POST(request: Request) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(

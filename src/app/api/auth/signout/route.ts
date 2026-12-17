@@ -2,12 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { FRESH_AUTH_COOKIE_NAME } from "@/lib/auth/session-cookies";
 import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 
 /**
  * Server-side clean signout endpoint: revokes SSR Supabase session AND explicitly
  * deletes every sb-* auth cookie + middleware cache cookies so zero auth cookies remain.
  */
 export async function POST(request: NextRequest) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const supabase = await getSupabaseServerClient();
   if (supabase) {
     await supabase.auth.signOut().catch(() => undefined);

@@ -16,6 +16,12 @@ import type {
   ParsedSheetPreview,
   Platform,
 } from "@/lib/reconcile/types";
+import {
+  assertExcelBufferSize,
+  assertExcelRowCount,
+  isDangerousObjectKey,
+  sanitizeExcelHeaderKey,
+} from "@/lib/security/excel-safety";
 
 export function normalizeHeaderText(input: unknown): string {
   return String(input ?? "")
@@ -230,6 +236,7 @@ export function parseExcelWorkbook(
   preferredPlatform?: Platform,
   explicitSheetName?: string
 ): ParsedSheetPreview {
+  assertExcelBufferSize(data);
   const isCsv = fileName.trim().toLowerCase().endsWith(".csv");
   const workbook = XLSX.read(data, {
     type: "array",
@@ -247,6 +254,7 @@ export function parseExcelWorkbook(
     defval: "",
     blankrows: true,
   });
+  assertExcelRowCount(matrix.length);
 
   // Scan up to 25 rows to locate the true header row (Shopee has 4-6 metadata rows on top)
   let bestRowIdx = 0;
@@ -299,14 +307,16 @@ export function parseExcelWorkbook(
 
   const headerRow = (matrix[bestRowIdx] || []).map((c, idx) => {
     const text = String(c ?? "").trim();
-    return text || `Cột ${indexToExcelColumnLetter(idx)} (trống tiêu đề)`;
+    const fallback = `Cột ${indexToExcelColumnLetter(idx)} (trống tiêu đề)`;
+    return sanitizeExcelHeaderKey(text, fallback);
   });
 
-  // Deduplicate identical header names safely
-  const seenCount: Record<string, number> = {};
+  // Deduplicate identical header names safely using Map (immune to Object.prototype collisions like 'toString')
+  const seenCount = new Map<string, number>();
   const headers = headerRow.map((h) => {
-    seenCount[h] = (seenCount[h] || 0) + 1;
-    return seenCount[h] > 1 ? `${h} (${seenCount[h]})` : h;
+    const next = (seenCount.get(h) ?? 0) + 1;
+    seenCount.set(h, next);
+    return next > 1 ? `${h} (${next})` : h;
   });
 
   const rawRows: Record<string, unknown>[] = [];
@@ -317,7 +327,7 @@ export function parseExcelWorkbook(
     );
     if (!hasAnyValue) continue;
 
-    const obj: Record<string, unknown> = {};
+    const obj = Object.create(null) as Record<string, unknown>;
     headers.forEach((h, idx) => {
       obj[h] = rowArr[idx] ?? "";
     });
@@ -487,6 +497,7 @@ export function parseSkuCogsFile(
   data: ArrayBuffer | Uint8Array,
   fileName = ""
 ): Record<string, number> {
+  assertExcelBufferSize(data);
   const isCsv = fileName.trim().toLowerCase().endsWith(".csv");
   const workbook = XLSX.read(data, {
     type: "array",
@@ -497,6 +508,7 @@ export function parseSkuCogsFile(
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
     defval: "",
   });
+  assertExcelRowCount(rows.length);
 
   const result: Record<string, number> = {};
   if (rows.length === 0) return result;
@@ -524,7 +536,7 @@ export function parseSkuCogsFile(
   for (const row of rows) {
     const sku = String(row[skuKey] ?? "").trim();
     const cost = Math.max(0, parseVndNumber(row[costKey]));
-    if (sku) {
+    if (sku && !isDangerousObjectKey(sku)) {
       result[sku] = cost;
     }
   }

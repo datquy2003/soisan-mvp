@@ -8,6 +8,7 @@ import {
   sanitizeShopUrl,
   validateAvatarUrl,
 } from "@/lib/profile/validation";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 
 export async function GET() {
   const supabase = await getSupabaseServerClient();
@@ -98,6 +99,9 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(

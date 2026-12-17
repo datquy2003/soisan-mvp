@@ -15,7 +15,20 @@ import {
   sanitizeNextPath,
   toSafeExternalHttpUrl,
 } from "@/lib/security/url-safety";
-import { sanitizeExcelText } from "@/lib/security/excel-safety";
+import {
+  assertExcelBufferSize,
+  assertExcelRowCount,
+  isDangerousObjectKey,
+  sanitizeExcelHeaderKey,
+  sanitizeExcelText,
+} from "@/lib/security/excel-safety";
+import {
+  createBoundedRateLimiter,
+  getTrustedClientIp,
+  validateAndNormalizeEmail,
+  verifySameOriginRequest,
+} from "@/lib/security/request-guards";
+import { parseExcelWorkbook, parseSkuCogsFile } from "@/lib/parsers/common";
 import {
   generatePaymentRef,
   matchesConfiguredBankAccount,
@@ -279,5 +292,136 @@ describe("Payment Security Helpers", () => {
     // Placeholder or omitted config stays safe/permissive
     expect(matchesConfiguredBankAccount("9999999999", "0123456789")).toBe(true);
     expect(matchesConfiguredBankAccount(undefined, "0987654321")).toBe(true);
+  });
+});
+
+describe("CSRF Origin / Fetch-Metadata Guard", () => {
+  it("allows same-origin requests and blocks cross-site / mismatched Origin requests", () => {
+    const sameOriginReq = new Request(
+      "https://soisan-mvp.vercel.app/api/profile",
+      {
+        method: "PATCH",
+        headers: {
+          Origin: "https://soisan-mvp.vercel.app",
+          "Sec-Fetch-Site": "same-origin",
+        },
+      }
+    );
+    expect(verifySameOriginRequest(sameOriginReq).ok).toBe(true);
+
+    const crossOriginReq = new Request(
+      "https://soisan-mvp.vercel.app/api/profile",
+      {
+        method: "PATCH",
+        headers: {
+          Origin: "https://evil-phishing.example",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      }
+    );
+    expect(verifySameOriginRequest(crossOriginReq).ok).toBe(false);
+
+    const badRefererReq = new Request(
+      "https://soisan-mvp.vercel.app/api/admin/users/11111111-2222-4333-8444-555555555555",
+      {
+        method: "DELETE",
+        headers: {
+          Referer: "https://evil-site.com/attack.html",
+        },
+      }
+    );
+    expect(verifySameOriginRequest(badRefererReq).ok).toBe(false);
+  });
+});
+
+describe("PostgREST ILIKE Wildcard Injection Defense & Bounded Rate Limiter", () => {
+  it("rejects wildcard % payloads and escapes valid underscore emails safely", () => {
+    expect(validateAndNormalizeEmail("%@gmail.com").ok).toBe(false);
+    expect(validateAndNormalizeEmail("le%@gmail.com").ok).toBe(false);
+    expect(validateAndNormalizeEmail("admin*@gmail.com").ok).toBe(false);
+    expect(validateAndNormalizeEmail("not-an-email").ok).toBe(false);
+
+    const validWithUnderscore = validateAndNormalizeEmail("My_Shop.1@Gmail.com");
+    expect(validWithUnderscore).toEqual({
+      ok: true,
+      email: "my_shop.1@gmail.com",
+      ilikePattern: "my\\_shop.1@gmail.com",
+    });
+  });
+
+  it("extracts trusted Vercel IP header over client-spoofable x-forwarded-for", () => {
+    const req = new Request("https://soisan-mvp.vercel.app/api/auth/account-check", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4",
+        "x-vercel-forwarded-for": "203.0.113.42, 10.0.0.1",
+      },
+    });
+    expect(getTrustedClientIp(req)).toBe("203.0.113.42");
+  });
+
+  it("enforces request limits and bounds in-memory map size cleanly", () => {
+    const limiter = createBoundedRateLimiter({
+      maxRequests: 2,
+      windowMs: 1_000,
+      maxEntries: 3,
+    });
+    const t0 = 10_000;
+    expect(limiter.check("ip1", t0)).toBe(true);
+    expect(limiter.check("ip1", t0 + 10)).toBe(true);
+    expect(limiter.check("ip1", t0 + 20)).toBe(false); // 3rd request blocked
+    expect(limiter.check("ip1", t0 + 1_001)).toBe(true); // Window expired
+
+    limiter.check("ip2", t0 + 1_002);
+    limiter.check("ip3", t0 + 1_003);
+    limiter.check("ip4", t0 + 1_004);
+    expect(limiter.size()).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("Excel Parser Prototype Safety & DoS Limits", () => {
+  it("guards against dangerous prototype keys and oversized buffers/rows", () => {
+    expect(isDangerousObjectKey("__proto__")).toBe(true);
+    expect(isDangerousObjectKey("constructor")).toBe(true);
+    expect(isDangerousObjectKey("prototype")).toBe(true);
+    expect(isDangerousObjectKey("SKU-001")).toBe(false);
+
+    expect(sanitizeExcelHeaderKey("__proto__", "Cột A")).toBe("Cột A (__proto__)");
+    expect(() => assertExcelBufferSize(new Uint8Array(1024), 512)).toThrow(
+      /vượt quá giới hạn dung lượng/
+    );
+    expect(() => assertExcelRowCount(100_001)).toThrow(/quá nhiều dòng/);
+  });
+
+  it("parses spreadsheets with 'toString' / '__proto__' headers or SKU names without corrupting objects", () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Mã đơn hàng", "toString", "__proto__", "Tổng tiền thực nhận"],
+      ["ORD-1", "val1", "val2", 150000],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Income");
+    const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const preview = parseExcelWorkbook(new Uint8Array(bytes), "proto_test.xlsx", "shopee");
+    expect(preview.headers).toContain("toString");
+    expect(preview.headers).not.toContain("__proto__");
+    expect(Object.getPrototypeOf(preview.rawRows[0])).toBeNull();
+    expect(preview.rawRows[0]["toString"]).toBe("val1");
+
+    const cogsWb = XLSX.utils.book_new();
+    const cogsWs = XLSX.utils.aoa_to_sheet([
+      ["Mã SKU", "Giá vốn"],
+      ["__proto__", 99999],
+      ["constructor", 88888],
+      ["AO-THUN-01", 45000],
+    ]);
+    XLSX.utils.book_append_sheet(cogsWb, cogsWs, "COGS");
+    const cogsBytes = XLSX.write(cogsWb, {
+      type: "array",
+      bookType: "xlsx",
+    }) as ArrayBuffer;
+    const cogs = parseSkuCogsFile(new Uint8Array(cogsBytes), "cogs.xlsx");
+    expect(Object.prototype.hasOwnProperty.call(cogs, "__proto__")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(cogs, "constructor")).toBe(false);
+    expect(cogs["AO-THUN-01"]).toBe(45000);
   });
 });

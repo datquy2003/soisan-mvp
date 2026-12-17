@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
 import { addExactMonths, BILLING_CYCLES, PLANS } from "@/lib/payments/vietqr";
 import { isValidUuid } from "@/lib/security/url-safety";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
+
+const MAX_TEST_EXPIRE_MINUTES = 10_080; // Max 7 days for QA expiry tests
 
 interface AdminUpdateUserPayload {
   planTier?: PlanTier;
@@ -17,6 +20,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ userId: string }> }
 ) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const guard = await requireSuperadmin();
   if (!guard.ok) return guard.response;
 
@@ -64,10 +70,21 @@ export async function PATCH(
     if (body.planTier === "free") {
       updateFields.plan_started_at = null;
       updateFields.plan_expires_at = null;
-    } else if (
-      typeof body.testExpireMinutes === "number" &&
-      body.testExpireMinutes > 0
-    ) {
+    } else if (body.testExpireMinutes !== undefined) {
+      if (
+        typeof body.testExpireMinutes !== "number" ||
+        !Number.isFinite(body.testExpireMinutes) ||
+        body.testExpireMinutes <= 0 ||
+        body.testExpireMinutes > MAX_TEST_EXPIRE_MINUTES
+      ) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Thời gian test hết hạn phải nằm trong khoảng 1 đến ${MAX_TEST_EXPIRE_MINUTES} phút.`,
+          },
+          { status: 400 }
+        );
+      }
       const now = new Date();
       updateFields.plan_started_at = now.toISOString();
       updateFields.plan_expires_at = new Date(
@@ -169,9 +186,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ userId: string }> }
 ) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const guard = await requireSuperadmin();
   if (!guard.ok) return guard.response;
 

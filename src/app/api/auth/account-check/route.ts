@@ -4,27 +4,26 @@ import {
   classifyAccountAuthState,
   extractAuthProviders,
 } from "@/lib/auth/account-status";
+import {
+  createBoundedRateLimiter,
+  getTrustedClientIp,
+  rejectCrossOriginRequest,
+  validateAndNormalizeEmail,
+} from "@/lib/security/request-guards";
 
-// Per-IP lightweight rate limit (max 15 checks per 60s) to deter abuse
-const ipWindowMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = ipWindowMap.get(ip);
-  if (!entry || now > entry.resetAt) {
-    ipWindowMap.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= 15) return false;
-  entry.count += 1;
-  return true;
-}
+// Bounded per-IP rate limit (max 15 checks per 60s) to deter abuse
+const ipRateLimiter = createBoundedRateLimiter({
+  maxRequests: 15,
+  windowMs: 60_000,
+});
 
 export async function POST(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for") ?? "local";
-  const clientIp = forwarded.split(",")[0].trim() || "local";
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
 
-  if (!checkRateLimit(clientIp)) {
+  const clientIp = getTrustedClientIp(request);
+
+  if (!ipRateLimiter.check(clientIp)) {
     return NextResponse.json(
       {
         ok: false,
@@ -52,19 +51,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const email = (body.email ?? "").trim().toLowerCase();
-  if (!email || !email.includes("@")) {
+  const emailCheck = validateAndNormalizeEmail(body.email);
+  if (!emailCheck.ok) {
     return NextResponse.json(
-      { ok: false, error: "Vui lòng nhập địa chỉ email hợp lệ." },
+      { ok: false, error: emailCheck.error },
       { status: 400 }
     );
   }
 
-  // O(1) indexed lookup in profiles table (every auth.users signup inserts a matching profile row)
-  const { data: profile, error: profErr } = await admin
+  // O(1) indexed lookup in profiles table with wildcard-escaped ILIKE + strict exact-match check
+  const { data: matchedProfile, error: profErr } = await admin
     .from("profiles")
     .select("id, email, is_banned")
-    .ilike("email", email)
+    .ilike("email", emailCheck.ilikePattern)
     .maybeSingle();
 
   if (profErr) {
@@ -73,6 +72,12 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+
+  const profile =
+    matchedProfile &&
+    String(matchedProfile.email ?? "").trim().toLowerCase() === emailCheck.email
+      ? matchedProfile
+      : null;
 
   if (!profile) {
     return NextResponse.json({

@@ -196,13 +196,17 @@ export async function POST(request: Request) {
       ? authoritativeQuote.finalTotalVnd
       : Math.max(Number(sub.amount_vnd), authoritativeQuote.finalTotalVnd);
 
-  if (transferAmount < expectedAmount) {
+  if (
+    !Number.isFinite(transferAmount) ||
+    transferAmount <= 0 ||
+    transferAmount < expectedAmount
+  ) {
     return NextResponse.json(
       {
         ok: false,
         error: "Insufficient transfer amount",
         expectedAmount,
-        transferAmount,
+        transferAmount: Number.isFinite(transferAmount) ? transferAmount : 0,
       },
       { status: 422 }
     );
@@ -277,6 +281,17 @@ export async function POST(request: Request) {
 
   if (profileErr) {
     console.error("[webhook/sepay] profile upgrade failed:", profileErr.message);
+    // Roll back claimed subscription to 'pending' so SePay webhook retries can recover cleanly
+    await admin
+      .from("subscriptions")
+      .update({
+        status: "pending",
+        provider_tx_id: null,
+        starts_at: null,
+        ends_at: null,
+      })
+      .eq("id", sub.id)
+      .eq("status", "active");
     return NextResponse.json(
       { ok: false, error: "Failed to update account tier" },
       { status: 500 }

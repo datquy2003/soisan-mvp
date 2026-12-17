@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import type { PlanTier } from "@/lib/db/types";
 
 /**
  * Synchronizes expired subscriptions back to Free tier in PostgreSQL accurately to the second.
  */
-export async function POST() {
+export async function POST(request: Request) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const supabase = await getSupabaseServerClient();
   const admin = getSupabaseAdminClient();
   if (!supabase || !admin) {

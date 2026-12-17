@@ -1,6 +1,15 @@
 const FORMULA_PREFIX_PATTERN = /^[\t\r\n ]*[=+\-@]/;
 const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
+export const MAX_EXCEL_FILE_BYTES = 25 * 1024 * 1024; // 25 MB safety cap
+export const MAX_EXCEL_ROWS = 100_000; // 100,000 rows safety cap
+
+const DANGEROUS_OBJECT_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
 /**
  * Neutralizes Excel / Spreadsheet Formula Injection (CWE-1236) on untrusted string cells
  * (e.g. product names, order IDs, SKU codes, filenames, shop names, brand names).
@@ -16,4 +25,53 @@ export function sanitizeExcelText(value: string | null | undefined): string {
     return `'${cleaned}`;
   }
   return cleaned;
+}
+
+export function isDangerousObjectKey(key: string): boolean {
+  return DANGEROUS_OBJECT_KEYS.has(key);
+}
+
+/**
+ * Guards against prototype-polluting or Object.prototype colliding Excel column headers.
+ */
+export function sanitizeExcelHeaderKey(
+  rawHeader: string,
+  fallbackPrefix: string
+): string {
+  const trimmed = rawHeader.trim();
+  if (!trimmed) return fallbackPrefix;
+  if (isDangerousObjectKey(trimmed)) {
+    return `${fallbackPrefix} (${trimmed})`;
+  }
+  return trimmed;
+}
+
+/**
+ * Rejects oversized Excel/CSV buffers before passing them to SheetJS to prevent client OOM / zip-bomb freezes.
+ */
+export function assertExcelBufferSize(
+  data: ArrayBuffer | Uint8Array,
+  maxBytes: number = MAX_EXCEL_FILE_BYTES
+): void {
+  const size = data.byteLength;
+  if (size > maxBytes) {
+    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    throw new Error(
+      `File Excel vượt quá giới hạn dung lượng an toàn (tối đa ${maxMb} MB). Vui lòng chia nhỏ kỳ dữ liệu hoặc xuất theo tháng.`
+    );
+  }
+}
+
+/**
+ * Rejects spreadsheets exceeding the safe row cap to keep browser reconciliation responsive.
+ */
+export function assertExcelRowCount(
+  rowCount: number,
+  maxRows: number = MAX_EXCEL_ROWS
+): void {
+  if (rowCount > maxRows) {
+    throw new Error(
+      `File Excel có quá nhiều dòng dữ liệu (tối đa ${maxRows.toLocaleString("vi-VN")} dòng/file). Vui lòng tách nhỏ theo tháng để xử lý mượt mà hơn.`
+    );
+  }
 }

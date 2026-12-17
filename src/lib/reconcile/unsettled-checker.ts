@@ -4,6 +4,10 @@ import {
   parseDateString,
   parseVndNumber,
 } from "@/lib/parsers/common";
+import {
+  assertExcelBufferSize,
+  assertExcelRowCount,
+} from "@/lib/security/excel-safety";
 import type {
   Platform,
   UnsettledCrossCheckResult,
@@ -129,6 +133,7 @@ export function analyzeUnsettledOrders(params: {
     referenceDateIso,
   } = params;
 
+  assertExcelBufferSize(orderReportData);
   const isCsv = fileName.trim().toLowerCase().endsWith(".csv");
   const wb = XLSX.read(orderReportData, {
     type: "array",
@@ -142,6 +147,7 @@ export function analyzeUnsettledOrders(params: {
     defval: "",
     blankrows: true,
   });
+  assertExcelRowCount(matrix.length);
 
   // Detect header row within first 20 rows
   let headerIdx = 0;

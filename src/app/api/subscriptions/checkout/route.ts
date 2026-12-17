@@ -9,6 +9,7 @@ import {
   generatePaymentRef,
   PLANS,
 } from "@/lib/payments/vietqr";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import type {
   BillingCycleMonths,
   PaidPlanCode,
@@ -112,6 +113,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const supabase = await getSupabaseServerClient();
   const admin = getSupabaseAdminClient();
   if (!supabase || !admin) {

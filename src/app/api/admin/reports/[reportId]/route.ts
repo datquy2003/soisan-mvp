@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
 import { isValidUuid } from "@/lib/security/url-safety";
+import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import {
   type SupportReportStatus,
   VALID_SUPPORT_STATUSES,
@@ -10,6 +11,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ reportId: string }> }
 ) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const guard = await requireSuperadmin();
   if (!guard.ok) return guard.response;
 
@@ -81,9 +85,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ reportId: string }> }
 ) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const guard = await requireSuperadmin();
   if (!guard.ok) return guard.response;
 

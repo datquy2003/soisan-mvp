@@ -345,7 +345,6 @@ export default function LoginPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: trimmedEmail,
-            origin: window.location.origin,
           }),
         });
         const payload = (await res.json()) as {

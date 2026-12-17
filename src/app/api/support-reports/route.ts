@@ -3,22 +3,17 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { validateSupportReportInput } from "@/lib/profile/validation";
 import { isDuplicateReportSubmission } from "@/lib/support/inbox-helpers";
+import {
+  createBoundedRateLimiter,
+  rejectCrossOriginRequest,
+} from "@/lib/security/request-guards";
 import type { SupportReportRecord } from "@/lib/db/types";
 
-// Lightweight per-user anti-spam limit: max 5 reports per 15 minutes
-const userRateMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkUserReportRate(userId: string): boolean {
-  const now = Date.now();
-  const entry = userRateMap.get(userId);
-  if (!entry || now > entry.resetAt) {
-    userRateMap.set(userId, { count: 1, resetAt: now + 15 * 60_000 });
-    return true;
-  }
-  if (entry.count >= 5) return false;
-  entry.count += 1;
-  return true;
-}
+// Bounded per-user anti-spam limit: max 5 reports per 15 minutes (paired with DB check below)
+const userReportLimiter = createBoundedRateLimiter({
+  maxRequests: 5,
+  windowMs: 15 * 60_000,
+});
 
 function mapReportRow(row: Record<string, unknown>): SupportReportRecord {
   return {
@@ -88,6 +83,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
+
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
@@ -107,7 +105,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!checkUserReportRate(user.id)) {
+  if (!userReportLimiter.check(user.id)) {
     return NextResponse.json(
       {
         ok: false,

@@ -2,27 +2,26 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveTrustedAppOrigin } from "@/lib/security/url-safety";
+import {
+  createBoundedRateLimiter,
+  getTrustedClientIp,
+  rejectCrossOriginRequest,
+  validateAndNormalizeEmail,
+} from "@/lib/security/request-guards";
 
-// Lightweight per-IP rate limit (max 8 checks per 60s) to prevent automated enumeration
-const ipWindowMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = ipWindowMap.get(ip);
-  if (!entry || now > entry.resetAt) {
-    ipWindowMap.set(ip, { count: 1, resetAt: now + 60_000 });
-    return true;
-  }
-  if (entry.count >= 8) return false;
-  entry.count += 1;
-  return true;
-}
+// Bounded per-IP rate limit (max 8 checks per 60s) to deter abuse
+const ipRateLimiter = createBoundedRateLimiter({
+  maxRequests: 8,
+  windowMs: 60_000,
+});
 
 export async function POST(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for") ?? "local";
-  const clientIp = forwarded.split(",")[0].trim() || "local";
+  const csrfDenied = rejectCrossOriginRequest(request);
+  if (csrfDenied) return csrfDenied;
 
-  if (!checkRateLimit(clientIp)) {
+  const clientIp = getTrustedClientIp(request);
+
+  if (!ipRateLimiter.check(clientIp)) {
     return NextResponse.json(
       {
         ok: false,
@@ -42,9 +41,9 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { email?: string; origin?: string };
+  let body: { email?: string };
   try {
-    body = (await request.json()) as { email?: string; origin?: string };
+    body = (await request.json()) as { email?: string };
   } catch {
     return NextResponse.json(
       { ok: false, error: "Yêu cầu không hợp lệ." },
@@ -52,27 +51,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const email = (body.email ?? "").trim().toLowerCase();
-  if (!email || !email.includes("@")) {
+  const emailCheck = validateAndNormalizeEmail(body.email);
+  if (!emailCheck.ok) {
     return NextResponse.json(
-      { ok: false, error: "Vui lòng nhập địa chỉ email hợp lệ." },
+      { ok: false, error: emailCheck.error },
       { status: 400 }
     );
   }
 
-  // 1. Check if account exists in profiles (case-insensitive)
+  // 1. Check if account exists in profiles (wildcard-escaped ILIKE + strict exact-match verification)
   let profile: { id: string; email: string; is_banned?: boolean } | null = null;
   const { data: fullProfile, error: lookupErr } = await admin
     .from("profiles")
     .select("id, email, is_banned")
-    .ilike("email", email)
+    .ilike("email", emailCheck.ilikePattern)
     .maybeSingle();
 
   if (lookupErr && lookupErr.message.includes("is_banned")) {
     const { data: fallbackProfile, error: fallbackErr } = await admin
       .from("profiles")
       .select("id, email")
-      .ilike("email", email)
+      .ilike("email", emailCheck.ilikePattern)
       .maybeSingle();
     if (fallbackErr) {
       return NextResponse.json(
@@ -88,6 +87,13 @@ export async function POST(request: Request) {
     );
   } else {
     profile = fullProfile;
+  }
+
+  if (
+    profile &&
+    String(profile.email ?? "").trim().toLowerCase() !== emailCheck.email
+  ) {
+    profile = null;
   }
 
   if (!profile) {
