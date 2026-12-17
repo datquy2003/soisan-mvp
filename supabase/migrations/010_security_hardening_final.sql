@@ -17,6 +17,10 @@ as $$
   );
 $$;
 
+-- Chỉ cho phép trigger/postgres nội bộ gọi is_profile_banned, không lộ qua PostgREST RPC cho anon/authenticated
+revoke all on function public.is_profile_banned(uuid) from public, anon, authenticated;
+grant execute on function public.is_profile_banned(uuid) to service_role;
+
 -- =========================================================================
 -- 2. Siết enforce_session_quota: gói Free tối đa 2 kỳ & tối đa 50 đơn/kỳ
 -- =========================================================================
