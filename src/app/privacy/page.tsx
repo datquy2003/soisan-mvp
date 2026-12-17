@@ -10,6 +10,10 @@ export const metadata = {
 };
 
 export default function PrivacyPolicyPage() {
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://soisan-mvp.vercel.app"
+  ).replace(/\/+$/, "");
+
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader />
@@ -36,7 +40,7 @@ export default function PrivacyPolicyPage() {
             <p className="mt-1 text-xs text-slate-500">
               Cập nhật lần cuối: 05/12/2026 • Áp dụng cho website{" "}
               <span className="font-semibold text-slate-700">
-                https://soisan-mvp.vercel.app
+                {siteUrl}
               </span>
             </p>
           </div>

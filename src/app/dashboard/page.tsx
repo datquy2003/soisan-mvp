@@ -124,6 +124,7 @@ export default function DashboardPage() {
   const [brandInput, setBrandInput] = useState("");
   const [savingBrand, setSavingBrand] = useState(false);
   const [brandSavedMsg, setBrandSavedMsg] = useState<string | null>(null);
+  const [brandError, setBrandError] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
   // Recovered ROI Tracker, History Search, Inline Rename, Bulk Delete, 2-Period Comparison
@@ -341,6 +342,7 @@ export default function DashboardPage() {
   };
 
   const handleDeleteShop = async (id: string) => {
+    setShopError(null);
     if (editingShopId === id) {
       setEditingShopId(null);
       setEditShopError(null);
@@ -348,11 +350,17 @@ export default function DashboardPage() {
     if (newlyCreatedShop?.id === id) {
       setNewlyCreatedShop(null);
     }
-    await deleteShop(id);
-    if (selectedShopFilter === id) {
-      setSelectedShopFilter("ALL");
+    try {
+      await deleteShop(id);
+      if (selectedShopFilter === id) {
+        setSelectedShopFilter("ALL");
+      }
+      await refreshData(true);
+    } catch (err) {
+      setShopError(
+        err instanceof Error ? err.message : "Không thể xóa gian hàng lúc này."
+      );
     }
-    await refreshData(true);
   };
 
   const handleShopsPageChange = (nextPage: number) => {
@@ -443,15 +451,27 @@ export default function DashboardPage() {
 
   const handleSaveBrand = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmed = brandInput.trim();
+    if (trimmed.length > 120) {
+      setBrandError("Tên thương hiệu White-label tối đa 120 ký tự.");
+      return;
+    }
     setSavingBrand(true);
     setBrandSavedMsg(null);
+    setBrandError(null);
     try {
-      await updateAgencyBrandName(brandInput);
+      await updateAgencyBrandName(trimmed);
       setProfile((prev) =>
-        prev ? { ...prev, agencyBrandName: brandInput.trim() } : prev
+        prev ? { ...prev, agencyBrandName: trimmed } : prev
       );
       setBrandSavedMsg("Đã lưu tên thương hiệu in lên file Excel!");
       setTimeout(() => setBrandSavedMsg(null), 2500);
+    } catch (err) {
+      setBrandError(
+        err instanceof Error
+          ? err.message
+          : "Không thể lưu tên thương hiệu lúc này."
+      );
     } finally {
       setSavingBrand(false);
     }
@@ -517,10 +537,22 @@ export default function DashboardPage() {
     );
   }, [filteredSessions, historyQuery]);
 
+  const totalHistoryPages = Math.max(
+    1,
+    Math.ceil(searchedSessions.length / HISTORY_PAGE_SIZE)
+  );
+
+  useEffect(() => {
+    if (historyPage > totalHistoryPages) {
+      setHistoryPage(totalHistoryPages);
+    }
+  }, [historyPage, totalHistoryPages]);
+
   const pagedSessions = useMemo(() => {
-    const start = (historyPage - 1) * HISTORY_PAGE_SIZE;
+    const safePage = Math.min(historyPage, totalHistoryPages);
+    const start = (safePage - 1) * HISTORY_PAGE_SIZE;
     return searchedSessions.slice(start, start + HISTORY_PAGE_SIZE);
-  }, [searchedSessions, historyPage]);
+  }, [searchedSessions, historyPage, totalHistoryPages]);
 
   useEffect(() => {
     if (filteredSessions.length < 2) {
@@ -759,8 +791,12 @@ export default function DashboardPage() {
               </label>
               <input
                 type="text"
+                maxLength={120}
                 value={brandInput}
-                onChange={(e) => setBrandInput(e.target.value)}
+                onChange={(e) => {
+                  setBrandInput(e.target.value);
+                  if (brandError) setBrandError(null);
+                }}
                 placeholder="VD: CÔNG TY KẾ TOÁN THUẾ MINH ANH"
                 className="flex-1 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none"
               />
@@ -775,6 +811,11 @@ export default function DashboardPage() {
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   {brandSavedMsg}
+                </span>
+              )}
+              {brandError && (
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600">
+                  {brandError}
                 </span>
               )}
             </form>

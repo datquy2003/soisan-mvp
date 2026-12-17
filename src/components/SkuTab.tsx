@@ -60,6 +60,8 @@ export function SkuTab({
 
   // Break-even & Target Margin SKU Pricing Simulator state
   const [showPricingCalc, setShowPricingCalc] = useState(false);
+  const [cogsUploadError, setCogsUploadError] = useState<string | null>(null);
+  const [cogsUploadNotice, setCogsUploadNotice] = useState<string | null>(null);
   const [simSelectedSku, setSimSelectedSku] = useState<{
     skuCode: string;
     productName: string;
@@ -203,18 +205,52 @@ export function SkuTab({
   }, [filteredSkus, page]);
 
   const handleCogsUpload = async (file: File) => {
-    const [buffer, { parseSkuCogsFile }] = await Promise.all([
-      file.arrayBuffer(),
-      import("@/lib/parsers/common"),
-    ]);
-    const parsed = parseSkuCogsFile(buffer, file.name);
-    if (Object.keys(parsed).length > 0) {
+    setCogsUploadError(null);
+    setCogsUploadNotice(null);
+    try {
+      const [buffer, { parseSkuCogsFile }] = await Promise.all([
+        file.arrayBuffer(),
+        import("@/lib/parsers/common"),
+      ]);
+      const parsed = parseSkuCogsFile(buffer, file.name);
+      const count = Object.keys(parsed).length;
+      if (count === 0) {
+        setCogsUploadError(
+          `File "${file.name}" không chứa dòng Mã SKU / Giá vốn hợp lệ nào. Bảng giá vốn hiện tại vẫn được giữ nguyên.`
+        );
+        return;
+      }
       onBulkMergeSkuCosts({ ...skuCosts, ...parsed });
+      setCogsUploadNotice(
+        `Đã nạp thành công giá vốn cho ${count} mã SKU từ "${file.name}".`
+      );
+      window.setTimeout(() => setCogsUploadNotice(null), 3500);
+    } catch (err) {
+      setCogsUploadError(
+        `Không thể đọc file giá vốn "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+      );
     }
   };
 
   return (
     <div className="space-y-5">
+      {cogsUploadError && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          <span>{cogsUploadError}</span>
+          <button
+            type="button"
+            onClick={() => setCogsUploadError(null)}
+            className="shrink-0 rounded px-1.5 py-0.5 text-rose-500 hover:bg-rose-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+      {cogsUploadNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800">
+          {cogsUploadNotice}
+        </div>
+      )}
       {/* Top Banner + Bulk Upload COGS */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center">
         <div>

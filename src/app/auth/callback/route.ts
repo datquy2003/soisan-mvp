@@ -3,10 +3,31 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { FRESH_AUTH_COOKIE_NAME } from "@/lib/auth/session-cookies";
 import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
-import { sanitizeNextPath } from "@/lib/security/url-safety";
+import {
+  resolveTrustedAppOrigin,
+  sanitizeNextPath,
+} from "@/lib/security/url-safety";
+
+function resolveCallbackOrigin(request: Request): string {
+  const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configuredOrigin) {
+    return resolveTrustedAppOrigin(request.url, configuredOrigin);
+  }
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedProto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  if (forwardedHost && process.env.NODE_ENV === "production") {
+    return resolveTrustedAppOrigin(`${forwardedProto}://${forwardedHost}`);
+  }
+  return new URL(request.url).origin;
+}
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = resolveCallbackOrigin(request);
   const code = searchParams.get("code");
   const next = sanitizeNextPath(searchParams.get("next"));
 
@@ -47,7 +68,7 @@ export async function GET(request: Request) {
         ) {
           await admin
             .from("profiles")
-            .update({ full_name: googleName.trim() })
+            .update({ full_name: googleName.trim().slice(0, 80) })
             .eq("id", data.user.id);
         }
 

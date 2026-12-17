@@ -80,6 +80,7 @@ export default function ShopDetailPage() {
   const [newProductName, setNewProductName] = useState("");
   const [newCostPrice, setNewCostPrice] = useState("");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   // Inline shop rename & platform switch state
@@ -120,7 +121,21 @@ export default function ShopDetailPage() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const maxSkuPage = Math.max(1, Math.ceil(skuRows.length / SKU_PAGE_SIZE));
+    if (skuPage > maxSkuPage) setSkuPage(maxSkuPage);
+  }, [skuRows.length, skuPage]);
+
+  useEffect(() => {
+    const maxHistPage = Math.max(
+      1,
+      Math.ceil(sessions.length / SHOP_HISTORY_PAGE_SIZE)
+    );
+    if (historyPage > maxHistPage) setHistoryPage(maxHistPage);
+  }, [sessions.length, historyPage]);
+
   const flashNotice = (msg: string) => {
+    setActionError(null);
     setSavedNotice(msg);
     setTimeout(() => setSavedNotice(null), 2500);
   };
@@ -131,16 +146,23 @@ export default function ShopDetailPage() {
     const cost = Math.max(0, Number(newCostPrice) || 0);
     if (!code) return;
 
-    await upsertShopSkuCosts(
-      shopId,
-      { [code]: cost },
-      { [code]: newProductName.trim() || code }
-    );
-    setNewSkuCode("");
-    setNewProductName("");
-    setNewCostPrice("");
-    await loadData(true);
-    flashNotice(`Đã lưu giá vốn cho mã ${code}`);
+    setActionError(null);
+    try {
+      await upsertShopSkuCosts(
+        shopId,
+        { [code]: cost },
+        { [code]: newProductName.trim() || code }
+      );
+      setNewSkuCode("");
+      setNewProductName("");
+      setNewCostPrice("");
+      await loadData(true);
+      flashNotice(`Đã lưu giá vốn cho mã ${code}`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Không thể lưu giá vốn SKU lúc này."
+      );
+    }
   };
 
   const handleInlineCostChange = async (
@@ -149,6 +171,7 @@ export default function ShopDetailPage() {
     nextCost: number
   ) => {
     if (!canSaveShopSkus) return;
+    setActionError(null);
     setSkuRows((prev) =>
       prev.map((r) =>
         r.skuCode === skuCode ? { ...r, costPrice: nextCost } : r
@@ -160,38 +183,65 @@ export default function ShopDetailPage() {
         { [skuCode]: nextCost },
         { [skuCode]: productName }
       );
-    } catch {
-      await loadData();
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Không thể cập nhật giá vốn SKU lúc này."
+      );
+      await loadData(true);
     }
   };
 
   const handleDeleteSku = async (skuCode: string) => {
     if (!canSaveShopSkus) return;
+    setActionError(null);
     try {
       await deleteShopSkuCost(shopId, skuCode);
       setSkuRows((prev) => prev.filter((r) => r.skuCode !== skuCode));
-    } catch {
-      await loadData();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Không thể xóa mã SKU lúc này."
+      );
+      await loadData(true);
     }
   };
 
   const handleImportCogsFile = async (file: File) => {
-    const [buffer, { parseSkuCogsFile }] = await Promise.all([
-      file.arrayBuffer(),
-      import("@/lib/parsers/common"),
-    ]);
-    const parsed = parseSkuCogsFile(buffer, file.name);
-    const count = Object.keys(parsed).length;
-    if (count > 0) {
+    setActionError(null);
+    try {
+      const [buffer, { parseSkuCogsFile }] = await Promise.all([
+        file.arrayBuffer(),
+        import("@/lib/parsers/common"),
+      ]);
+      const parsed = parseSkuCogsFile(buffer, file.name);
+      const count = Object.keys(parsed).length;
+      if (count === 0) {
+        setActionError(
+          `File "${file.name}" không có dòng Mã SKU / Giá vốn hợp lệ nào. Hãy tải file mẫu Excel 2 cột để tham khảo.`
+        );
+        return;
+      }
       await upsertShopSkuCosts(shopId, parsed);
       await loadData(true);
       flashNotice(`Đã import thành công ${count} mã SKU từ file Excel!`);
+    } catch (err) {
+      setActionError(
+        `Không thể import file "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+      );
     }
   };
 
   const handleDeleteSession = async (sessionId: string) => {
-    await deleteAuditSession(sessionId);
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    setActionError(null);
+    try {
+      await deleteAuditSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Không thể xóa phiên đối soát lúc này."
+      );
+    }
   };
 
   const handleStartEditShop = () => {
@@ -428,6 +478,23 @@ export default function ShopDetailPage() {
               <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>{savedNotice}</span>
+              </div>
+            )}
+
+            {actionError && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700">
+                <div className="flex items-center gap-2">
+                  <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{actionError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionError(null)}
+                  className="rounded p-0.5 text-rose-500 hover:bg-rose-100"
+                  aria-label="Đóng thông báo lỗi"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 

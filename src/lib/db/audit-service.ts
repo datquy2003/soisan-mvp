@@ -1037,7 +1037,10 @@ export async function deleteShop(shopId: string): Promise<void> {
     shopsCache = { value: next, fetchedAt: Date.now() };
     return;
   }
-  await supabase.from("shops").delete().eq("id", shopId);
+  const { error } = await supabase.from("shops").delete().eq("id", shopId);
+  if (error) {
+    throw new Error(error.message || "Không thể xóa gian hàng này.");
+  }
   if (shopsCache?.value) {
     shopsCache = {
       value: shopsCache.value.filter((s) => s.id !== shopId),
@@ -1194,11 +1197,14 @@ export async function deleteShopSkuCost(
     return;
   }
 
-  await supabase
+  const { error } = await supabase
     .from("sku_costs")
     .delete()
     .eq("shop_id", shopId)
     .eq("sku_code", skuCode);
+  if (error) {
+    throw new Error(error.message || "Không thể xóa giá vốn SKU này.");
+  }
 
   shopSkuRowsCache.delete(shopId);
   shopSkuMapCache.delete(shopId);
@@ -1290,9 +1296,12 @@ export async function upsertShopSkuCosts(
   }));
 
   if (entries.length === 0) return;
-  await supabase
+  const { error } = await supabase
     .from("sku_costs")
     .upsert(entries, { onConflict: "shop_id,sku_code" });
+  if (error) {
+    throw new Error(error.message || "Không thể lưu bảng giá vốn SKU.");
+  }
 
   shopSkuRowsCache.delete(shopId);
   shopSkuMapCache.delete(shopId);
@@ -1915,10 +1924,15 @@ export async function updateOrderTicketStatus(
     return;
   }
 
-  await supabase
+  const { error } = await supabase
     .from("reconciled_orders")
     .update({ ticket_status: ticketStatus })
     .eq("id", orderRowId);
+  if (error) {
+    throw new Error(
+      error.message || "Không thể cập nhật trạng thái Ticket hoàn tiền."
+    );
+  }
 
   recoveredStatsCache = null;
   const cached = sessionDetailCache.get(sessionId);
