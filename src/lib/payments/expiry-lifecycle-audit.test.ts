@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateCyclePrice,
   canAccessPlanFeature,
   computeProUnusedCreditVnd,
   computeSubscriptionWindow,
@@ -179,5 +180,61 @@ describe("Complete 12h / 24h Pre-Expiry Popup & Exact-Second Expiration Audit (P
     expect(ev.isExpired).toBe(false);
     expect(ev.shouldShow24hWarning).toBe(false);
     expect(ev.effectiveTier).toBe("agency");
+  });
+
+  it("handles JSON-serialized ISO string `now` safely in computeProUnusedCreditVnd & evaluatePlanExpiry (prevents /pricing crash for paid Pro users)", () => {
+    const startIso = "2026-12-01T00:00:00.000Z";
+    const endIso = "2026-12-31T00:00:00.000Z";
+    const midIso = "2026-12-16T00:00:00.000Z"; // Exactly 50% remaining
+
+    const creditFromStringNow = computeProUnusedCreditVnd({
+      currentTier: "pro",
+      paidAmountVnd: 55000,
+      startsAt: startIso,
+      expiresAt: endIso,
+      now: midIso,
+    });
+    expect(creditFromStringNow).toBe(27500);
+
+    const quoteFromSerializedCtx = calculateCyclePrice("agency", 1, false, {
+      currentTier: "pro",
+      paidAmountVnd: 55000,
+      startsAt: startIso,
+      expiresAt: endIso,
+      now: midIso,
+    });
+    expect(quoteFromSerializedCtx.proratedCreditVnd).toBe(27500);
+    expect(quoteFromSerializedCtx.finalTotalVnd).toBe(151500);
+
+    const evFromStringNow = evaluatePlanExpiry({
+      planTier: "pro",
+      role: "user",
+      planExpiresAt: endIso,
+      now: midIso,
+    });
+    expect(evFromStringNow.isExpired).toBe(false);
+    expect(evFromStringNow.effectiveTier).toBe("pro");
+  });
+
+  it("grants +3 early-renewal bonus days when upgrading Pro -> Agency inside <=24h window", () => {
+    const expiresIn6h = new Date(
+      baseNow.getTime() + 6 * 60 * 60 * 1000
+    ).toISOString();
+
+    const win = computeSubscriptionWindow({
+      now: baseNow,
+      currentTier: "pro",
+      currentStartedAt: new Date(
+        baseNow.getTime() - 29.75 * 24 * 60 * 60 * 1000
+      ).toISOString(),
+      currentExpiresAt: expiresIn6h,
+      incomingTier: "agency",
+      billingMonths: 1,
+    });
+    expect(win.stackedRenewal).toBe(false);
+    expect(win.bonusDaysAdded).toBe(3);
+    expect(win.startsAt.toISOString()).toBe(baseNow.toISOString());
+    // 1 month from Dec 10 = Jan 10 + 3 bonus days = Jan 13 10:00:00.000Z
+    expect(win.endsAt.toISOString()).toBe("2027-01-13T10:00:00.000Z");
   });
 });

@@ -216,6 +216,10 @@ describe("PostgREST & Admin multi-page pagination helpers", () => {
     expect(overview.users[0].isSelf).toBe(true);
     expect(overview.users[0].shopCount).toBe(2); // u-0 appears at i=0 and i=1250
     expect(overview.users[0].sessionCount).toBe(2);
+    // Expired Pro user (u-1) must be normalized cleanly to Free with cleared expiry timestamps
+    expect(overview.users[1].planTier).toBe("free");
+    expect(overview.users[1].planStartedAt).toBeNull();
+    expect(overview.users[1].planExpiresAt).toBeNull();
   });
 
   it("reconciles 10,000 orders cleanly and quickly (< 2 seconds)", () => {

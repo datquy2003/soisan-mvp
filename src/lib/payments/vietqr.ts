@@ -124,7 +124,18 @@ export interface ActiveProProrationContext {
   paidAmountVnd: number;
   startsAt: string | null | undefined;
   expiresAt: string | null | undefined;
-  now?: Date;
+  now?: Date | string | number;
+}
+
+function resolveTimestampMs(value: Date | string | number | undefined): number {
+  if (value === undefined) return Date.now();
+  const ms =
+    value instanceof Date
+      ? value.getTime()
+      : typeof value === "number"
+        ? value
+        : new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : Date.now();
 }
 
 export interface CyclePriceQuote {
@@ -155,7 +166,7 @@ export function computeProUnusedCreditVnd(
   }
   if (!ctx.startsAt || !ctx.expiresAt) return 0;
 
-  const nowMs = (ctx.now ?? new Date()).getTime();
+  const nowMs = resolveTimestampMs(ctx.now);
   const startMs = new Date(ctx.startsAt).getTime();
   const endMs = new Date(ctx.expiresAt).getTime();
 
@@ -362,9 +373,9 @@ export function evaluatePlanExpiry(params: {
   planTier: PlanTier | null | undefined;
   role: "user" | "superadmin" | null | undefined;
   planExpiresAt: string | null | undefined;
-  now?: Date;
+  now?: Date | string | number;
 }): PlanExpiryEvaluation {
-  const nowMs = (params.now ?? new Date()).getTime();
+  const nowMs = resolveTimestampMs(params.now);
   const rawTier = params.planTier ?? "free";
 
   if (params.role === "superadmin") {

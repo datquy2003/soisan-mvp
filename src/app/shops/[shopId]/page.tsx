@@ -122,6 +122,17 @@ export default function ShopDetailPage() {
     void loadData();
   }, [loadData]);
 
+  // Sync profile live when paid plan expires or upgrades mid-session
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
+      setProfile(next);
+    };
+    window.addEventListener("soisan-profile-updated", onUpdated);
+    return () =>
+      window.removeEventListener("soisan-profile-updated", onUpdated);
+  }, []);
+
   useEffect(() => {
     const maxSkuPage = Math.max(1, Math.ceil(skuRows.length / SKU_PAGE_SIZE));
     if (skuPage > maxSkuPage) setSkuPage(maxSkuPage);

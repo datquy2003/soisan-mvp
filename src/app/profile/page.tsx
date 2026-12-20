@@ -241,6 +241,19 @@ export default function ProfilePage() {
     }
   }, [tab, loadReports]);
 
+  // Sync profile live when paid plan expires or upgrades mid-session
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
+      if (next) {
+        setProfile(next);
+      }
+    };
+    window.addEventListener("soisan-profile-updated", onUpdated);
+    return () =>
+      window.removeEventListener("soisan-profile-updated", onUpdated);
+  }, []);
+
   const switchTab = (next: ProfileTab) => {
     setTab(next);
     window.history.replaceState(null, "", `/profile?tab=${next}`);
@@ -373,7 +386,8 @@ export default function ProfilePage() {
       })
     : null;
 
-  const planLabel = profile ? PLANS[profile.planTier].name : "Miễn phí (Free)";
+  const effectivePlanTier = planEval?.effectiveTier ?? profile?.planTier ?? "free";
+  const planLabel = PLANS[effectivePlanTier].name;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
@@ -463,9 +477,9 @@ export default function ProfilePage() {
               <div className="flex items-center gap-3.5">
                 <div
                   className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-                    profile.planTier === "agency"
+                    effectivePlanTier === "agency"
                       ? "bg-indigo-100 text-indigo-700"
-                      : profile.planTier === "pro"
+                      : effectivePlanTier === "pro"
                         ? "bg-amber-100 text-amber-700"
                         : "bg-slate-100 text-slate-600"
                   }`}
@@ -479,9 +493,9 @@ export default function ProfilePage() {
                     </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase ${
-                        profile.planTier === "agency"
+                        effectivePlanTier === "agency"
                           ? "bg-indigo-100 text-indigo-800"
-                          : profile.planTier === "pro"
+                          : effectivePlanTier === "pro"
                             ? "bg-amber-100 text-amber-800"
                             : "bg-slate-100 text-slate-700"
                       }`}
@@ -490,10 +504,10 @@ export default function ProfilePage() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    {profile.planTier === "free"
+                    {effectivePlanTier === "free"
                       ? `Miễn phí trọn đời • Đối soát ${PLANS.free.monthlyOrderLimit} đơn/lần & bắt đơn giam tiền > 15 ngày.`
-                      : profile.planExpiresAt && planEval
-                        ? `Còn ${formatRemainingDurationVn(planEval.msRemaining ?? 0)} • Hết hạn lúc ${formatExactDateTimeVn(profile.planExpiresAt)}`
+                      : profile.planExpiresAt && planEval && planEval.msRemaining !== null
+                        ? `Còn ${formatRemainingDurationVn(planEval.msRemaining)} • Hết hạn lúc ${formatExactDateTimeVn(profile.planExpiresAt)}`
                         : "Đang hoạt động không giới hạn đơn & lịch sử Cloud."}
                   </p>
                 </div>
@@ -502,8 +516,10 @@ export default function ProfilePage() {
                 href="/pricing"
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
-                {profile.planTier === "free"
-                  ? "Nâng cấp gói Pro (-30%)"
+                {effectivePlanTier === "free"
+                  ? profile.hasUsedFirstMonthPromo
+                    ? "Nâng cấp gói Pro"
+                    : "Nâng cấp gói Pro (-30%)"
                   : "Xem bảng gói & Gia hạn"}
               </Link>
             </section>

@@ -146,10 +146,10 @@ export async function POST(request: Request) {
       .in("status", ["active", "expired"]),
     admin
       .from("subscriptions")
-      .select("id, amount_vnd, starts_at, ends_at")
+      .select("id, status, amount_vnd, starts_at, ends_at")
       .eq("user_id", sub.user_id)
       .eq("plan_code", "pro")
-      .eq("status", "active")
+      .in("status", ["active", "expired"])
       .order("ends_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -171,6 +171,9 @@ export async function POST(request: Request) {
   // Compute prorated context at the exact subscription creation timestamp (sub.created_at)
   // so bank-transfer delay or plan expiry between QR creation and payment arrival never causes a false 422!
   const quoteRefMoment = sub.created_at ? new Date(sub.created_at) : now;
+  const quoteAgeMs = Math.max(0, now.getTime() - quoteRefMoment.getTime());
+  const IN_FLIGHT_PRO_GRACE_MS = 30 * 60 * 1000; // 30 minutes grace for bank transfer in flight during expiry
+
   const evalAtQuoteMoment = evaluatePlanExpiry({
     planTier: (existingProfile?.plan_tier as PlanTier | undefined) ?? "free",
     role:
@@ -178,23 +181,39 @@ export async function POST(request: Request) {
     planExpiresAt: existingProfile?.plan_expires_at,
     now: quoteRefMoment,
   });
+
+  const latestPro = latestActiveProRes.data;
+  const proWasActiveAtQuote =
+    Boolean(latestPro) &&
+    (latestPro?.status === "active" ||
+      (latestPro?.status === "expired" &&
+        quoteAgeMs <= IN_FLIGHT_PRO_GRACE_MS &&
+        Boolean(latestPro.ends_at) &&
+        new Date(latestPro.ends_at).getTime() > quoteRefMoment.getTime()));
+
+  const effectiveTierAtQuote: PlanTier =
+    evalAtQuoteMoment.effectiveTier === "pro" ||
+    (evalAtQuoteMoment.effectiveTier === "free" && proWasActiveAtQuote)
+      ? "pro"
+      : evalAtQuoteMoment.effectiveTier;
+
   const prorationCtx: ActiveProProrationContext | null =
-    evalAtQuoteMoment.effectiveTier === "pro" && latestActiveProRes.data
+    effectiveTierAtQuote === "pro" && latestPro && proWasActiveAtQuote
       ? {
           currentTier: "pro",
-          paidAmountVnd: Number(latestActiveProRes.data.amount_vnd ?? 0),
-          startsAt:
-            latestActiveProRes.data.starts_at ?? existingProfile?.plan_started_at,
-          expiresAt:
-            latestActiveProRes.data.ends_at ?? existingProfile?.plan_expires_at,
+          paidAmountVnd: Number(latestPro.amount_vnd ?? 0),
+          startsAt: latestPro.starts_at ?? existingProfile?.plan_started_at,
+          expiresAt: latestPro.ends_at ?? existingProfile?.plan_expires_at,
           now: quoteRefMoment,
         }
       : null;
 
+  const eligibleAtQuote = !alreadyUsedPromo && effectiveTierAtQuote === "free";
+
   const authoritativeQuote = calculateCyclePrice(
     planCode,
     billingMonths,
-    !alreadyUsedPromo,
+    eligibleAtQuote,
     prorationCtx
   );
 
@@ -259,18 +278,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, alreadyActivated: true, paymentRef });
   }
 
-  // If upgrading from Pro -> Agency, mark old active Pro subscription as superseded ('expired') so its credit cannot be reused twice!
-  if (
-    planCode === "agency" &&
-    evalCurrent.effectiveTier === "pro" &&
-    latestActiveProRes.data?.id
-  ) {
-    await admin
-      .from("subscriptions")
-      .update({ status: "expired" })
-      .eq("id", latestActiveProRes.data.id);
-  }
-
   const nextTier = shouldUpgradePlanTier(evalCurrent.effectiveTier, planCode)
     ? planCode
     : evalCurrent.effectiveTier;
@@ -304,6 +311,18 @@ export async function POST(request: Request) {
       { ok: false, error: "Failed to update account tier" },
       { status: 500 }
     );
+  }
+
+  // AFTER profile upgrade succeeds: if upgrading to Agency, mark ALL prior active Pro subscriptions
+  // of this user as superseded ('expired') so no stacked Pro row remains active or reusable!
+  if (planCode === "agency") {
+    await admin
+      .from("subscriptions")
+      .update({ status: "expired" })
+      .eq("user_id", sub.user_id)
+      .eq("plan_code", "pro")
+      .eq("status", "active")
+      .neq("id", sub.id);
   }
 
   return NextResponse.json({

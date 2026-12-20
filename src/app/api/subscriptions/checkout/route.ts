@@ -107,12 +107,22 @@ export async function GET() {
 
   const quoteNow = new Date();
   const ctx = await getUserBillingContext(admin, user.id, quoteNow);
+  // Strip server `now` before JSON serialization so the client always computes live proration
+  // with `Date.now()` instead of receiving an ISO string on `prorationCtx.now`.
+  const clientProrationCtx = ctx.prorationCtx
+    ? {
+        currentTier: ctx.prorationCtx.currentTier,
+        paidAmountVnd: ctx.prorationCtx.paidAmountVnd,
+        startsAt: ctx.prorationCtx.startsAt,
+        expiresAt: ctx.prorationCtx.expiresAt,
+      }
+    : null;
   return NextResponse.json({
     ok: true,
     authenticated: true,
     eligibleForFirstMonthPromo: ctx.eligible,
     currentEffectiveTier: ctx.currentEffectiveTier,
-    prorationCtx: ctx.prorationCtx,
+    prorationCtx: clientProrationCtx,
   });
 }
 

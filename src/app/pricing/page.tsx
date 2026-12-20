@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Check,
   Crown,
   QrCode,
@@ -24,6 +25,7 @@ import {
   getStorageMode,
   peekCachedBillingContext,
   peekCachedProfile,
+  setCachedProfile,
   simulateLocalProUpgrade,
 } from "@/lib/db/audit-service";
 import type {
@@ -75,26 +77,41 @@ export default function PricingPage() {
   const [error, setError] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [activated, setActivated] = useState(false);
+  const [checkoutStaleReason, setCheckoutStaleReason] = useState<string | null>(
+    null
+  );
+  const suppressSelfProfileEventRef = useRef(false);
   const mode = getStorageMode();
   const qrCfg = getVietQrConfig();
 
-  const refreshState = useCallback(async (force = false) => {
-    try {
-      const [p, billingCtx] = await Promise.all([
-        getCurrentProfile({ forceRefresh: force }),
-        fetchBillingPricingContext({ forceRefresh: force }),
-      ]);
-      const next = resolveInitialPricingHydration({
-        cachedProfile: p,
-        cachedBillingCtx: billingCtx,
-      });
-      setProfile(p);
-      setEligibleFirstMonthPromo(next.eligibleForFirstMonthPromo);
-      setProrationCtx(next.prorationCtx);
-    } finally {
-      setBillingReady(true);
-    }
-  }, []);
+  const refreshState = useCallback(
+    async (force = false, broadcastProfile = false) => {
+      try {
+        const [p, billingCtx] = await Promise.all([
+          getCurrentProfile({ forceRefresh: force }),
+          fetchBillingPricingContext({ forceRefresh: force }),
+        ]);
+        const next = resolveInitialPricingHydration({
+          cachedProfile: p,
+          cachedBillingCtx: billingCtx,
+        });
+        setProfile(p);
+        setEligibleFirstMonthPromo(next.eligibleForFirstMonthPromo);
+        setProrationCtx(next.prorationCtx);
+        if (broadcastProfile) {
+          suppressSelfProfileEventRef.current = true;
+          try {
+            setCachedProfile(p);
+          } finally {
+            suppressSelfProfileEventRef.current = false;
+          }
+        }
+      } finally {
+        setBillingReady(true);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     // Always revalidate fresh plan state in background (0ms instant if cached, skeleton if cold F5)
@@ -104,6 +121,7 @@ export default function PricingPage() {
   // Re-sync live if current paid plan expires while user is viewing /pricing
   useEffect(() => {
     const onUpdated = () => {
+      if (suppressSelfProfileEventRef.current) return;
       void refreshState(true);
     };
     window.addEventListener("soisan-profile-updated", onUpdated);
@@ -111,22 +129,42 @@ export default function PricingPage() {
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, [refreshState]);
 
+  // Allow dismissing VietQR modal via Escape key
+  useEffect(() => {
+    if (!activeCheckout) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActiveCheckout(null);
+        setCheckoutStaleReason(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeCheckout]);
+
   // Poll Supabase subscription status every 3.5s while QR modal is open
   useEffect(() => {
-    if (!activeCheckout || activated || mode !== "supabase") return;
+    if (!activeCheckout || activated || checkoutStaleReason || mode !== "supabase")
+      return;
     const timer = window.setInterval(async () => {
       const st = await checkSubscriptionStatus(activeCheckout.paymentRef);
       if (st === "active") {
         setActivated(true);
-        await refreshState(true);
+        await refreshState(true, true);
+      } else if (st === "cancelled" || st === "expired") {
+        setCheckoutStaleReason(
+          "Mã VietQR này đã hết hiệu lực (do bạn vừa tạo mã thanh toán mới ở tab khác hoặc gói cước vừa thay đổi). Vui lòng KHÔNG chuyển khoản theo mã cũ — hãy đóng cửa sổ và bấm tạo mã QR mới."
+        );
+        await refreshState(true, true);
       }
     }, 3500);
     return () => window.clearInterval(timer);
-  }, [activeCheckout, activated, mode, refreshState]);
+  }, [activeCheckout, activated, checkoutStaleReason, mode, refreshState]);
 
   const handleSelectPaidPlan = async (planCode: PaidPlanCode) => {
     setError(null);
     setActivated(false);
+    setCheckoutStaleReason(null);
     setCreatingPlan(planCode);
     try {
       const sub = await createPendingSubscription(planCode, selectedMonths);
@@ -156,7 +194,7 @@ export default function PricingPage() {
       activeCheckout.planCode,
       activeCheckout.billingMonths
     );
-    await refreshState();
+    await refreshState(true, true);
     setActivated(true);
   };
 
@@ -566,19 +604,37 @@ export default function PricingPage() {
 
       {/* VietQR Checkout Modal */}
       {activeCheckout && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vietqr-checkout-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setActiveCheckout(null);
+              setCheckoutStaleReason(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs"
+        >
+          <div className="my-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-slate-800" />
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3
+                  id="vietqr-checkout-modal-title"
+                  className="text-sm font-bold text-slate-900"
+                >
                   Thanh toán {PLANS[activeCheckout.planCode].name} (
                   {activeCheckout.billingMonths} tháng)
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveCheckout(null)}
+                aria-label="Đóng cửa sổ thanh toán"
+                onClick={() => {
+                  setActiveCheckout(null);
+                  setCheckoutStaleReason(null);
+                }}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
@@ -586,7 +642,27 @@ export default function PricingPage() {
             </div>
 
             <div className="p-6 text-center">
-              {activated ? (
+              {checkoutStaleReason ? (
+                <div className="space-y-4 py-4">
+                  <AlertTriangle className="mx-auto h-12 w-12 text-amber-500" />
+                  <h4 className="text-base font-extrabold text-slate-900">
+                    Mã thanh toán cũ đã hết hiệu lực
+                  </h4>
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-left text-xs leading-relaxed text-amber-950">
+                    {checkoutStaleReason}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCheckout(null);
+                      setCheckoutStaleReason(null);
+                    }}
+                    className="w-full rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+                  >
+                    Đóng &amp; chọn lại gói mới
+                  </button>
+                </div>
+              ) : activated ? (
                 <div className="space-y-3 py-5">
                   <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
                   <h4 className="text-lg font-extrabold text-slate-900">
@@ -674,13 +750,18 @@ export default function PricingPage() {
                         onClick={() =>
                           void handleCopyRef(activeCheckout.paymentRef)
                         }
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-bold text-white hover:bg-slate-800"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-bold text-white hover:bg-slate-800"
                       >
-                        {activeCheckout.paymentRef}
                         {copiedRef ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
+                          <>
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            <span>Đã copy!</span>
+                          </>
                         ) : (
-                          <Copy className="h-3 w-3" />
+                          <>
+                            <span>{activeCheckout.paymentRef}</span>
+                            <Copy className="h-3 w-3" />
+                          </>
                         )}
                       </button>
                     </div>

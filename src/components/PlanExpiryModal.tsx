@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/audit-service";
 import {
   evaluatePlanExpiry,
+  EXPIRY_WARNING_THRESHOLD_MS,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
   PLANS,
@@ -31,7 +32,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
   const syncedExpiryKeyRef = useRef<string | null>(null);
 
   // Tick every 30s for smooth countdown, PLUS schedule an exact-second timeout
-  // right at planExpiresAt when <= 2h remain so expiry triggers to the exact second!
+  // right at planExpiresAt anywhere inside the 24h window so expiry triggers to the exact second!
   useEffect(() => {
     const interval = window.setInterval(() => {
       setNow(new Date());
@@ -45,7 +46,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       profile.planExpiresAt
     ) {
       const msLeft = new Date(profile.planExpiresAt).getTime() - Date.now();
-      if (msLeft > 0 && msLeft <= 2 * 60 * 60 * 1000) {
+      if (msLeft > 0 && msLeft <= EXPIRY_WARNING_THRESHOLD_MS) {
         exactTimer = window.setTimeout(() => {
           setNow(new Date());
         }, msLeft + 350);
@@ -83,6 +84,21 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
         })
       : null;
 
+  // Clear stale red "just expired" strip immediately if user signs out OR upgrades/renews back to a paid plan!
+  useEffect(() => {
+    if (!profile) {
+      setJustExpiredPlanName(null);
+      syncedExpiryKeyRef.current = null;
+      return;
+    }
+    if (
+      profile.planTier !== "free" &&
+      (!evalState || !evalState.isExpired)
+    ) {
+      setJustExpiredPlanName(null);
+    }
+  }, [profile, evalState]);
+
   useEffect(() => {
     if (
       !profile ||
@@ -106,6 +122,8 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       ...profile,
       planTier: "free",
       monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
+      planStartedAt: null,
+      planExpiresAt: null,
     };
     invalidateBillingAndProfileCache();
     setCachedProfile(downgraded);
@@ -116,6 +134,35 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       cache: "no-store",
     }).catch(() => undefined);
   }, [profile, evalState]);
+
+  const is24hPopupVisible = Boolean(
+    !justExpiredPlanName &&
+      profile &&
+      evalState &&
+      evalState.shouldShow24hWarning &&
+      evalState.msRemaining !== null &&
+      profile.planExpiresAt &&
+      !dismissedModal &&
+      pathname !== "/pricing"
+  );
+
+  // Allow dismissing 24h warning popup via Escape key
+  useEffect(() => {
+    if (!is24hPopupVisible || !profile?.planExpiresAt) return;
+    const expiryKey = `soisan_expiry_popup_dismissed_${profile.planExpiresAt}`;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDismissedModal(true);
+        try {
+          window.sessionStorage.setItem(expiryKey, "1");
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [is24hPopupVisible, profile?.planExpiresAt]);
 
   // Show expired confirmation strip if plan just expired during this live session
   if (justExpiredPlanName) {
@@ -207,18 +254,30 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
         pathname !== "/pricing" &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-expiry-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) handleDismiss();
+            }}
+            className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-xs"
+          >
             <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl">
               <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-5 py-4">
                 <div className="flex items-center gap-2 text-amber-900">
                   <AlertTriangle className="h-5 w-5 text-amber-600" />
-                  <h3 className="text-sm font-extrabold">
+                  <h3
+                    id="plan-expiry-modal-title"
+                    className="text-sm font-extrabold"
+                  >
                     Thông báo: Gói cước sắp hết hạn trong chưa đầy 24 giờ!
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={handleDismiss}
+                  aria-label="Đóng thông báo sắp hết hạn"
                   className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
                 >
                   <X className="h-4 w-4" />

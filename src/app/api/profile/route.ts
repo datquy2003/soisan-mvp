@@ -85,8 +85,14 @@ export async function GET() {
           : (profileRow.monthly_order_limit ??
             PLANS[evalCloud.effectiveTier].monthlyOrderLimit),
       agencyBrandName: profileRow.agency_brand_name ?? "",
-      planStartedAt: profileRow.plan_started_at ?? null,
-      planExpiresAt: profileRow.plan_expires_at ?? null,
+      planStartedAt:
+        evalCloud.effectiveTier === "free"
+          ? null
+          : (profileRow.plan_started_at ?? null),
+      planExpiresAt:
+        evalCloud.effectiveTier === "free"
+          ? null
+          : (profileRow.plan_expires_at ?? null),
       hasUsedFirstMonthPromo: Boolean(profileRow.has_used_first_month_promo),
       createdAt: profileRow.created_at,
     },
@@ -284,8 +290,14 @@ export async function PATCH(request: Request) {
           : (updated.monthly_order_limit ??
             PLANS[evalCloud.effectiveTier].monthlyOrderLimit),
       agencyBrandName: updated.agency_brand_name ?? "",
-      planStartedAt: updated.plan_started_at ?? null,
-      planExpiresAt: updated.plan_expires_at ?? null,
+      planStartedAt:
+        evalCloud.effectiveTier === "free"
+          ? null
+          : (updated.plan_started_at ?? null),
+      planExpiresAt:
+        evalCloud.effectiveTier === "free"
+          ? null
+          : (updated.plan_expires_at ?? null),
       hasUsedFirstMonthPromo: Boolean(updated.has_used_first_month_promo),
       createdAt: updated.created_at,
     },

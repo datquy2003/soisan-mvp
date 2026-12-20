@@ -283,8 +283,10 @@ export function aggregateAdminOverview(params: {
           : (p.monthly_order_limit ??
             PLANS[evalState.effectiveTier].monthlyOrderLimit),
       agencyBrandName: p.agency_brand_name ?? "",
-      planStartedAt: p.plan_started_at ?? null,
-      planExpiresAt: p.plan_expires_at ?? null,
+      planStartedAt:
+        evalState.effectiveTier === "free" ? null : (p.plan_started_at ?? null),
+      planExpiresAt:
+        evalState.effectiveTier === "free" ? null : (p.plan_expires_at ?? null),
       hasUsedFirstMonthPromo: Boolean(p.has_used_first_month_promo),
       createdAt: p.created_at,
       shopCount: shopCounts.get(p.id) ?? 0,

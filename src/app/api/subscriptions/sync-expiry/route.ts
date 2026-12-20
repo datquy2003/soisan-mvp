@@ -47,7 +47,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, synced: false });
   }
 
-  // Flip expired active subscriptions to 'expired' and downgrade profile to 'free'
+  // Flip expired active subscriptions to 'expired' and downgrade profile cleanly to 'free'
+  // (clears stale plan_started_at/plan_expires_at on profiles; full history stays in subscriptions,
+  // and has_used_first_month_promo stays true!)
   await Promise.all([
     admin
       .from("subscriptions")
@@ -60,6 +62,8 @@ export async function POST(request: Request) {
       .update({
         plan_tier: "free",
         monthly_order_limit: PLANS.free.monthlyOrderLimit,
+        plan_started_at: null,
+        plan_expires_at: null,
       })
       .eq("id", user.id),
   ]);

@@ -783,7 +783,7 @@ export default function AdminDashboardPage() {
                                   </select>
 
                                   <div className="text-[10px] text-slate-500">
-                                    {u.planExpiresAt
+                                    {u.planTier !== "free" && u.planExpiresAt
                                       ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
                                       : u.planTier === "free"
                                         ? "Không thời hạn (Free)"

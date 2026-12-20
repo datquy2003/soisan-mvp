@@ -169,6 +169,17 @@ export default function SavedAuditDetailPage() {
     };
   }, [sessionId]);
 
+  // Sync profile live when paid plan expires or upgrades mid-session
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
+      setProfile(next);
+    };
+    window.addEventListener("soisan-profile-updated", onUpdated);
+    return () =>
+      window.removeEventListener("soisan-profile-updated", onUpdated);
+  }, []);
+
   const orderRowIdByOrderId = useMemo(() => {
     const map: Record<string, string> = {};
     for (const o of savedOrders) {

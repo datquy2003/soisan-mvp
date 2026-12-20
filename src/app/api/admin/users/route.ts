@@ -102,6 +102,8 @@ export async function GET() {
           .update({
             plan_tier: "free",
             monthly_order_limit: PLANS.free.monthlyOrderLimit,
+            plan_started_at: null,
+            plan_expires_at: null,
           })
           .in("id", chunk),
         admin

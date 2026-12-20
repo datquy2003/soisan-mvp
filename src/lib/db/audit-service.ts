@@ -560,6 +560,8 @@ export async function getCurrentProfile(opts?: {
         ...normalizedLocal,
         planTier: "free",
         monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
+        planStartedAt: null,
+        planExpiresAt: null,
       };
       safeWriteJson(LOCAL_PROFILE_KEY, downgraded);
       profileCache = { value: downgraded, fetchedAt: Date.now() };
@@ -658,8 +660,14 @@ export async function getCurrentProfile(opts?: {
           : (data.monthly_order_limit ??
             PLANS[evalCloud.effectiveTier].monthlyOrderLimit),
       agencyBrandName: data.agency_brand_name ?? "",
-      planStartedAt: data.plan_started_at ?? null,
-      planExpiresAt: data.plan_expires_at ?? null,
+      planStartedAt:
+        evalCloud.effectiveTier === "free"
+          ? null
+          : (data.plan_started_at ?? null),
+      planExpiresAt:
+        evalCloud.effectiveTier === "free"
+          ? null
+          : (data.plan_expires_at ?? null),
       hasUsedFirstMonthPromo: Boolean(data.has_used_first_month_promo),
       createdAt: data.created_at,
     };
