@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import {
@@ -423,5 +425,45 @@ describe("Excel Parser Prototype Safety & DoS Limits", () => {
     expect(Object.prototype.hasOwnProperty.call(cogs, "__proto__")).toBe(false);
     expect(Object.prototype.hasOwnProperty.call(cogs, "constructor")).toBe(false);
     expect(cogs["AO-THUN-01"]).toBe(45000);
+  });
+});
+
+describe("Migration 011 Quota Trigger Binding & Mobile File Accept Guards", () => {
+  it("ensures Migration 011 binds every DB quota, ticket, and banned-write trigger idempotently", () => {
+    const sqlPath = path.resolve(
+      process.cwd(),
+      "supabase/migrations/011_bind_quota_triggers.sql"
+    );
+    const sql = fs.readFileSync(sqlPath, "utf8");
+    const requiredTriggers = [
+      "trg_enforce_shop_quota",
+      "trg_enforce_session_quota",
+      "trg_enforce_sku_costs_pro",
+      "trg_enforce_ticket_tracking_pro",
+      "trg_enforce_reconciled_order_insert_guard",
+      "trg_shops_block_banned_write",
+      "trg_audit_sessions_block_banned_write",
+      "trg_sku_costs_block_banned_write",
+      "trg_reconciled_orders_block_banned_write",
+      "trg_protect_profile_privileged_columns",
+      "revoke all on function public.is_profile_banned(uuid) from public, anon, authenticated",
+    ];
+    for (const token of requiredTriggers) {
+      expect(sql).toContain(token);
+    }
+  });
+
+  it("ensures all spreadsheet file inputs use SPREADSHEET_FILE_ACCEPT with mobile MIME types", () => {
+    const files = [
+      "src/components/UploadPanel.tsx",
+      "src/components/CashflowTab.tsx",
+      "src/components/SkuTab.tsx",
+      "src/components/MultiFileWorkbench.tsx",
+      "src/app/shops/[shopId]/page.tsx",
+    ];
+    for (const rel of files) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+      expect(src).toContain("accept={SPREADSHEET_FILE_ACCEPT}");
+    }
   });
 });
