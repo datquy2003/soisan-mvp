@@ -168,10 +168,18 @@ export async function POST(request: Request) {
     Boolean(existingProfile?.has_used_first_month_promo) ||
     (pastSubsRes.count ?? 0) > 0;
 
-  // Compute prorated context at subscription creation moment (sub.created_at) so user isn't penalized by seconds of bank transfer delay!
+  // Compute prorated context at the exact subscription creation timestamp (sub.created_at)
+  // so bank-transfer delay or plan expiry between QR creation and payment arrival never causes a false 422!
   const quoteRefMoment = sub.created_at ? new Date(sub.created_at) : now;
+  const evalAtQuoteMoment = evaluatePlanExpiry({
+    planTier: (existingProfile?.plan_tier as PlanTier | undefined) ?? "free",
+    role:
+      (existingProfile?.role as "user" | "superadmin" | undefined) ?? "user",
+    planExpiresAt: existingProfile?.plan_expires_at,
+    now: quoteRefMoment,
+  });
   const prorationCtx: ActiveProProrationContext | null =
-    evalCurrent.effectiveTier === "pro" && latestActiveProRes.data
+    evalAtQuoteMoment.effectiveTier === "pro" && latestActiveProRes.data
       ? {
           currentTier: "pro",
           paidAmountVnd: Number(latestActiveProRes.data.amount_vnd ?? 0),

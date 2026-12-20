@@ -18,7 +18,8 @@ import type {
 
 async function getUserBillingContext(
   admin: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
-  userId: string
+  userId: string,
+  now: Date = new Date()
 ): Promise<{
   eligible: boolean;
   currentEffectiveTier: PlanTier;
@@ -57,6 +58,7 @@ async function getUserBillingContext(
     planTier: (prof?.plan_tier as PlanTier | undefined) ?? "free",
     role: (prof?.role as "user" | "superadmin" | undefined) ?? "user",
     planExpiresAt: prof?.plan_expires_at,
+    now,
   });
 
   let prorationCtx: ActiveProProrationContext | null = null;
@@ -66,6 +68,7 @@ async function getUserBillingContext(
       paidAmountVnd: Number(latestActiveProRes.data.amount_vnd ?? 0),
       startsAt: latestActiveProRes.data.starts_at ?? prof?.plan_started_at,
       expiresAt: latestActiveProRes.data.ends_at ?? prof?.plan_expires_at,
+      now,
     };
   }
 
@@ -102,7 +105,8 @@ export async function GET() {
     });
   }
 
-  const ctx = await getUserBillingContext(admin, user.id);
+  const quoteNow = new Date();
+  const ctx = await getUserBillingContext(admin, user.id, quoteNow);
   return NextResponse.json({
     ok: true,
     authenticated: true,
@@ -165,7 +169,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const ctx = await getUserBillingContext(admin, user.id);
+  const quoteNow = new Date();
+  const ctx = await getUserBillingContext(admin, user.id, quoteNow);
   if (ctx.isBanned) {
     return NextResponse.json(
       {
@@ -215,6 +220,7 @@ export async function POST(request: Request) {
       status: "pending",
       amount_vnd: quote.finalTotalVnd,
       payment_ref: paymentRef,
+      created_at: quoteNow.toISOString(),
     })
     .select()
     .single();

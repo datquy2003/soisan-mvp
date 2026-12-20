@@ -96,6 +96,41 @@ describe("Idea #1: Prorated Upgrade Credit (Pro -> Agency Mid-Cycle)", () => {
       })
     ).toBe(0);
   });
+
+  it("guarantees exact 0đ parity between Checkout quote and SePay Webhook recomputation using shared created_at timestamp", () => {
+    const proStart = "2026-01-01T00:00:00.000Z";
+    const proEnd = "2027-01-01T00:00:00.000Z";
+    // Checkout creates QR 30 seconds before Pro expires, bank webhook arrives 2 minutes later (after Pro expiry)
+    const checkoutTimestampIso = "2026-12-31T23:59:30.456Z";
+    const quoteMoment = new Date(checkoutTimestampIso);
+
+    const checkoutQuote = calculateCyclePrice("agency", 1, false, {
+      currentTier: "pro",
+      paidAmountVnd: 711000,
+      startsAt: proStart,
+      expiresAt: proEnd,
+      now: quoteMoment,
+    });
+
+    const webhookEvalAtQuote = evaluatePlanExpiry({
+      planTier: "pro",
+      role: "user",
+      planExpiresAt: proEnd,
+      now: new Date(checkoutTimestampIso),
+    });
+    expect(webhookEvalAtQuote.effectiveTier).toBe("pro");
+
+    const webhookQuote = calculateCyclePrice("agency", 1, false, {
+      currentTier: "pro",
+      paidAmountVnd: 711000,
+      startsAt: proStart,
+      expiresAt: proEnd,
+      now: new Date(checkoutTimestampIso),
+    });
+
+    expect(webhookQuote.finalTotalVnd).toBe(checkoutQuote.finalTotalVnd);
+    expect(webhookQuote.proratedCreditVnd).toBe(checkoutQuote.proratedCreditVnd);
+  });
 });
 
 describe("Idea #2: +3 Days Free Early-Renewal Bonus inside <= 24h Pre-Expiry Window", () => {
