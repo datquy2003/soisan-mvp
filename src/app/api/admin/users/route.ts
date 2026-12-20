@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
-import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
-import type { PlanTier } from "@/lib/db/types";
+import { PLANS } from "@/lib/payments/vietqr";
+import {
+  aggregateAdminOverview,
+  chunkArray,
+  fetchAllAuthUsers,
+  fetchAllSupabasePages,
+  type RawAdminProfileRow,
+} from "@/lib/db/pagination-helpers";
 
 export async function GET() {
   const guard = await requireSuperadmin();
@@ -17,25 +23,53 @@ export async function GET() {
     authUsersRes,
     openReportsRes,
   ] = await Promise.all([
-    admin
-      .from("profiles")
-      .select(
-        "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
-      )
-      .order("created_at", { ascending: false }),
-    admin.from("shops").select("user_id"),
-    admin
-      .from("audit_sessions")
-      .select("user_id, total_gmv, potential_leak_amount"),
-    admin
-      .from("subscriptions")
-      .select("amount_vnd, status")
-      .in("status", ["active", "expired"]),
-    admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-    admin
-      .from("support_reports")
-      .select("id, status")
-      .in("status", ["open", "in_progress"]),
+    fetchAllSupabasePages<RawAdminProfileRow>((from, to) =>
+      admin
+        .from("profiles")
+        .select(
+          "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllSupabasePages<{ user_id: string }>((from, to) =>
+      admin
+        .from("shops")
+        .select("user_id")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllSupabasePages<{
+      user_id: string;
+      total_gmv: number | string | null;
+      potential_leak_amount: number | string | null;
+    }>((from, to) =>
+      admin
+        .from("audit_sessions")
+        .select("user_id, total_gmv, potential_leak_amount")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllSupabasePages<{ amount_vnd: number | string | null }>((from, to) =>
+      admin
+        .from("subscriptions")
+        .select("amount_vnd, status")
+        .in("status", ["active", "expired"])
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllAuthUsers((page, perPage) =>
+      admin.auth.admin.listUsers({ page, perPage })
+    ),
+    fetchAllSupabasePages<{ id: string; status: string }>((from, to) =>
+      admin
+        .from("support_reports")
+        .select("id, status")
+        .in("status", ["open", "in_progress"])
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   if (profilesRes.error) {
@@ -46,128 +80,39 @@ export async function GET() {
     );
   }
 
-  // Map exact email verification status & login providers directly from Supabase auth.users
-  const authInfoById = new Map<
-    string,
-    { isEmailVerified: boolean; emailConfirmedAt: string | null; providers: string[] }
-  >();
-  for (const au of authUsersRes.data?.users ?? []) {
-    const rawProviders = Array.isArray(au.app_metadata?.providers)
-      ? (au.app_metadata.providers as string[])
-      : au.app_metadata?.provider
-        ? [String(au.app_metadata.provider)]
-        : ["email"];
-    authInfoById.set(au.id, {
-      isEmailVerified: Boolean(au.email_confirmed_at),
-      emailConfirmedAt: au.email_confirmed_at ?? null,
-      providers: rawProviders,
-    });
-  }
-
-  const shopCounts: Record<string, number> = {};
-  for (const row of shopsRes.data ?? []) {
-    shopCounts[row.user_id] = (shopCounts[row.user_id] ?? 0) + 1;
-  }
-
-  const sessionCounts: Record<string, number> = {};
-  let totalGmv = 0;
-  let totalLeakCaught = 0;
-  for (const row of sessionsRes.data ?? []) {
-    sessionCounts[row.user_id] = (sessionCounts[row.user_id] ?? 0) + 1;
-    totalGmv += Number(row.total_gmv ?? 0);
-    totalLeakCaught += Number(row.potential_leak_amount ?? 0);
-  }
-
   const now = new Date();
-  const expiredUserIds: string[] = [];
-
-  const users = (profilesRes.data ?? []).map((p) => {
-    const authInfo = authInfoById.get(p.id);
-    const evalState = evaluatePlanExpiry({
-      planTier: (p.plan_tier as PlanTier) ?? "free",
-      role: (p.role as "user" | "superadmin") ?? "user",
-      planExpiresAt: p.plan_expires_at ?? null,
-      now,
-    });
-    if (evalState.isExpired && p.plan_tier !== "free") {
-      expiredUserIds.push(p.id);
-    }
-    return {
-      id: p.id,
-      email: p.email,
-      fullName: p.full_name ?? p.email.split("@")[0],
-      role: p.role ?? "user",
-      isBanned: Boolean(p.is_banned),
-      isEmailVerified: authInfo ? authInfo.isEmailVerified : true,
-      emailConfirmedAt: authInfo?.emailConfirmedAt ?? null,
-      authProviders: authInfo?.providers ?? ["email"],
-      planTier: evalState.effectiveTier,
-      monthlyOrderLimit:
-        evalState.effectiveTier === "free"
-          ? PLANS.free.monthlyOrderLimit
-          : (p.monthly_order_limit ??
-            PLANS[evalState.effectiveTier].monthlyOrderLimit),
-      agencyBrandName: p.agency_brand_name ?? "",
-      planStartedAt: p.plan_started_at ?? null,
-      planExpiresAt: p.plan_expires_at ?? null,
-      hasUsedFirstMonthPromo: Boolean(p.has_used_first_month_promo),
-      createdAt: p.created_at,
-      shopCount: shopCounts[p.id] ?? 0,
-      sessionCount: sessionCounts[p.id] ?? 0,
-      isSelf: p.id === currentUserId,
-    };
+  const { users, expiredUserIds, stats } = aggregateAdminOverview({
+    profiles: profilesRes.data,
+    shops: shopsRes.error ? [] : shopsRes.data,
+    sessions: sessionsRes.error ? [] : sessionsRes.data,
+    subscriptions: subsRes.error ? [] : subsRes.data,
+    authUsers: authUsersRes.error ? [] : authUsersRes.users,
+    activeReports: openReportsRes.error ? [] : openReportsRes.data,
+    currentUserId,
+    now,
   });
 
-  // Automatically sync any expired paid profiles back to Free in DB in one batch
+  // Automatically sync any expired paid profiles back to Free in DB in safe chunks
   if (expiredUserIds.length > 0) {
-    await Promise.allSettled([
-      admin
-        .from("profiles")
-        .update({
-          plan_tier: "free",
-          monthly_order_limit: PLANS.free.monthlyOrderLimit,
-        })
-        .in("id", expiredUserIds),
-      admin
-        .from("subscriptions")
-        .update({ status: "expired" })
-        .in("user_id", expiredUserIds)
-        .eq("status", "active")
-        .lte("ends_at", now.toISOString()),
-    ]);
+    const idChunks = chunkArray(expiredUserIds, 500);
+    await Promise.allSettled(
+      idChunks.flatMap((chunk) => [
+        admin
+          .from("profiles")
+          .update({
+            plan_tier: "free",
+            monthly_order_limit: PLANS.free.monthlyOrderLimit,
+          })
+          .in("id", chunk),
+        admin
+          .from("subscriptions")
+          .update({ status: "expired" })
+          .in("user_id", chunk)
+          .eq("status", "active")
+          .lte("ends_at", now.toISOString()),
+      ])
+    );
   }
-
-  const totalRevenueVnd = (subsRes.data ?? []).reduce(
-    (sum, s) => sum + Number(s.amount_vnd ?? 0),
-    0
-  );
-
-  const activeReportRows = openReportsRes.error ? [] : (openReportsRes.data ?? []);
-  const openReportIds: string[] = [];
-  let inProgressReportsCount = 0;
-  for (const row of activeReportRows) {
-    if (row.status === "open") {
-      openReportIds.push(String(row.id));
-    } else if (row.status === "in_progress") {
-      inProgressReportsCount += 1;
-    }
-  }
-
-  const stats = {
-    totalUsers: users.length,
-    proUsers: users.filter((u) => u.planTier === "pro").length,
-    agencyUsers: users.filter((u) => u.planTier === "agency").length,
-    bannedUsers: users.filter((u) => u.isBanned).length,
-    unverifiedUsers: users.filter((u) => !u.isBanned && !u.isEmailVerified)
-      .length,
-    openReportsCount: openReportIds.length,
-    inProgressReportsCount,
-    openReportIds,
-    totalSessions: (sessionsRes.data ?? []).length,
-    totalGmv,
-    totalLeakCaught,
-    totalRevenueVnd,
-  };
 
   return NextResponse.json({ ok: true, stats, users });
 }

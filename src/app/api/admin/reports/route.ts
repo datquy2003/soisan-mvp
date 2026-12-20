@@ -9,14 +9,11 @@ export async function GET() {
 
   const { admin } = guard;
 
-  const [reportsRes, profilesRes] = await Promise.all([
-    admin
-      .from("support_reports")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(300),
-    admin.from("profiles").select("id, phone, shopee_url, tiktok_url"),
-  ]);
+  const reportsRes = await admin
+    .from("support_reports")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(300);
 
   if (reportsRes.error) {
     if (reportsRes.error.message.toLowerCase().includes("support_reports")) {
@@ -32,6 +29,22 @@ export async function GET() {
       { status: 500 }
     );
   }
+
+  const reportUserIds = Array.from(
+    new Set(
+      (reportsRes.data ?? [])
+        .map((row) => String(row.user_id ?? ""))
+        .filter(Boolean)
+    )
+  );
+
+  const profilesRes =
+    reportUserIds.length > 0
+      ? await admin
+          .from("profiles")
+          .select("id, phone, shopee_url, tiktok_url")
+          .in("id", reportUserIds)
+      : { data: [], error: null };
 
   // Enrich reports with latest phone / Shopee / TikTok URLs from profiles (defense-in-depth sanitized)
   const contactById = new Map<

@@ -35,6 +35,7 @@ import {
   getShopQuotaExceededMessage,
   validateShopInput,
 } from "@/lib/db/shop-helpers";
+import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
@@ -1146,13 +1147,17 @@ export async function listShopSkuCostRows(
   }
 
   return dedupeRequest(`listShopSkuCostRows:${shopId}`, async () => {
-    const { data, error } = await supabase
-      .from("sku_costs")
-      .select("sku_code, product_name, cost_price, updated_at")
-      .eq("shop_id", shopId)
-      .order("sku_code", { ascending: true });
+    const { data, error } = await fetchAllSupabasePages((from, to) =>
+      supabase
+        .from("sku_costs")
+        .select("sku_code, product_name, cost_price, updated_at")
+        .eq("shop_id", shopId)
+        .order("sku_code", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
 
-    if (error || !data) return cached?.value ?? [];
+    if (error) return cached?.value ?? [];
     const rows = data.map((row) => ({
       skuCode: row.sku_code,
       productName: row.product_name ?? row.sku_code,
@@ -1227,12 +1232,17 @@ export async function getShopSkuCosts(
   }
 
   return dedupeRequest(`getShopSkuCosts:${shopId}`, async () => {
-    const { data, error } = await supabase
-      .from("sku_costs")
-      .select("sku_code, cost_price")
-      .eq("shop_id", shopId);
+    const { data, error } = await fetchAllSupabasePages((from, to) =>
+      supabase
+        .from("sku_costs")
+        .select("sku_code, cost_price")
+        .eq("shop_id", shopId)
+        .order("sku_code", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
 
-    if (error || !data) return cached?.value ?? {};
+    if (error) return cached?.value ?? {};
     const map: Record<string, number> = {};
     for (const row of data) {
       map[row.sku_code] = Number(row.cost_price);
@@ -1296,11 +1306,13 @@ export async function upsertShopSkuCosts(
   }));
 
   if (entries.length === 0) return;
-  const { error } = await supabase
-    .from("sku_costs")
-    .upsert(entries, { onConflict: "shop_id,sku_code" });
-  if (error) {
-    throw new Error(error.message || "Không thể lưu bảng giá vốn SKU.");
+  for (const batch of chunkArray(entries, 500)) {
+    const { error } = await supabase
+      .from("sku_costs")
+      .upsert(batch, { onConflict: "shop_id,sku_code" });
+    if (error) {
+      throw new Error(error.message || "Không thể lưu bảng giá vốn SKU.");
+    }
   }
 
   shopSkuRowsCache.delete(shopId);
@@ -1784,12 +1796,16 @@ export async function fetchRecoveredTicketStats(opts?: {
   }
 
   return dedupeRequest("fetchRecoveredTicketStats", async () => {
-    const { data, error } = await supabase
-      .from("reconciled_orders")
-      .select("session_id, estimated_leak_amount")
-      .eq("ticket_status", "refunded");
+    const { data, error } = await fetchAllSupabasePages((from, to) =>
+      supabase
+        .from("reconciled_orders")
+        .select("session_id, estimated_leak_amount")
+        .eq("ticket_status", "refunded")
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
 
-    if (error || !data) {
+    if (error) {
       return recoveredStatsCache?.value ?? empty;
     }
 
@@ -1846,18 +1862,28 @@ export async function getAuditSessionDetail(
         .select("*, shops(name)")
         .eq("id", sessionId)
         .single(),
-      supabase
-        .from("reconciled_orders")
-        .select("*")
-        .eq("session_id", sessionId)
-        .order("estimated_leak_amount", { ascending: false }),
+      fetchAllSupabasePages((from, to) =>
+        supabase
+          .from("reconciled_orders")
+          .select("*")
+          .eq("session_id", sessionId)
+          .order("estimated_leak_amount", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
     ]);
 
     const sessionRow = sessionRes.data;
     if (sessionRes.error || !sessionRow) return null;
+    if (ordersRes.error) {
+      console.error(
+        "[getAuditSessionDetail] orders fetch error:",
+        ordersRes.error.message
+      );
+    }
 
     const session = mapAuditSessionRow(sessionRow as Record<string, unknown>);
-    const orders: SavedOrderRecord[] = (ordersRes.data ?? []).map((r) => ({
+    const orders: SavedOrderRecord[] = ordersRes.data.map((r) => ({
       id: r.id,
       sessionId: r.session_id,
       orderId: r.order_id,
