@@ -34,37 +34,37 @@ describe("Idea #1: Prorated Upgrade Credit (Pro -> Agency Mid-Cycle)", () => {
 
     const prorationCtx = {
       currentTier: "pro" as const,
-      paidAmountVnd: 100000,
+      paidAmountVnd: 79000,
       startsAt: start,
       expiresAt: end,
       now: halfway,
     };
 
-    expect(computeProUnusedCreditVnd(prorationCtx)).toBe(50000);
+    expect(computeProUnusedCreditVnd(prorationCtx)).toBe(39500);
 
-    // Upgrade to Agency 1 month (repeat user -> 200.000đ base - 50.000đ Pro credit = 150.000đ!)
+    // Upgrade to Agency 1 month (repeat user -> 179.000đ base - 39.500đ Pro credit = 139.500đ!)
     const agency1m = calculateCyclePrice("agency", 1, false, prorationCtx);
-    expect(agency1m.subtotalAfterDiscountVnd).toBe(200000);
-    expect(agency1m.proratedCreditVnd).toBe(50000);
-    expect(agency1m.finalTotalVnd).toBe(150000);
+    expect(agency1m.subtotalAfterDiscountVnd).toBe(179000);
+    expect(agency1m.proratedCreditVnd).toBe(39500);
+    expect(agency1m.finalTotalVnd).toBe(139500);
 
-    // Upgrade to Agency 3 months (-15% = 510.000đ - 50.000đ credit = 460.000đ!)
+    // Upgrade to Agency 3 months (-15% = 456.000đ - 39.500đ credit = 416.500đ!)
     const agency3m = calculateCyclePrice("agency", 3, false, prorationCtx);
-    expect(agency3m.subtotalAfterDiscountVnd).toBe(510000);
-    expect(agency3m.proratedCreditVnd).toBe(50000);
-    expect(agency3m.finalTotalVnd).toBe(460000);
+    expect(agency3m.subtotalAfterDiscountVnd).toBe(456000);
+    expect(agency3m.proratedCreditVnd).toBe(39500);
+    expect(agency3m.finalTotalVnd).toBe(416500);
 
     // Pro -> Pro renewal MUST NOT apply prorated credit (it stacks time instead!)
     const proRenewal = calculateCyclePrice("pro", 3, false, prorationCtx);
     expect(proRenewal.proratedCreditVnd).toBe(0);
-    expect(proRenewal.finalTotalVnd).toBe(255000);
+    expect(proRenewal.finalTotalVnd).toBe(201000);
   });
 
   it("enforces minimum 2.000đ VietQR floor and gives 0đ credit for expired, Free, or 0đ admin trials", () => {
-    // Huge unused Pro credit (e.g. 900.000đ 12m Pro with 90% left = 810.000đ) upgrading to 1m Agency (200.000đ)
+    // Huge unused Pro credit (e.g. 711.000đ 12m Pro with 90% left = 639.900đ) upgrading to 1m Agency (179.000đ)
     const hugeProCtx = {
       currentTier: "pro" as const,
-      paidAmountVnd: 900000,
+      paidAmountVnd: 711000,
       startsAt: "2026-01-01T00:00:00.000Z",
       expiresAt: "2027-01-01T00:00:00.000Z",
       now: new Date("2026-02-01T00:00:00.000Z"),
@@ -72,7 +72,7 @@ describe("Idea #1: Prorated Upgrade Credit (Pro -> Agency Mid-Cycle)", () => {
 
     const cappedQuote = calculateCyclePrice("agency", 1, false, hugeProCtx);
     expect(cappedQuote.finalTotalVnd).toBe(MIN_VIETQR_TRANSFER_VND);
-    expect(cappedQuote.proratedCreditVnd).toBe(200000 - MIN_VIETQR_TRANSFER_VND);
+    expect(cappedQuote.proratedCreditVnd).toBe(179000 - MIN_VIETQR_TRANSFER_VND);
 
     // Expired Pro -> 0đ credit
     expect(

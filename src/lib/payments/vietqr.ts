@@ -69,7 +69,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     code: "pro",
     rank: 1,
     name: "Chủ Shop (Pro)",
-    priceVnd: 100000,
+    priceVnd: 79000,
     monthlyOrderLimit: 999999,
     maxShops: 5,
     maxSavedSessions: 999999,
@@ -96,7 +96,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     code: "agency",
     rank: 2,
     name: "Kế toán / Agency",
-    priceVnd: 200000,
+    priceVnd: 179000,
     monthlyOrderLimit: 999999,
     maxShops: 15,
     maxSavedSessions: 999999,
@@ -176,6 +176,8 @@ export function computeProUnusedCreditVnd(
  * Deterministic pricing calculator for 1 / 3 / 6 / 12 month cycles + optional Pro->Agency Prorated Credit:
  * - 1 month: -30% ONLY if eligibleForFirstMonthPromo === true; otherwise 0% (base price).
  * - 3 / 6 / 12 months: ALWAYS -15% / -20% / -25% off base price unlimited times!
+ * - Discounted subtotals are floored cleanly to the nearest 1.000₫ (integer math, zero float drift)
+ *   so VietQR bank transfer amounts stay crisp (e.g. Pro 79k -> 55k, Agency 179k -> 125k).
  * - Upgrade Pro -> Agency mid-cycle: deducts unused paid Pro value (keeping payable >= 2.000đ for VietQR).
  */
 export function calculateCyclePrice(
@@ -203,9 +205,11 @@ export function calculateCyclePrice(
     promoLabel = `Tiết kiệm ${discountPct}% gói ${billingMonths} tháng`;
   }
 
-  const subtotalAfterDiscountVnd = Math.round(
-    (originalTotalVnd * (100 - discountPct)) / 100
-  );
+  // Floor discounted totals cleanly to 1.000₫ using pure integer arithmetic (zero IEEE-754 drift)
+  const subtotalAfterDiscountVnd =
+    discountPct > 0
+      ? Math.floor((originalTotalVnd * (100 - discountPct)) / 100_000) * 1000
+      : originalTotalVnd;
   const discountAmountVnd = originalTotalVnd - subtotalAfterDiscountVnd;
 
   // Apply Pro -> Agency prorated credit ONLY when upgrading to Agency
@@ -524,7 +528,7 @@ export function inferPlanCycleInfo(
 
 /**
  * Computes safe initial pricing UI hydration state to eliminate any 1-2s F5 flash
- * of fake "-30% Sale (70.000đ)" on paid or Admin-granted accounts.
+ * of fake "-30% Sale (55.000đ)" on paid or Admin-granted accounts.
  */
 export function resolveInitialPricingHydration(params: {
   cachedProfile: {

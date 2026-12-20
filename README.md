@@ -25,7 +25,7 @@ Công cụ Micro-SaaS hoàn chỉnh (đủ 4 chặng MVP) giúp chủ shop Shope
 - Hỗ trợ **Chế độ Cục bộ (Local Demo Mode)** tự động khi chưa cấu hình `.env.local` để test ngay lập tức.
 
 ### Chặng 4 — Thanh toán tự động VietQR (SePay / PayOS)
-- Trang `/pricing`: Bảng giá 3 gói (`Miễn phí 0đ`, `Pro 299.000đ/tháng`, `Agency 799.000đ/tháng`) tạo mã **VietQR động** kèm mã nội dung chuyển khoản riêng (`SOISANPROxxxxxx`).
+- Trang `/pricing`: Bảng giá 3 gói (`Miễn phí 0đ`, `Pro 79.000đ/tháng`, `Agency 179.000đ/tháng`) tạo mã **VietQR động** kèm mã nội dung chuyển khoản riêng (`SOISANPROxxxxxx`).
 - API `/api/webhooks/sepay`: Webhook xác thực `Authorization: Apikey <SEPAY_WEBHOOK_SECRET>`, tự đối chiếu số tiền + mã chuyển khoản, kích hoạt gói 30 ngày và mở khóa không giới hạn đơn ngay lập tức.
 
 ---

@@ -68,7 +68,7 @@ describe("Role & Tier Feature Matrix Enforcement (Guest / Free / Pro / Agency / 
     expect(canAccessPlanFeature("pro", "user", "canConsolidatedExport")).toBe(false);
     expect(canAccessPlanFeature("pro", "user", "canWhiteLabelExport")).toBe(false);
     expect(PLANS.pro.maxShops).toBe(5);
-    expect(PLANS.pro.priceVnd).toBe(100000);
+    expect(PLANS.pro.priceVnd).toBe(79000);
   });
 
   it("grants full Agency features including Multi-shop Consolidated Export & White-label", () => {
@@ -78,7 +78,7 @@ describe("Role & Tier Feature Matrix Enforcement (Guest / Free / Pro / Agency / 
     expect(canAccessPlanFeature("agency", "user", "canConsolidatedExport")).toBe(true);
     expect(canAccessPlanFeature("agency", "user", "canWhiteLabelExport")).toBe(true);
     expect(PLANS.agency.maxShops).toBe(15);
-    expect(PLANS.agency.priceVnd).toBe(200000);
+    expect(PLANS.agency.priceVnd).toBe(179000);
   });
 
   it("grants Superadmin unrestricted access regardless of base planTier", () => {

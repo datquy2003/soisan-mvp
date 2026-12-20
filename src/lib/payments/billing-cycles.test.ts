@@ -10,75 +10,76 @@ import {
 } from "@/lib/payments/vietqr";
 
 describe("Rule 1 & Rule 2: Multi-Month Pricing & Strictly One-Time 1st-Month Promo", () => {
-  it("calculates exact Pro prices (base 100.000đ/month) for 1st-time vs repeat users across 1/3/6/12m", () => {
-    // 1 month FIRST TIME: -30% -> 70.000đ
+  it("calculates exact Pro prices (base 79.000đ/month, floored to 1.000đ) for 1st-time vs repeat users across 1/3/6/12m", () => {
+    // 1 month FIRST TIME: -30% off 79.000đ = 55.300đ -> floored to 55.000đ
     const p1First = calculateCyclePrice("pro", 1, true);
-    expect(p1First.originalTotalVnd).toBe(100000);
+    expect(p1First.originalTotalVnd).toBe(79000);
     expect(p1First.discountPct).toBe(30);
-    expect(p1First.discountAmountVnd).toBe(30000);
-    expect(p1First.finalTotalVnd).toBe(70000);
+    expect(p1First.discountAmountVnd).toBe(24000);
+    expect(p1First.finalTotalVnd).toBe(55000);
     expect(p1First.isFirstMonthPromo).toBe(true);
 
-    // 1 month REPEAT (2nd+ time): 0% -> full 100.000đ!
+    // 1 month REPEAT (2nd+ time): 0% -> full 79.000đ!
     const p1Repeat = calculateCyclePrice("pro", 1, false);
-    expect(p1Repeat.originalTotalVnd).toBe(100000);
+    expect(p1Repeat.originalTotalVnd).toBe(79000);
     expect(p1Repeat.discountPct).toBe(0);
     expect(p1Repeat.discountAmountVnd).toBe(0);
-    expect(p1Repeat.finalTotalVnd).toBe(100000);
+    expect(p1Repeat.finalTotalVnd).toBe(79000);
     expect(p1Repeat.isFirstMonthPromo).toBe(false);
 
-    // 3 months: ALWAYS -15% off 300.000đ = 255.000đ (both 1st time and 10th time!)
+    // 3 months: ALWAYS -15% off 237.000đ = 201.450đ -> floored to 201.000đ (67.000đ/tháng!)
     for (const elig of [true, false]) {
       const p3 = calculateCyclePrice("pro", 3, elig);
-      expect(p3.originalTotalVnd).toBe(300000);
+      expect(p3.originalTotalVnd).toBe(237000);
       expect(p3.discountPct).toBe(15);
-      expect(p3.discountAmountVnd).toBe(45000);
-      expect(p3.finalTotalVnd).toBe(255000);
-      expect(p3.effectiveMonthlyVnd).toBe(85000);
+      expect(p3.discountAmountVnd).toBe(36000);
+      expect(p3.finalTotalVnd).toBe(201000);
+      expect(p3.effectiveMonthlyVnd).toBe(67000);
       expect(p3.isFirstMonthPromo).toBe(false);
     }
 
-    // 6 months: ALWAYS -20% off 600.000đ = 480.000đ
+    // 6 months: ALWAYS -20% off 474.000đ = 379.200đ -> floored to 379.000đ
     for (const elig of [true, false]) {
       const p6 = calculateCyclePrice("pro", 6, elig);
-      expect(p6.originalTotalVnd).toBe(600000);
+      expect(p6.originalTotalVnd).toBe(474000);
       expect(p6.discountPct).toBe(20);
-      expect(p6.discountAmountVnd).toBe(120000);
-      expect(p6.finalTotalVnd).toBe(480000);
-      expect(p6.effectiveMonthlyVnd).toBe(80000);
+      expect(p6.discountAmountVnd).toBe(95000);
+      expect(p6.finalTotalVnd).toBe(379000);
+      expect(p6.effectiveMonthlyVnd).toBe(Math.round(379000 / 6));
     }
 
-    // 12 months: ALWAYS -25% off 1.200.000đ = 900.000đ
+    // 12 months: ALWAYS -25% off 948.000đ = 711.000đ
     for (const elig of [true, false]) {
       const p12 = calculateCyclePrice("pro", 12, elig);
-      expect(p12.originalTotalVnd).toBe(1200000);
+      expect(p12.originalTotalVnd).toBe(948000);
       expect(p12.discountPct).toBe(25);
-      expect(p12.discountAmountVnd).toBe(300000);
-      expect(p12.finalTotalVnd).toBe(900000);
-      expect(p12.effectiveMonthlyVnd).toBe(75000);
+      expect(p12.discountAmountVnd).toBe(237000);
+      expect(p12.finalTotalVnd).toBe(711000);
+      expect(p12.effectiveMonthlyVnd).toBe(59250);
     }
   });
 
-  it("calculates exact Agency prices (base 200.000đ/month) for 1st-time vs repeat users across 1/3/6/12m", () => {
-    // 1 month FIRST TIME: -30% -> 140.000đ
+  it("calculates exact Agency prices (base 179.000đ/month, floored to 1.000đ) for 1st-time vs repeat users across 1/3/6/12m", () => {
+    // 1 month FIRST TIME: -30% off 179.000đ = 125.300đ -> floored to 125.000đ
     const a1First = calculateCyclePrice("agency", 1, true);
-    expect(a1First.originalTotalVnd).toBe(200000);
+    expect(a1First.originalTotalVnd).toBe(179000);
     expect(a1First.discountPct).toBe(30);
-    expect(a1First.finalTotalVnd).toBe(140000);
+    expect(a1First.discountAmountVnd).toBe(54000);
+    expect(a1First.finalTotalVnd).toBe(125000);
     expect(a1First.isFirstMonthPromo).toBe(true);
 
-    // 1 month REPEAT (2nd+ time): 0% -> full 200.000đ!
+    // 1 month REPEAT (2nd+ time): 0% -> full 179.000đ!
     const a1Repeat = calculateCyclePrice("agency", 1, false);
-    expect(a1Repeat.originalTotalVnd).toBe(200000);
+    expect(a1Repeat.originalTotalVnd).toBe(179000);
     expect(a1Repeat.discountPct).toBe(0);
-    expect(a1Repeat.finalTotalVnd).toBe(200000);
+    expect(a1Repeat.finalTotalVnd).toBe(179000);
     expect(a1Repeat.isFirstMonthPromo).toBe(false);
 
-    // 3 / 6 / 12 months: ALWAYS 510.000đ (-15%) / 960.000đ (-20%) / 1.800.000đ (-25%)
+    // 3 / 6 / 12 months: ALWAYS 456.000đ (-15%) / 859.000đ (-20%) / 1.611.000đ (-25%)
     for (const elig of [true, false]) {
-      expect(calculateCyclePrice("agency", 3, elig).finalTotalVnd).toBe(510000);
-      expect(calculateCyclePrice("agency", 6, elig).finalTotalVnd).toBe(960000);
-      expect(calculateCyclePrice("agency", 12, elig).finalTotalVnd).toBe(1800000);
+      expect(calculateCyclePrice("agency", 3, elig).finalTotalVnd).toBe(456000);
+      expect(calculateCyclePrice("agency", 6, elig).finalTotalVnd).toBe(859000);
+      expect(calculateCyclePrice("agency", 12, elig).finalTotalVnd).toBe(1611000);
     }
   });
 
@@ -86,41 +87,41 @@ describe("Rule 1 & Rule 2: Multi-Month Pricing & Strictly One-Time 1st-Month Pro
     let hasUsedPromo = false;
     let activatedCount = 0;
 
-    // 1st purchase: 1 month Pro -> gets 70.000đ
+    // 1st purchase: 1 month Pro -> gets 55.000đ
     const firstQuote = calculateCyclePrice(
       "pro",
       1,
       !hasUsedPromo && activatedCount === 0
     );
-    expect(firstQuote.finalTotalVnd).toBe(70000);
+    expect(firstQuote.finalTotalVnd).toBe(55000);
     hasUsedPromo = true;
     activatedCount += 1;
 
-    // 2nd purchase: 1 month Pro -> MUST be 100.000đ
+    // 2nd purchase: 1 month Pro -> MUST be 79.000đ
     const secondQuote = calculateCyclePrice(
       "pro",
       1,
       !hasUsedPromo && activatedCount === 0
     );
-    expect(secondQuote.finalTotalVnd).toBe(100000);
+    expect(secondQuote.finalTotalVnd).toBe(79000);
 
-    // 3rd purchase: tries switching to 1 month Agency -> STILL no 30% promo (200.000đ full price!)
+    // 3rd purchase: tries switching to 1 month Agency -> STILL no 30% promo (179.000đ full price!)
     const thirdQuote = calculateCyclePrice(
       "agency",
       1,
       !hasUsedPromo && activatedCount === 0
     );
-    expect(thirdQuote.finalTotalVnd).toBe(200000);
+    expect(thirdQuote.finalTotalVnd).toBe(179000);
 
     // 4th & 5th purchases: 3m and 12m Agency -> STILL gets 15% and 25% off!
     expect(
       calculateCyclePrice("agency", 3, !hasUsedPromo && activatedCount === 0)
         .finalTotalVnd
-    ).toBe(510000);
+    ).toBe(456000);
     expect(
       calculateCyclePrice("agency", 12, !hasUsedPromo && activatedCount === 0)
         .finalTotalVnd
-    ).toBe(1800000);
+    ).toBe(1611000);
   });
 });
 
@@ -281,14 +282,14 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     expect(freshFree.billingReady).toBe(true);
     expect(freshFree.eligibleForFirstMonthPromo).toBe(true);
 
-    // 4. VietQR-paid Pro user -> base price 100.000đ (no -30% promo) + proration preserved
+    // 4. VietQR-paid Pro user -> base price 79.000đ (no -30% promo) + proration preserved
     const vietQrPro = resolveInitialPricingHydration({
       cachedProfile: { planTier: "pro", hasUsedFirstMonthPromo: true },
       cachedBillingCtx: {
         eligibleForFirstMonthPromo: false,
         prorationCtx: {
           currentTier: "pro",
-          paidAmountVnd: 70000,
+          paidAmountVnd: 55000,
           startsAt: "2026-12-04T00:00:00.000Z",
           expiresAt: "2027-01-04T00:00:00.000Z",
         },
@@ -296,7 +297,7 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     });
     expect(vietQrPro.billingReady).toBe(true);
     expect(vietQrPro.eligibleForFirstMonthPromo).toBe(false);
-    expect(vietQrPro.prorationCtx?.paidAmountVnd).toBe(70000);
+    expect(vietQrPro.prorationCtx?.paidAmountVnd).toBe(55000);
 
     // 5. Admin-granted Pro or Agency user (even if billingCtx somehow reported eligible=true) -> promo strictly blocked!
     const adminGrantedAgency = resolveInitialPricingHydration({
