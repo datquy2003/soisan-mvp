@@ -102,6 +102,9 @@ export function OrderDetailDrawer({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Chi tiết đơn hàng ${order.orderId}`}
         className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >

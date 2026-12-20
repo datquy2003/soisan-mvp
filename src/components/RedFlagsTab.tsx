@@ -706,10 +706,10 @@ export function RedFlagsTab({
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="mb-2 text-xs font-bold text-slate-900">
+            <div className="mb-2 break-words text-xs font-bold text-slate-900">
               Tiêu đề: {ticket.title}
             </div>
-            <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700">
+            <pre className="max-h-60 overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-700">
               {ticket.body}
             </pre>
           </div>

@@ -1225,7 +1225,7 @@ export function ReconciliationApp() {
           errorMessage={errorMessage}
         />
       ) : (
-        <main className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+        <main className="mx-auto max-w-7xl overflow-x-clip px-4 pt-4 sm:px-6">
           {/* Unified Single-Row Workspace Toolbar (Back + File Metadata + Shop + Save CTA) */}
           <div className="mb-3 flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs shadow-2xs lg:flex-row lg:items-center">
             <div className="flex flex-wrap items-center gap-2 min-w-0">

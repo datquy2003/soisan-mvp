@@ -253,7 +253,7 @@ export function SkuTab({
       )}
       {/* Top Banner + Bulk Upload COGS */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center">
-        <div>
+        <div className="min-w-0">
           <h3 className="text-sm font-bold text-slate-900">
             Bảng hiệu quả lợi nhuận theo từng mã SKU &amp; Nhập giá vốn (COGS)
           </h3>
@@ -261,7 +261,7 @@ export function SkuTab({
             Nhập trực tiếp giá vốn vào từng dòng bên dưới (tự động lưu trên máy và tính lại lãi ròng ngay lập tức) hoặc tải file Excel 2 cột (<code>Mã SKU</code>, <code>Giá vốn</code>).
           </p>
         </div>
-        <div className="shrink-0">
+        <div className="min-w-0 shrink-0">
           <input
             ref={fileRef}
             type="file"

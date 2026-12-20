@@ -8,6 +8,7 @@ import {
   isDuplicateReportSubmission,
   markAdminReportsSeen,
   markUserRepliesSeen,
+  resolveAdminBadgeCountsFromStats,
   sortAdminReports,
 } from "@/lib/support/inbox-helpers";
 
@@ -194,5 +195,37 @@ describe("inbox-helpers", () => {
         later
       )
     ).toBe(false);
+  });
+
+  it("resolves admin badge counts consistently from stats for both Header and /admin", () => {
+    expect(
+      resolveAdminBadgeCountsFromStats("admin-99", {
+        openReportIds: ["rep-a", "rep-b"],
+        openReportsCount: 2,
+        inProgressReportsCount: 1,
+      })
+    ).toEqual({ unreadOpen: 2, inProgress: 1 });
+
+    markAdminReportsSeen("admin-99", ["rep-a"]);
+    expect(
+      resolveAdminBadgeCountsFromStats("admin-99", {
+        openReportIds: ["rep-a", "rep-b"],
+        openReportsCount: 2,
+        inProgressReportsCount: 1,
+      })
+    ).toEqual({ unreadOpen: 1, inProgress: 1 });
+
+    // Falls back cleanly to openReportsCount when openReportIds is omitted
+    expect(
+      resolveAdminBadgeCountsFromStats("admin-99", {
+        openReportsCount: 3,
+        inProgressReportsCount: 2,
+      })
+    ).toEqual({ unreadOpen: 3, inProgress: 2 });
+
+    expect(resolveAdminBadgeCountsFromStats("admin-99", null)).toEqual({
+      unreadOpen: 0,
+      inProgress: 0,
+    });
   });
 });

@@ -28,6 +28,7 @@ import {
   type AdminUserRow,
   fetchAdminDashboardData,
   fetchAdminSupportReports,
+  getCurrentProfile,
   invalidateBillingAndProfileCache,
   peekCachedAdminReports,
   peekCachedAdminSnapshot,
@@ -35,7 +36,8 @@ import {
   setAdminSnapshotCache,
 } from "@/lib/db/audit-service";
 import {
-  countUnreadAdminReportIds,
+  dispatchSupportBadgeUpdate,
+  resolveAdminBadgeCountsFromStats,
   SUPPORT_BADGE_EVENT,
   type SupportBadgeEventDetail,
 } from "@/lib/support/inbox-helpers";
@@ -82,15 +84,15 @@ export default function AdminDashboardPage() {
   const [query, setQuery] = useState("");
   const [adminTab, setAdminTab] = useState<"users" | "reports">("users");
   const initialAdminId = peekCachedProfile()?.id ?? "admin";
+  const initialBadgeCounts = resolveAdminBadgeCountsFromStats(
+    initialAdminId,
+    initialSnap?.stats
+  );
   const [unreadOpenReportsCount, setUnreadOpenReportsCount] = useState<number>(
-    () =>
-      countUnreadAdminReportIds(
-        initialAdminId,
-        initialSnap?.stats?.openReportIds ?? []
-      )
+    () => initialBadgeCounts.unreadOpen
   );
   const [inProgressReportsCount, setInProgressReportsCount] = useState<number>(
-    () => initialSnap?.stats?.inProgressReportsCount ?? 0
+    () => initialBadgeCounts.inProgress
   );
   const [filter, setFilter] = useState<
     "all" | PlanTier | "unverified" | "banned"
@@ -103,20 +105,20 @@ export default function AdminDashboardPage() {
     if (!peekCachedAdminSnapshot()) setLoading(true);
     setError(null);
     try {
-      const snap = await fetchAdminDashboardData({ forceRefresh: force });
+      const [snap, currentProfile] = await Promise.all([
+        fetchAdminDashboardData({ forceRefresh: force }),
+        getCurrentProfile().catch(() => peekCachedProfile()),
+      ]);
       setStats(snap.stats);
       setUsers(snap.users);
-      const adminId = peekCachedProfile()?.id ?? "admin";
-      if (Array.isArray(snap.stats?.openReportIds)) {
-        setUnreadOpenReportsCount(
-          countUnreadAdminReportIds(adminId, snap.stats.openReportIds)
-        );
-      } else if (typeof snap.stats?.openReportsCount === "number") {
-        setUnreadOpenReportsCount(snap.stats.openReportsCount);
-      }
-      if (typeof snap.stats?.inProgressReportsCount === "number") {
-        setInProgressReportsCount(snap.stats.inProgressReportsCount);
-      }
+      const adminId = currentProfile?.id ?? peekCachedProfile()?.id ?? "admin";
+      const counts = resolveAdminBadgeCountsFromStats(adminId, snap.stats);
+      setUnreadOpenReportsCount(counts.unreadOpen);
+      setInProgressReportsCount(counts.inProgress);
+      dispatchSupportBadgeUpdate({
+        adminUnreadOpen: counts.unreadOpen,
+        adminInProgress: counts.inProgress,
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Lỗi tải dữ liệu quản trị."

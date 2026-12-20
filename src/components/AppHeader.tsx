@@ -43,9 +43,9 @@ import type { UserProfile } from "@/lib/db/types";
 import { getInitials } from "@/lib/profile/validation";
 import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
 import {
-  countUnreadAdminReportIds,
   countUnreadUserReplies,
   dispatchSupportBadgeUpdate,
+  resolveAdminBadgeCountsFromStats,
   SUPPORT_BADGE_EVENT,
   type SupportBadgeEventDetail,
 } from "@/lib/support/inbox-helpers";
@@ -121,9 +121,7 @@ export function AppHeader({
     const p = peekCachedProfile();
     const snap = peekCachedAdminSnapshot();
     if (p?.role !== "superadmin" || !snap?.stats) return 0;
-    return Array.isArray(snap.stats.openReportIds)
-      ? countUnreadAdminReportIds(p.id, snap.stats.openReportIds)
-      : (snap.stats.openReportsCount ?? 0);
+    return resolveAdminBadgeCountsFromStats(p.id, snap.stats).unreadOpen;
   });
   const [adminInProgressCount, setAdminInProgressCount] = useState<number>(() => {
     const p = peekCachedProfile();
@@ -205,12 +203,9 @@ export function AppHeader({
       if (profile.role === "superadmin") {
         const snap = peekCachedAdminSnapshot();
         if (snap?.stats) {
-          setAdminUnreadCount(
-            Array.isArray(snap.stats.openReportIds)
-              ? countUnreadAdminReportIds(profile.id, snap.stats.openReportIds)
-              : (snap.stats.openReportsCount ?? 0)
-          );
-          setAdminInProgressCount(snap.stats.inProgressReportsCount ?? 0);
+          const counts = resolveAdminBadgeCountsFromStats(profile.id, snap.stats);
+          setAdminUnreadCount(counts.unreadOpen);
+          setAdminInProgressCount(counts.inProgress);
         }
       }
       const mine = peekCachedMyReports();
@@ -237,6 +232,40 @@ export function AppHeader({
     return () => window.removeEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
   }, [profile]);
 
+  // Immediately sync superadmin inbox unread badge so it never lags behind navigation
+  useEffect(() => {
+    if (!profile || profile.role !== "superadmin" || mode !== "supabase") return;
+    let active = true;
+    const cachedAdminSnap = peekCachedAdminSnapshot();
+    if (cachedAdminSnap?.stats) {
+      const counts = resolveAdminBadgeCountsFromStats(
+        profile.id,
+        cachedAdminSnap.stats
+      );
+      dispatchSupportBadgeUpdate({
+        adminUnreadOpen: counts.unreadOpen,
+        adminInProgress: counts.inProgress,
+      });
+    } else {
+      void fetchAdminDashboardData()
+        .then((snap) => {
+          if (!active || !snap.stats) return;
+          const counts = resolveAdminBadgeCountsFromStats(
+            profile.id,
+            snap.stats
+          );
+          dispatchSupportBadgeUpdate({
+            adminUnreadOpen: counts.unreadOpen,
+            adminInProgress: counts.inProgress,
+          });
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [profile, mode]);
+
   // Background Silent Prefetch after login so FIRST click into /pricing, /dashboard, /profile and /admin opens in ~0ms!
   useEffect(() => {
     if (!profile || mode !== "supabase") return;
@@ -256,28 +285,8 @@ export function AppHeader({
           })
           .catch(() => undefined);
       }
-      if (profile.role === "superadmin") {
-        if (!peekCachedAdminSnapshot()) {
-          void fetchAdminDashboardData()
-            .then((snap) => {
-              if (snap.stats) {
-                const unread = Array.isArray(snap.stats.openReportIds)
-                  ? countUnreadAdminReportIds(
-                      profile.id,
-                      snap.stats.openReportIds
-                    )
-                  : (snap.stats.openReportsCount ?? 0);
-                dispatchSupportBadgeUpdate({
-                  adminUnreadOpen: unread,
-                  adminInProgress: snap.stats.inProgressReportsCount ?? 0,
-                });
-              }
-            })
-            .catch(() => undefined);
-        }
-        if (!peekCachedAdminReports()) {
-          void fetchAdminSupportReports().catch(() => undefined);
-        }
+      if (profile.role === "superadmin" && !peekCachedAdminReports()) {
+        void fetchAdminSupportReports().catch(() => undefined);
       }
     }, 350);
     return () => window.clearTimeout(timer);

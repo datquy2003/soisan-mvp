@@ -163,6 +163,33 @@ export function countUnreadAdminReportIds(
   return unread;
 }
 
+/**
+ * Shared badge resolver used by both AppHeader and AdminDashboardPage so unread
+ * counts never diverge across navigation or race conditions.
+ */
+export function resolveAdminBadgeCountsFromStats(
+  adminUserId: string | null | undefined,
+  stats?: {
+    openReportIds?: string[];
+    openReportsCount?: number;
+    inProgressReportsCount?: number;
+  } | null
+): { unreadOpen: number; inProgress: number } {
+  if (!stats) return { unreadOpen: 0, inProgress: 0 };
+  const inProgress = stats.inProgressReportsCount ?? 0;
+  if (Array.isArray(stats.openReportIds)) {
+    const uid = adminUserId && adminUserId.trim() ? adminUserId : "admin";
+    return {
+      unreadOpen: countUnreadAdminReportIds(uid, stats.openReportIds),
+      inProgress,
+    };
+  }
+  return {
+    unreadOpen: stats.openReportsCount ?? 0,
+    inProgress,
+  };
+}
+
 export function markAdminReportsSeen(
   adminUserId: string,
   openReportIds: string[]

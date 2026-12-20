@@ -47,6 +47,7 @@ import type {
 import type { Platform } from "@/lib/reconcile/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
+import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 
 type ShopTab = "skus" | "history";
 const SKU_PAGE_SIZE = 50;
@@ -605,7 +606,7 @@ export default function ShopDetailPage() {
                       <input
                         ref={importInputRef}
                         type="file"
-                        accept=".xlsx,.xls,.csv"
+                        accept={SPREADSHEET_FILE_ACCEPT}
                         className="hidden"
                         onChange={(e) => {
                           const f = e.target.files?.[0];
