@@ -45,9 +45,8 @@ async function getUserBillingContext(
       .eq("user_id", userId)
       .eq("plan_code", "pro")
       .eq("status", "active")
-      .order("ends_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .gt("ends_at", now.toISOString())
+      .order("ends_at", { ascending: false }),
   ]);
 
   const prof = profileRes.data;
@@ -61,13 +60,21 @@ async function getUserBillingContext(
     now,
   });
 
+  const activeProRows = latestActiveProRes.data ?? [];
   let prorationCtx: ActiveProProrationContext | null = null;
-  if (evalState.effectiveTier === "pro" && latestActiveProRes.data) {
+  if (evalState.effectiveTier === "pro" && activeProRows.length > 0) {
+    const segments = activeProRows.map((row) => ({
+      paidAmountVnd: Number(row.amount_vnd ?? 0),
+      startsAt: row.starts_at ?? prof?.plan_started_at,
+      expiresAt: row.ends_at ?? prof?.plan_expires_at,
+    }));
+    const latest = segments[0];
     prorationCtx = {
       currentTier: "pro",
-      paidAmountVnd: Number(latestActiveProRes.data.amount_vnd ?? 0),
-      startsAt: latestActiveProRes.data.starts_at ?? prof?.plan_started_at,
-      expiresAt: latestActiveProRes.data.ends_at ?? prof?.plan_expires_at,
+      paidAmountVnd: segments.reduce((sum, s) => sum + s.paidAmountVnd, 0),
+      startsAt: latest.startsAt,
+      expiresAt: latest.expiresAt,
+      activeProSegments: segments,
       now,
     };
   }
@@ -115,6 +122,7 @@ export async function GET() {
         paidAmountVnd: ctx.prorationCtx.paidAmountVnd,
         startsAt: ctx.prorationCtx.startsAt,
         expiresAt: ctx.prorationCtx.expiresAt,
+        activeProSegments: ctx.prorationCtx.activeProSegments,
       }
     : null;
   return NextResponse.json({

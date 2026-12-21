@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   addExactMonths,
+  BILLING_CYCLES,
   calculateCyclePrice,
+  computeProUnusedCreditVnd,
   computeSubscriptionWindow,
   evaluatePlanExpiry,
   EXPIRY_WARNING_THRESHOLD_MS,
+  findRecommendedAgencyUpgradeCycle,
   inferPlanCycleInfo,
   resolveInitialPricingHydration,
 } from "@/lib/payments/vietqr";
@@ -306,5 +309,75 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     });
     expect(adminGrantedAgency.billingReady).toBe(true);
     expect(adminGrantedAgency.eligibleForFirstMonthPromo).toBe(false);
+  });
+
+  it("sums exact unused Pro credit across multiple stacked active Pro renewals & warns on excess credit", () => {
+    const now = new Date("2026-12-16T00:00:00.000Z");
+    // Segment 1: Pro 1m (55k) Dec 1 -> Dec 31 (50% remaining = 27.500đ)
+    // Segment 2: Stacked Pro 3m (201k) Dec 31 -> Mar 31 (future untouched period = 100% = 201.000đ)
+    // Total raw unused credit MUST equal 228.500đ!
+    const stackedCtx = {
+      currentTier: "pro" as const,
+      paidAmountVnd: 256000,
+      startsAt: "2026-12-31T00:00:00.000Z",
+      expiresAt: "2027-03-31T00:00:00.000Z",
+      activeProSegments: [
+        {
+          paidAmountVnd: 201000,
+          startsAt: "2026-12-31T00:00:00.000Z",
+          expiresAt: "2027-03-31T00:00:00.000Z",
+        },
+        {
+          paidAmountVnd: 55000,
+          startsAt: "2026-12-01T00:00:00.000Z",
+          expiresAt: "2026-12-31T00:00:00.000Z",
+        },
+      ],
+      now,
+    };
+
+    expect(computeProUnusedCreditVnd(stackedCtx)).toBe(228500);
+
+    // Upgrading stacked Pro (228.5k credit) to Agency 1m (179k) -> caps at 177k, flags 51.5k unapplied credit!
+    const q1 = calculateCyclePrice("agency", 1, false, stackedCtx);
+    expect(q1.rawProUnusedCreditVnd).toBe(228500);
+    expect(q1.proratedCreditVnd).toBe(177000);
+    expect(q1.unappliedProCreditVnd).toBe(51500);
+    expect(q1.finalTotalVnd).toBe(2000);
+
+    // Upgrading stacked Pro (228.5k credit) to Agency 3m (456k) -> 0đ wasted, pays 227.500đ!
+    const q3 = calculateCyclePrice("agency", 3, false, stackedCtx);
+    expect(q3.rawProUnusedCreditVnd).toBe(228500);
+    expect(q3.proratedCreditVnd).toBe(228500);
+    expect(q3.unappliedProCreditVnd).toBe(0);
+    expect(q3.finalTotalVnd).toBe(227500);
+
+    // Recommended lossless cycle for stacked Pro (228.5k) -> 3 months!
+    expect(findRecommendedAgencyUpgradeCycle(stackedCtx, false)).toBe(3);
+
+    // Pro 12m (711k credit on Day 0) -> Agency 1m & 3m forfeit credit; recommended lossless cycle = 6 months!
+    const pro12mCtx = {
+      currentTier: "pro" as const,
+      paidAmountVnd: 711000,
+      startsAt: "2026-12-01T00:00:00.000Z",
+      expiresAt: "2027-12-01T00:00:00.000Z",
+      now: new Date("2026-12-02T00:00:00.000Z"),
+    };
+    expect(
+      calculateCyclePrice("agency", 1, false, pro12mCtx).unappliedProCreditVnd
+    ).toBeGreaterThan(500000);
+    expect(
+      calculateCyclePrice("agency", 3, false, pro12mCtx).unappliedProCreditVnd
+    ).toBeGreaterThan(250000);
+    expect(
+      calculateCyclePrice("agency", 6, false, pro12mCtx).unappliedProCreditVnd
+    ).toBe(0);
+    expect(
+      calculateCyclePrice("agency", 12, false, pro12mCtx).unappliedProCreditVnd
+    ).toBe(0);
+    expect(findRecommendedAgencyUpgradeCycle(pro12mCtx, false)).toBe(6);
+
+    // Confirm supported cycles are strictly [1, 3, 6, 12] (9 months is NOT a supported cycle)
+    expect(BILLING_CYCLES).toEqual([1, 3, 6, 12]);
   });
 });

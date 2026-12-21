@@ -119,11 +119,19 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
   },
 };
 
+export interface ActiveProSegment {
+  paidAmountVnd: number;
+  startsAt: string | null | undefined;
+  expiresAt: string | null | undefined;
+}
+
 export interface ActiveProProrationContext {
   currentTier: PlanTier;
   paidAmountVnd: number;
   startsAt: string | null | undefined;
   expiresAt: string | null | undefined;
+  /** Optional multi-segment list when user stacked multiple active Pro renewals before upgrading to Agency */
+  activeProSegments?: ActiveProSegment[];
   now?: Date | string | number;
 }
 
@@ -146,29 +154,26 @@ export interface CyclePriceQuote {
   discountPct: number;
   discountAmountVnd: number;
   subtotalAfterDiscountVnd: number;
-  /** Số tiền thừa gói Pro còn lại được bù trừ khi nâng cấp lên Agency */
+  /** Tổng giá trị gói Pro chưa dùng hết trước khi áp trần chu kỳ đích */
+  rawProUnusedCreditVnd: number;
+  /** Số tiền thừa gói Pro còn lại thực tế được bù trừ khi nâng cấp lên Agency */
   proratedCreditVnd: number;
+  /** Phần tiền thừa gói Pro bị mất nếu chọn chu kỳ Agency ngắn hơn số dư Pro còn lại */
+  unappliedProCreditVnd: number;
   finalTotalVnd: number;
   effectiveMonthlyVnd: number;
   isFirstMonthPromo: boolean;
   promoLabel: string | null;
 }
 
-/**
- * Calculates unused cash value of an active paid Pro subscription when upgrading mid-cycle to Agency.
- * Strictly bounded to [0, paidAmountVnd] and only applies to real paid Pro subscriptions with remaining time > 0.
- */
-export function computeProUnusedCreditVnd(
-  ctx?: ActiveProProrationContext | null
+function computeSingleProSegmentCreditVnd(
+  seg: ActiveProSegment,
+  nowMs: number
 ): number {
-  if (!ctx || ctx.currentTier !== "pro" || ctx.paidAmountVnd <= 0) {
-    return 0;
-  }
-  if (!ctx.startsAt || !ctx.expiresAt) return 0;
+  if (seg.paidAmountVnd <= 0 || !seg.startsAt || !seg.expiresAt) return 0;
 
-  const nowMs = resolveTimestampMs(ctx.now);
-  const startMs = new Date(ctx.startsAt).getTime();
-  const endMs = new Date(ctx.expiresAt).getTime();
+  const startMs = new Date(seg.startsAt).getTime();
+  const endMs = new Date(seg.expiresAt).getTime();
 
   if (
     Number.isNaN(startMs) ||
@@ -179,8 +184,39 @@ export function computeProUnusedCreditVnd(
     return 0;
   }
 
+  // If nowMs < startMs (stacked future renewal period), ratio clamps cleanly to 1.0 (100% credit)
   const ratio = Math.min(1, Math.max(0, (endMs - nowMs) / (endMs - startMs)));
-  return Math.floor(ctx.paidAmountVnd * ratio);
+  return Math.floor(seg.paidAmountVnd * ratio);
+}
+
+/**
+ * Calculates unused cash value of active paid Pro subscription(s) when upgrading mid-cycle to Agency.
+ * Strictly bounded to [0, paidAmountVnd] per segment and supports stacked Pro renewals accurately.
+ */
+export function computeProUnusedCreditVnd(
+  ctx?: ActiveProProrationContext | null
+): number {
+  if (!ctx || ctx.currentTier !== "pro") {
+    return 0;
+  }
+
+  const nowMs = resolveTimestampMs(ctx.now);
+  if (ctx.activeProSegments && ctx.activeProSegments.length > 0) {
+    let total = 0;
+    for (const seg of ctx.activeProSegments) {
+      total += computeSingleProSegmentCreditVnd(seg, nowMs);
+    }
+    return total;
+  }
+
+  return computeSingleProSegmentCreditVnd(
+    {
+      paidAmountVnd: ctx.paidAmountVnd,
+      startsAt: ctx.startsAt,
+      expiresAt: ctx.expiresAt,
+    },
+    nowMs
+  );
 }
 
 /**
@@ -224,15 +260,20 @@ export function calculateCyclePrice(
   const discountAmountVnd = originalTotalVnd - subtotalAfterDiscountVnd;
 
   // Apply Pro -> Agency prorated credit ONLY when upgrading to Agency
+  let rawProUnusedCreditVnd = 0;
   let proratedCreditVnd = 0;
   if (planCode === "agency" && prorationCtx) {
-    const rawCredit = computeProUnusedCreditVnd(prorationCtx);
+    rawProUnusedCreditVnd = computeProUnusedCreditVnd(prorationCtx);
     const maxDeductible = Math.max(
       0,
       subtotalAfterDiscountVnd - MIN_VIETQR_TRANSFER_VND
     );
-    proratedCreditVnd = Math.min(rawCredit, maxDeductible);
+    proratedCreditVnd = Math.min(rawProUnusedCreditVnd, maxDeductible);
   }
+  const unappliedProCreditVnd = Math.max(
+    0,
+    rawProUnusedCreditVnd - proratedCreditVnd
+  );
 
   const finalTotalVnd = subtotalAfterDiscountVnd - proratedCreditVnd;
   const effectiveMonthlyVnd = Math.round(finalTotalVnd / billingMonths);
@@ -245,12 +286,37 @@ export function calculateCyclePrice(
     discountPct,
     discountAmountVnd,
     subtotalAfterDiscountVnd,
+    rawProUnusedCreditVnd,
     proratedCreditVnd,
+    unappliedProCreditVnd,
     finalTotalVnd,
     effectiveMonthlyVnd,
     isFirstMonthPromo,
     promoLabel,
   };
+}
+
+/**
+ * Finds the smallest Agency billing cycle (1/3/6/12m) that absorbs 100% of the user's
+ * remaining Pro credit without forfeiting any prepaid value (or null if none forfeits).
+ */
+export function findRecommendedAgencyUpgradeCycle(
+  prorationCtx: ActiveProProrationContext | null | undefined,
+  eligibleForFirstMonthPromo: boolean
+): BillingCycleMonths | null {
+  if (!prorationCtx) return null;
+  for (const months of BILLING_CYCLES) {
+    const q = calculateCyclePrice(
+      "agency",
+      months,
+      eligibleForFirstMonthPromo,
+      prorationCtx
+    );
+    if (q.unappliedProCreditVnd === 0) {
+      return months;
+    }
+  }
+  return 12;
 }
 
 /**

@@ -126,6 +126,7 @@ export interface SubscriptionRecord {
   billingMonths: BillingCycleMonths;
   originalAmountVnd: number;
   discountPct: number;
+  proratedCreditVnd?: number;
   isFirstMonthPromo: boolean;
   status: "pending" | "active" | "expired" | "cancelled";
   amountVnd: number;

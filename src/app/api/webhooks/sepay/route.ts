@@ -150,9 +150,7 @@ export async function POST(request: Request) {
       .eq("user_id", sub.user_id)
       .eq("plan_code", "pro")
       .in("status", ["active", "expired"])
-      .order("ends_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .order("ends_at", { ascending: false }),
   ]);
 
   const existingProfile = profileRes.data;
@@ -182,14 +180,16 @@ export async function POST(request: Request) {
     now: quoteRefMoment,
   });
 
-  const latestPro = latestActiveProRes.data;
-  const proWasActiveAtQuote =
-    Boolean(latestPro) &&
-    (latestPro?.status === "active" ||
-      (latestPro?.status === "expired" &&
-        quoteAgeMs <= IN_FLIGHT_PRO_GRACE_MS &&
-        Boolean(latestPro.ends_at) &&
-        new Date(latestPro.ends_at).getTime() > quoteRefMoment.getTime()));
+  const quoteRefMs = quoteRefMoment.getTime();
+  const proRowsAtQuote = (latestActiveProRes.data ?? []).filter((row) => {
+    if (!row.ends_at) return false;
+    const endMs = new Date(row.ends_at).getTime();
+    if (Number.isNaN(endMs) || endMs <= quoteRefMs) return false;
+    if (row.status === "active") return true;
+    return row.status === "expired" && quoteAgeMs <= IN_FLIGHT_PRO_GRACE_MS;
+  });
+
+  const proWasActiveAtQuote = proRowsAtQuote.length > 0;
 
   const effectiveTierAtQuote: PlanTier =
     evalAtQuoteMoment.effectiveTier === "pro" ||
@@ -197,13 +197,23 @@ export async function POST(request: Request) {
       ? "pro"
       : evalAtQuoteMoment.effectiveTier;
 
+  const prorationSegments = proRowsAtQuote.map((row) => ({
+    paidAmountVnd: Number(row.amount_vnd ?? 0),
+    startsAt: row.starts_at ?? existingProfile?.plan_started_at,
+    expiresAt: row.ends_at ?? existingProfile?.plan_expires_at,
+  }));
+
   const prorationCtx: ActiveProProrationContext | null =
-    effectiveTierAtQuote === "pro" && latestPro && proWasActiveAtQuote
+    effectiveTierAtQuote === "pro" && prorationSegments.length > 0
       ? {
           currentTier: "pro",
-          paidAmountVnd: Number(latestPro.amount_vnd ?? 0),
-          startsAt: latestPro.starts_at ?? existingProfile?.plan_started_at,
-          expiresAt: latestPro.ends_at ?? existingProfile?.plan_expires_at,
+          paidAmountVnd: prorationSegments.reduce(
+            (sum, s) => sum + s.paidAmountVnd,
+            0
+          ),
+          startsAt: prorationSegments[0].startsAt,
+          expiresAt: prorationSegments[0].expiresAt,
+          activeProSegments: prorationSegments,
           now: quoteRefMoment,
         }
       : null;
@@ -249,12 +259,18 @@ export async function POST(request: Request) {
   });
 
   // Atomically claim the pending subscription FIRST (prevents duplicate activation / double-stacking under concurrent SePay retries!)
+  // For stacked renewals, record exact non-overlapping period [previousExpiry, newExpiry] so multi-segment proration stays 100% accurate.
+  const subPeriodStartIso =
+    window.stackedRenewal && existingProfile?.plan_expires_at
+      ? existingProfile.plan_expires_at
+      : now.toISOString();
+
   const { data: claimedSub, error: subUpdateErr } = await admin
     .from("subscriptions")
     .update({
       status: "active",
       provider_tx_id: providerTxId || null,
-      starts_at: now.toISOString(),
+      starts_at: subPeriodStartIso,
       ends_at: window.endsAt.toISOString(),
     })
     .eq("id", sub.id)

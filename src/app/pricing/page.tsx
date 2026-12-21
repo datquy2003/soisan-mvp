@@ -41,6 +41,7 @@ import {
   calculateCyclePrice,
   EARLY_RENEWAL_BONUS_DAYS,
   evaluatePlanExpiry,
+  findRecommendedAgencyUpgradeCycle,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
   getVietQrConfig,
@@ -316,7 +317,7 @@ export default function PricingPage() {
                     </div>
                   </div>
                   <span className="text-[11px] font-semibold text-emerald-700">
-                    {currentTier === "pro"
+                    {currentTier === "pro" && prorationCtx
                       ? "Nâng cấp lên Agency được tự động khấu trừ tiền thừa gói Pro!"
                       : "Gia hạn thêm sẽ tự cộng dồn nối tiếp vào giờ hết hạn!"}
                   </span>
@@ -519,6 +520,40 @@ export default function PricingPage() {
                       {quote.proratedCreditVnd > 0 && (
                         <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
                           Bù trừ gói Pro còn lại: -{formatVnd(quote.proratedCreditVnd)}
+                        </div>
+                      )}
+
+                      {code === "agency" && quote.unappliedProCreditVnd > 0 && (
+                        <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-950">
+                          <p className="font-bold text-amber-900">
+                            Lưu ý bảo vệ tiền thừa gói Pro:
+                          </p>
+                          <p className="mt-0.5">
+                            Bạn còn{" "}
+                            <strong>{formatVnd(quote.rawProUnusedCreditVnd)}</strong>{" "}
+                            giá trị gói Pro. Nếu nâng lên chu kỳ {selectedMonths} tháng,
+                            bạn sẽ bỏ phí{" "}
+                            <strong className="text-rose-700">
+                              {formatVnd(quote.unappliedProCreditVnd)}
+                            </strong>{" "}
+                            và rút ngắn hạn dùng.
+                          </p>
+                          {(() => {
+                            const rec = findRecommendedAgencyUpgradeCycle(
+                              prorationCtx,
+                              eligibleFirstMonthPromo
+                            );
+                            if (!rec || rec === selectedMonths) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedMonths(rec)}
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                              >
+                                Chuyển sang {rec} tháng (bù trừ trọn 100%)
+                              </button>
+                            );
+                          })()}
                         </div>
                       )}
 
@@ -737,6 +772,15 @@ export default function PricingPage() {
                         {qrCfg.accountName}
                       </span>
                     </div>
+                    {activeCheckout.proratedCreditVnd &&
+                    activeCheckout.proratedCreditVnd > 0 ? (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Bù trừ gói Pro còn lại:</span>
+                        <span className="font-bold text-indigo-700 tabular-nums">
+                          -{formatVnd(activeCheckout.proratedCreditVnd)}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between">
                       <span className="text-slate-500">Số tiền chính xác:</span>
                       <span className="font-extrabold text-rose-600 tabular-nums">
