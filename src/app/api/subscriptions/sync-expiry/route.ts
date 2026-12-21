@@ -44,10 +44,14 @@ export async function POST(request: Request) {
   });
 
   if (!evalState.isExpired) {
-    return NextResponse.json({ ok: true, synced: false });
+    return NextResponse.json({
+      ok: true,
+      synced: false,
+      msRemaining: evalState.msRemaining,
+    });
   }
 
-  // Flip expired active subscriptions to 'expired' and downgrade profile cleanly to 'free'
+  // Flip all active subscriptions of this expired account to 'expired' and downgrade profile cleanly to 'free'
   // (clears stale plan_started_at/plan_expires_at on profiles; full history stays in subscriptions,
   // and has_used_first_month_promo stays true!)
   await Promise.all([
@@ -55,8 +59,7 @@ export async function POST(request: Request) {
       .from("subscriptions")
       .update({ status: "expired" })
       .eq("user_id", user.id)
-      .eq("status", "active")
-      .lte("ends_at", now.toISOString()),
+      .eq("status", "active"),
     admin
       .from("profiles")
       .update({

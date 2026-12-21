@@ -30,6 +30,15 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     null
   );
   const syncedExpiryKeyRef = useRef<string | null>(null);
+  const syncRetryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (syncRetryTimerRef.current !== null) {
+        window.clearTimeout(syncRetryTimerRef.current);
+      }
+    };
+  }, []);
 
   // Tick every 30s for smooth countdown, PLUS schedule an exact-second timeout
   // right at planExpiresAt anywhere inside the 24h window so expiry triggers to the exact second!
@@ -128,11 +137,35 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     invalidateBillingAndProfileCache();
     setCachedProfile(downgraded);
 
-    // 2. Persist exact downgrade to PostgreSQL (profiles + subscriptions status='expired')
-    void fetch("/api/subscriptions/sync-expiry", {
-      method: "POST",
-      cache: "no-store",
-    }).catch(() => undefined);
+    // 2. Persist exact downgrade to PostgreSQL (profiles + subscriptions status='expired').
+    // If the user's device clock is slightly ahead of server UTC (up to 15s), schedule one
+    // exact retry using the server's reported msRemaining so DB ALWAYS flips cleanly to Free!
+    const syncToDb = (allowRetry: boolean) => {
+      void fetch("/api/subscriptions/sync-expiry", {
+        method: "POST",
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { synced?: boolean; msRemaining?: number | null } | null) => {
+          if (
+            allowRetry &&
+            data &&
+            data.synced === false &&
+            typeof data.msRemaining === "number" &&
+            data.msRemaining > 0 &&
+            data.msRemaining <= 15_000
+          ) {
+            if (syncRetryTimerRef.current !== null) {
+              window.clearTimeout(syncRetryTimerRef.current);
+            }
+            syncRetryTimerRef.current = window.setTimeout(() => {
+              syncToDb(false);
+            }, data.msRemaining + 400);
+          }
+        })
+        .catch(() => undefined);
+    };
+    syncToDb(true);
   }, [profile, evalState]);
 
   const is24hPopupVisible = Boolean(

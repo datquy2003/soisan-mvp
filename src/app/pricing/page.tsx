@@ -121,8 +121,15 @@ export default function PricingPage() {
 
   // Re-sync live if current paid plan expires while user is viewing /pricing
   useEffect(() => {
-    const onUpdated = () => {
+    const onUpdated = (event: Event) => {
       if (suppressSelfProfileEventRef.current) return;
+      const next = (event as CustomEvent<UserProfile | null>).detail;
+      if (next !== undefined) {
+        setProfile(next);
+        if (!next || next.planTier === "free") {
+          setProrationCtx(null);
+        }
+      }
       void refreshState(true);
     };
     window.addEventListener("soisan-profile-updated", onUpdated);

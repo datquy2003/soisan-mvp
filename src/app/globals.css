@@ -398,6 +398,8 @@ html.dark .hover\:bg-purple-100:hover {
 /* Always preserve crisp white text on solid saturated buttons/badges */
 html.dark .bg-emerald-600,
 html.dark .bg-emerald-700,
+html.dark .bg-amber-600,
+html.dark .bg-amber-700,
 html.dark .bg-rose-600,
 html.dark .bg-rose-700,
 html.dark .bg-orange-600,
