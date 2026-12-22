@@ -36,6 +36,7 @@ export function buildContentSecurityPolicy(
     "'self'",
     "https://*.supabase.co",
     "wss://*.supabase.co",
+    "https://accounts.google.com/gsi/",
   ]);
   const formOrigins = new Set<string>([
     "'self'",
@@ -53,12 +54,13 @@ export function buildContentSecurityPolicy(
   const directives = [
     "default-src 'self'",
     isProd
-      ? "script-src 'self' 'unsafe-inline'"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-    "style-src 'self' 'unsafe-inline'",
+      ? "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src ${Array.from(connectOrigins).join(" ")}`,
+    "frame-src 'self' https://accounts.google.com/gsi/",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -102,6 +104,10 @@ export function buildSecurityHeaders(
     {
       key: "X-DNS-Prefetch-Control",
       value: "off",
+    },
+    {
+      key: "Cross-Origin-Opener-Policy",
+      value: "same-origin-allow-popups",
     },
   ];
 

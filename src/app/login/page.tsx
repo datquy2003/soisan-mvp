@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -24,7 +24,12 @@ import {
   type AccountSuggestedAction,
   getAccountGuidance,
 } from "@/lib/auth/account-status";
+import {
+  mapGoogleIdTokenError,
+  resolveGoogleClientId,
+} from "@/lib/auth/google-gsi";
 import { AppHeader } from "@/components/AppHeader";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 type AuthMode = "login" | "signup" | "forgot";
 
@@ -85,6 +90,12 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleNonceCycle, setGoogleNonceCycle] = useState(0);
+  const [highlightGoogleBtn, setHighlightGoogleBtn] = useState(false);
+  const googleSectionRef = useRef<HTMLDivElement | null>(null);
+  const hasGoogleGsiClientId = Boolean(
+    resolveGoogleClientId(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID)
+  );
   const [resendingEmail, setResendingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestedAction, setSuggestedAction] =
@@ -119,6 +130,75 @@ export default function LoginPage() {
     setError(null);
     setSuggestedAction("none");
     setMessage(null);
+  };
+
+  const handleGoogleIdToken = async (credential: string, rawNonce: string) => {
+    setError(null);
+    setSuggestedAction("none");
+    setMessage(null);
+    setSessionNotice(null);
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Chưa cấu hình biến môi trường Supabase trong file .env.local.");
+      return;
+    }
+
+    setGoogleLoading(true);
+    try {
+      invalidateAllClientCaches();
+      const { data, error: idTokenErr } =
+        await supabase.auth.signInWithIdToken({
+          provider: "google",
+          token: credential,
+          nonce: rawNonce,
+        });
+
+      if (idTokenErr) {
+        throw new Error(mapGoogleIdTokenError(idTokenErr.message));
+      }
+
+      // Immediately enforce ban check consistent with password sign-in
+      if (data.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("is_banned")
+          .eq("id", data.user.id)
+          .single();
+        if (profile?.is_banned) {
+          await supabase.auth.signOut();
+          throw new Error(
+            "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ hỗ trợ qua email support@soisan.io.vn."
+          );
+        }
+      }
+
+      markCurrentTabAuthenticated();
+      router.push("/dashboard");
+      router.refresh();
+    } catch (err) {
+      // Rotate nonce so a retry click always mints a fresh SHA-256 nonce pair
+      setGoogleNonceCycle((c) => c + 1);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể xác thực tài khoản Google lúc này."
+      );
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleHintClick = () => {
+    if (hasGoogleGsiClientId && googleSectionRef.current) {
+      googleSectionRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      setHighlightGoogleBtn(true);
+      window.setTimeout(() => setHighlightGoogleBtn(false), 2500);
+      return;
+    }
+    void handleGoogleSignIn();
   };
 
   const handleGoogleSignIn = async () => {
@@ -467,24 +547,18 @@ export default function LoginPage() {
             </button>
           )}
 
-          {/* Quick Google / Gmail OAuth Button */}
+          {/* Quick Google / Gmail Sign-In (GIS direct signInWithIdToken -> fallback OAuth) */}
           {mode !== "forgot" && (
-            <div className="mb-5">
-              <button
-                type="button"
-                disabled={googleLoading || loading || !supabaseConfigured}
-                onClick={() => void handleGoogleSignIn()}
-                className="flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                <GoogleLogoIcon />
-                <span>
-                  {googleLoading
-                    ? "Đang chuyển sang Google..."
-                    : mode === "login"
-                      ? "Tiếp tục nhanh bằng Google (Gmail)"
-                      : "Đăng ký nhanh 1 chạm bằng Google"}
-                </span>
-              </button>
+            <div ref={googleSectionRef} className="mb-5">
+              <GoogleSignInButton
+                mode={mode}
+                disabled={loading || !supabaseConfigured}
+                loading={googleLoading}
+                resetNonceKey={googleNonceCycle}
+                highlight={highlightGoogleBtn}
+                onCredential={handleGoogleIdToken}
+                onFallbackOAuth={handleGoogleSignIn}
+              />
               <p className="mt-1.5 text-center text-[11px] text-slate-400">
                 Tự động đồng bộ nếu bạn đã từng đăng ký bằng đúng Gmail này
               </p>
@@ -575,7 +649,7 @@ export default function LoginPage() {
                   <div className="flex flex-wrap gap-2 pl-6">
                     <button
                       type="button"
-                      onClick={() => void handleGoogleSignIn()}
+                      onClick={handleGoogleHintClick}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 shadow-2xs hover:bg-slate-50"
                     >
                       <GoogleLogoIcon />

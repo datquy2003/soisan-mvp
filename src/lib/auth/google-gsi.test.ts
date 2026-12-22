@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeGsiButtonWidth,
+  createGoogleNoncePair,
+  generateRawNonce,
+  mapGoogleIdTokenError,
+  resolveGoogleClientId,
+  sha256Hex,
+} from "./google-gsi";
+
+describe("google-gsi helpers", () => {
+  it("validates public Google OAuth Web Client IDs and rejects invalid values", () => {
+    expect(
+      resolveGoogleClientId(
+        "  211786431895-fb4uoj9e3a52j9iplfso3ssooinickmm.apps.googleusercontent.com  "
+      )
+    ).toBe(
+      "211786431895-fb4uoj9e3a52j9iplfso3ssooinickmm.apps.googleusercontent.com"
+    );
+    expect(resolveGoogleClientId("")).toBeNull();
+    expect(resolveGoogleClientId(undefined)).toBeNull();
+    expect(resolveGoogleClientId("not-a-google-client-id")).toBeNull();
+    expect(
+      resolveGoogleClientId("evil.com/path.apps.googleusercontent.com")
+    ).toBeNull();
+    expect(
+      resolveGoogleClientId("abc def.apps.googleusercontent.com")
+    ).toBeNull();
+  });
+
+  it("clamps GSI button pixel width safely between 200 and 400 to prevent mobile overflow", () => {
+    // Samsung Galaxy S22 (360px screen -> ~272px card inner width)
+    expect(computeGsiButtonWidth(272)).toBe(272);
+    // Very narrow fallback
+    expect(computeGsiButtonWidth(150)).toBe(200);
+    // Desktop wide container
+    expect(computeGsiButtonWidth(520)).toBe(400);
+    // Invalid / zero measurements
+    expect(computeGsiButtonWidth(0)).toBe(280);
+    expect(computeGsiButtonWidth(Number.NaN)).toBe(280);
+  });
+
+  it("generates cryptographically random SHA-256 hex nonce pairs matching Supabase signInWithIdToken", async () => {
+    const pairA = await createGoogleNoncePair();
+    const pairB = await createGoogleNoncePair();
+
+    expect(pairA.rawNonce).toMatch(/^[0-9a-f]{64}$/);
+    expect(pairA.hashedNonce).toMatch(/^[0-9a-f]{64}$/);
+    expect(pairA.rawNonce).not.toBe(pairA.hashedNonce);
+    expect(pairA.rawNonce).not.toBe(pairB.rawNonce);
+
+    // Known SHA-256 vector verification
+    const expected = await sha256Hex("abc");
+    expect(expected).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    expect(await sha256Hex(pairA.rawNonce)).toBe(pairA.hashedNonce);
+
+    // Minimum entropy floor
+    expect(generateRawNonce(4)).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("maps Supabase signInWithIdToken errors into user-friendly Vietnamese messages", () => {
+    expect(mapGoogleIdTokenError("User is banned")).toContain(
+      "support@soisan.io.vn"
+    );
+    expect(mapGoogleIdTokenError("Provider is not enabled")).toContain(
+      "Supabase Dashboard"
+    );
+    expect(
+      mapGoogleIdTokenError("Passed nonce and nonce in id_token mismatch")
+    ).toContain("hết hạn");
+    expect(
+      mapGoogleIdTokenError("Unacceptable audience in id_token")
+    ).toContain("Google Client ID");
+  });
+});

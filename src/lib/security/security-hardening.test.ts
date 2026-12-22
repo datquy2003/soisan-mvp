@@ -53,9 +53,14 @@ describe("HTTP Security Headers & CSP", () => {
     expect(map.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
     expect(map.get("Strict-Transport-Security")).toContain("max-age=31536000");
     expect(map.get("Permissions-Policy")).toContain("camera=()");
+    expect(map.get("Cross-Origin-Opener-Policy")).toBe(
+      "same-origin-allow-popups"
+    );
 
     const csp = map.get("Content-Security-Policy") ?? "";
     expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("https://accounts.google.com/gsi/client");
+    expect(csp).toContain("frame-src 'self' https://accounts.google.com/gsi/");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("https://myproj.supabase.co");
