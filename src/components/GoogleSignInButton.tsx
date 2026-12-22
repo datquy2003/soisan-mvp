@@ -1,58 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import {
-  buildGsiRenderOptions,
-  createGoogleNoncePair,
-  GOOGLE_GSI_SCRIPT_SRC,
-  resolveGoogleClientId,
-} from "@/lib/auth/google-gsi";
+import React from "react";
+import { Loader2 } from "lucide-react";
+import { getGoogleButtonLabel } from "@/lib/auth/google-gsi";
 
-interface GoogleCredentialResponse {
-  credential?: string;
-  select_by?: string;
-}
-
-interface GoogleIdInitializeConfig {
-  client_id: string;
-  callback: (response: GoogleCredentialResponse) => void;
-  nonce?: string;
-  ux_mode?: "popup" | "redirect";
-  context?: "signin" | "signup" | "use";
-  auto_select?: boolean;
-  cancel_on_tap_outside?: boolean;
-  itp_support?: boolean;
-  use_fedcm_for_prompt?: boolean;
-}
-
-interface GoogleRenderButtonConfig {
-  type?: "standard" | "icon";
-  theme?: "outline" | "filled_blue" | "filled_black";
-  size?: "large" | "medium" | "small";
-  text?: "signin_with" | "signup_with" | "continue_with" | "signin";
-  shape?: "rectangular" | "pill" | "circle" | "square";
-  logo_alignment?: "left" | "center";
-  width?: number;
-  locale?: string;
-}
-
-interface GoogleAccountsId {
-  initialize: (config: GoogleIdInitializeConfig) => void;
-  renderButton: (parent: HTMLElement, options: GoogleRenderButtonConfig) => void;
-  cancel: () => void;
-}
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: GoogleAccountsId;
-      };
-    };
-  }
-}
-
-function GoogleLogoSvg() {
+export function GoogleLogoSvg() {
   return (
     <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
       <path
@@ -75,259 +27,40 @@ function GoogleLogoSvg() {
   );
 }
 
-let gsiScriptPromise: Promise<boolean> | null = null;
-
-function loadGoogleGsiScript(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (window.google?.accounts?.id) return Promise.resolve(true);
-  if (gsiScriptPromise) return gsiScriptPromise;
-
-  gsiScriptPromise = new Promise<boolean>((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${GOOGLE_GSI_SCRIPT_SRC}"]`
-    );
-
-    const finish = (ok: boolean) => {
-      if (!ok) {
-        gsiScriptPromise = null;
-      }
-      resolve(ok);
-    };
-
-    const timer = window.setTimeout(() => {
-      finish(Boolean(window.google?.accounts?.id));
-    }, 6000);
-
-    if (existing) {
-      if (window.google?.accounts?.id) {
-        window.clearTimeout(timer);
-        finish(true);
-        return;
-      }
-      existing.addEventListener(
-        "load",
-        () => {
-          window.clearTimeout(timer);
-          finish(Boolean(window.google?.accounts?.id));
-        },
-        { once: true }
-      );
-      existing.addEventListener(
-        "error",
-        () => {
-          window.clearTimeout(timer);
-          finish(false);
-        },
-        { once: true }
-      );
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = GOOGLE_GSI_SCRIPT_SRC;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => {
-      window.clearTimeout(timer);
-      finish(Boolean(window.google?.accounts?.id));
-    };
-    script.onerror = () => {
-      window.clearTimeout(timer);
-      finish(false);
-    };
-    document.head.appendChild(script);
-  });
-
-  return gsiScriptPromise;
-}
-
 export interface GoogleSignInButtonProps {
   mode: "login" | "signup";
   disabled: boolean;
   loading: boolean;
-  resetNonceKey: number;
-  highlight?: boolean;
-  onCredential: (credential: string, rawNonce: string) => void | Promise<void>;
-  onFallbackOAuth: () => void | Promise<void>;
+  onClick: () => void | Promise<void>;
 }
 
 /**
- * Official Google Identity Services button backed by Supabase signInWithIdToken.
- * Authenticates directly on the site's custom domain (soisan.io.vn) without
- * redirecting users through <project-ref>.supabase.co.
- *
- * Mounts a single stable visible Google iframe (never display:none, never torn down
- * on Light/Dark theme toggles or Login/Signup tab switches) so Google's internal
- * credential_button_library runs with 0 console/runtime errors across all viewports.
+ * 100% native styled Google Auth button:
+ * - Renders cleanly in both Light & Dark Mode with zero opaque Google iframe borders/corners.
+ * - Never auto-personalizes with the user's Chrome profile name/avatar.
+ * - Instant zero-flicker label switch between Login and Signup tabs.
  */
 export function GoogleSignInButton({
   mode,
   disabled,
   loading,
-  resetNonceKey,
-  highlight = false,
-  onCredential,
-  onFallbackOAuth,
+  onClick,
 }: GoogleSignInButtonProps) {
-  const clientId = resolveGoogleClientId(
-    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
-  );
-
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const gsiMountRef = useRef<HTMLDivElement | null>(null);
-  const onCredentialRef = useRef(onCredential);
-  onCredentialRef.current = onCredential;
-
-  const [gsiState, setGsiState] = useState<"idle" | "ready" | "fallback">(
-    () => (clientId ? "idle" : "fallback")
-  );
-  const [containerWidth, setContainerWidth] = useState<number | null>(null);
-
-  // Measure container width once and only update on significant layout changes (>= 24px)
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const next = Math.floor(el.clientWidth);
-      if (next <= 0) return;
-      setContainerWidth((prev) => {
-        if (prev === null) return next;
-        return Math.abs(prev - next) >= 24 ? next : prev;
-      });
-    };
-    measure();
-
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Load Google GIS script once when clientId is configured
-  useEffect(() => {
-    if (!clientId || disabled) return;
-    let cancelled = false;
-
-    void loadGoogleGsiScript().then((loaded) => {
-      if (cancelled) return;
-      setGsiState(loaded ? "ready" : "fallback");
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [clientId, disabled]);
-
-  // Initialize GIS with a fresh SHA-256 nonce and render one visible button.
-  // Deliberately independent of theme and login/signup tab switches so live Google iframes
-  // are never ripped out of the DOM mid-lifecycle.
-  useEffect(() => {
-    if (
-      gsiState !== "ready" ||
-      !clientId ||
-      disabled ||
-      containerWidth === null
-    ) {
-      return;
-    }
-    const mountEl = gsiMountRef.current;
-    const gsi = window.google?.accounts?.id;
-    if (!mountEl || !gsi) return;
-
-    let cancelled = false;
-
-    void createGoogleNoncePair()
-      .then(({ rawNonce, hashedNonce }) => {
-        if (cancelled || !gsiMountRef.current) return;
-
-        gsi.initialize({
-          client_id: clientId,
-          nonce: hashedNonce,
-          ux_mode: "popup",
-          context: "use",
-          auto_select: false,
-          cancel_on_tap_outside: true,
-          itp_support: true,
-          use_fedcm_for_prompt: false,
-          callback: (response: GoogleCredentialResponse) => {
-            if (!response.credential) return;
-            void onCredentialRef.current(response.credential, rawNonce);
-          },
-        });
-
-        gsiMountRef.current.replaceChildren();
-        gsi.renderButton(
-          gsiMountRef.current,
-          buildGsiRenderOptions(containerWidth)
-        );
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setGsiState("fallback");
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [gsiState, clientId, disabled, containerWidth, resetNonceKey]);
-
-  // Fallback native button (when NEXT_PUBLIC_GOOGLE_CLIENT_ID is unset or GIS script blocked)
-  if (!clientId || gsiState === "fallback") {
-    return (
-      <div ref={wrapperRef} className="w-full">
-        <button
-          type="button"
-          disabled={disabled || loading}
-          onClick={() => void onFallbackOAuth()}
-          className={`flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-55 ${
-            highlight ? "ring-2 ring-indigo-500 ring-offset-2" : ""
-          }`}
-        >
-          <GoogleLogoSvg />
-          <span>
-            {loading
-              ? "Đang chuyển sang Google..."
-              : mode === "login"
-                ? "Tiếp tục nhanh bằng Google (Gmail)"
-                : "Đăng ký nhanh 1 chạm bằng Google"}
-          </span>
-        </button>
-      </div>
-    );
-  }
+  const label = getGoogleButtonLabel(mode);
 
   return (
-    <div
-      ref={wrapperRef}
-      className={`relative w-full overflow-hidden rounded-xl transition ${
-        highlight ? "ring-2 ring-indigo-500 ring-offset-2" : ""
-      }`}
+    <button
+      type="button"
+      disabled={disabled || loading}
+      onClick={() => void onClick()}
+      className="google-auth-btn flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border px-4 text-sm font-bold shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 disabled:cursor-not-allowed disabled:opacity-55"
     >
-      <div
-        className={`flex min-h-[44px] w-full flex-col items-center justify-center ${
-          loading || disabled ? "pointer-events-none opacity-55" : ""
-        }`}
-      >
-        {gsiState === "idle" && (
-          <div className="flex h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-            <GoogleLogoSvg />
-            <span>Đang tải nút đăng nhập Google...</span>
-          </div>
-        )}
-
-        <div
-          ref={gsiMountRef}
-          className="flex w-full items-center justify-center"
-        />
-      </div>
-
-      {loading && (
-        <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/95 text-xs font-bold text-slate-800 backdrop-blur-[1px]">
-          Đang xác thực tài khoản Google...
-        </div>
+      {loading ? (
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      ) : (
+        <GoogleLogoSvg />
       )}
-    </div>
+      <span>{loading ? "Đang chuyển sang Google..." : label}</span>
+    </button>
   );
 }

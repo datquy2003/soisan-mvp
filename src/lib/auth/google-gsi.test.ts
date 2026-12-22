@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildGsiRenderOptions,
-  computeGsiButtonWidth,
+  buildGoogleOidcAuthorizeUrl,
   createGoogleNoncePair,
   generateRawNonce,
+  getGoogleButtonLabel,
+  GOOGLE_CALLBACK_PATH,
+  GOOGLE_OIDC_MAX_AGE_MS,
   mapGoogleIdTokenError,
+  parseGoogleOidcHashFragment,
   resolveGoogleClientId,
   sha256Hex,
+  validateGoogleOidcCallback,
 } from "./google-gsi";
 
-describe("google-gsi helpers", () => {
+describe("google-gsi / direct OIDC helpers", () => {
+  it("returns exact requested Vietnamese labels for login and signup tabs", () => {
+    expect(getGoogleButtonLabel("login")).toBe("Đăng nhập nhanh với Google");
+    expect(getGoogleButtonLabel("signup")).toBe("Đăng ký nhanh với Google");
+  });
+
   it("validates public Google OAuth Web Client IDs and rejects invalid values", () => {
     expect(
       resolveGoogleClientId(
@@ -29,30 +38,86 @@ describe("google-gsi helpers", () => {
     ).toBeNull();
   });
 
-  it("clamps GSI button pixel width with 20px iframe margin budget to prevent mobile overflow", () => {
-    // Samsung Galaxy S22 (360px screen -> ~280px card inner width -> 260px button width)
-    expect(computeGsiButtonWidth(280)).toBe(260);
-    // Very narrow fallback
-    expect(computeGsiButtonWidth(150)).toBe(200);
-    // Desktop wide container
-    expect(computeGsiButtonWidth(520)).toBe(360);
-    // Invalid / zero measurements
-    expect(computeGsiButtonWidth(0)).toBe(260);
-    expect(computeGsiButtonWidth(Number.NaN)).toBe(260);
+  it("builds direct Google OIDC authorize URL targeting custom domain /auth/google-callback", () => {
+    const authUrl = buildGoogleOidcAuthorizeUrl({
+      clientId:
+        "211786431895-fb4uoj9e3a52j9iplfso3ssooinickmm.apps.googleusercontent.com",
+      origin: "https://soisan.io.vn/",
+      hashedNonce: "a".repeat(64),
+      state: "b".repeat(48),
+    });
+
+    const parsed = new URL(authUrl);
+    expect(parsed.origin + parsed.pathname).toBe(
+      "https://accounts.google.com/o/oauth2/v2/auth"
+    );
+    expect(parsed.searchParams.get("redirect_uri")).toBe(
+      `https://soisan.io.vn${GOOGLE_CALLBACK_PATH}`
+    );
+    expect(parsed.searchParams.get("response_type")).toBe("id_token");
+    expect(parsed.searchParams.get("scope")).toBe("openid email profile");
+    expect(parsed.searchParams.get("nonce")).toBe("a".repeat(64));
+    expect(parsed.searchParams.get("state")).toBe("b".repeat(48));
+    expect(parsed.searchParams.get("prompt")).toBe("select_account");
   });
 
-  it("uses compact medium signin button on narrow mobile screens (<340px) and large buttons on wide screens", () => {
-    const s22 = buildGsiRenderOptions(280);
-    expect(s22.size).toBe("medium");
-    expect(s22.text).toBe("signin");
-    expect(s22.theme).toBe("outline");
-    expect(s22.width).toBe(260);
+  it("parses and validates Google OIDC callback fragments while blocking CSRF state mismatch and expiry", () => {
+    const validJwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig_part";
+    const now = 1_800_000_000_000;
+    const stored = {
+      state: "state-token-123456",
+      rawNonce: "raw-nonce-abcdef",
+      createdAt: now - 30_000,
+    };
 
-    const desktop = buildGsiRenderOptions(360);
-    expect(desktop.size).toBe("large");
-    expect(desktop.text).toBe("continue_with");
-    expect(desktop.theme).toBe("outline");
-    expect(desktop.width).toBe(340);
+    const parsedOk = parseGoogleOidcHashFragment(
+      `#id_token=${validJwt}&state=state-token-123456`
+    );
+    expect(
+      validateGoogleOidcCallback({ parsed: parsedOk, stored, nowMs: now })
+    ).toEqual({
+      ok: true,
+      idToken: validJwt,
+      rawNonce: "raw-nonce-abcdef",
+    });
+
+    // User clicked cancel
+    const cancelled = validateGoogleOidcCallback({
+      parsed: parseGoogleOidcHashFragment("#error=access_denied"),
+      stored,
+      nowMs: now,
+    });
+    expect(cancelled.ok).toBe(false);
+    if (!cancelled.ok) expect(cancelled.code).toBe("google_cancelled");
+
+    // CSRF state mismatch
+    const mismatch = validateGoogleOidcCallback({
+      parsed: parseGoogleOidcHashFragment(`#id_token=${validJwt}&state=wrong`),
+      stored,
+      nowMs: now,
+    });
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) expect(mismatch.code).toBe("google_state_mismatch");
+
+    // Expired stored state
+    const expired = validateGoogleOidcCallback({
+      parsed: parsedOk,
+      stored: { ...stored, createdAt: now - GOOGLE_OIDC_MAX_AGE_MS - 1 },
+      nowMs: now,
+    });
+    expect(expired.ok).toBe(false);
+    if (!expired.ok) expect(expired.code).toBe("google_state_expired");
+
+    // Malformed non-JWT id_token
+    const badJwt = validateGoogleOidcCallback({
+      parsed: parseGoogleOidcHashFragment(
+        "#id_token=not-a-jwt&state=state-token-123456"
+      ),
+      stored,
+      nowMs: now,
+    });
+    expect(badJwt.ok).toBe(false);
+    if (!badJwt.ok) expect(badJwt.code).toBe("google_token_invalid");
   });
 
   it("generates cryptographically random SHA-256 hex nonce pairs matching Supabase signInWithIdToken", async () => {

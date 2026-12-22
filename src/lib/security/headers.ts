@@ -36,7 +36,6 @@ export function buildContentSecurityPolicy(
     "'self'",
     "https://*.supabase.co",
     "wss://*.supabase.co",
-    "https://accounts.google.com/gsi/",
     "https://cloudflareinsights.com",
   ]);
   const formOrigins = new Set<string>([
@@ -55,13 +54,12 @@ export function buildContentSecurityPolicy(
   const directives = [
     "default-src 'self'",
     isProd
-      ? "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com",
-    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+      ? "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com",
+    "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src ${Array.from(connectOrigins).join(" ")}`,
-    "frame-src 'self' https://accounts.google.com/gsi/",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

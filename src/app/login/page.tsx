@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,40 +25,19 @@ import {
   getAccountGuidance,
 } from "@/lib/auth/account-status";
 import {
-  mapGoogleIdTokenError,
+  buildGoogleOidcAuthorizeUrl,
+  createGoogleNoncePair,
+  generateRawNonce,
+  GOOGLE_OIDC_STORAGE_KEY,
   resolveGoogleClientId,
 } from "@/lib/auth/google-gsi";
 import { AppHeader } from "@/components/AppHeader";
-import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import {
+  GoogleLogoSvg,
+  GoogleSignInButton,
+} from "@/components/GoogleSignInButton";
 
 type AuthMode = "login" | "signup" | "forgot";
-
-function GoogleLogoIcon() {
-  return (
-    <svg
-      className="h-4 w-4 shrink-0"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        fill="#4285F4"
-        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-      />
-      <path
-        fill="#34A853"
-        d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-      />
-    </svg>
-  );
-}
 
 async function checkAccountAuthStatus(
   rawEmail: string
@@ -90,11 +69,8 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleNonceCycle, setGoogleNonceCycle] = useState(0);
-  const [highlightGoogleBtn, setHighlightGoogleBtn] = useState(false);
-  const googleSectionRef = useRef<HTMLDivElement | null>(null);
-  const hasGoogleGsiClientId = Boolean(
-    resolveGoogleClientId(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID)
+  const googleClientId = resolveGoogleClientId(
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
   );
   const [resendingEmail, setResendingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,8 +85,11 @@ export default function LoginPage() {
     const reason = params.get("reason");
     if (errCode === "account_banned") {
       setError(
-        "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ."
+        "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ hỗ trợ qua email support@soisan.io.vn."
       );
+      window.history.replaceState(null, "", "/login");
+    } else if (errCode === "google_cancelled") {
+      setError("Bạn đã hủy đăng nhập bằng Google.");
       window.history.replaceState(null, "", "/login");
     } else if (errCode === "auth_callback_failed") {
       setError(
@@ -132,7 +111,7 @@ export default function LoginPage() {
     setMessage(null);
   };
 
-  const handleGoogleIdToken = async (credential: string, rawNonce: string) => {
+  const handleGoogleSignIn = async () => {
     setError(null);
     setSuggestedAction("none");
     setMessage(null);
@@ -147,73 +126,33 @@ export default function LoginPage() {
     setGoogleLoading(true);
     try {
       invalidateAllClientCaches();
-      const { data, error: idTokenErr } =
-        await supabase.auth.signInWithIdToken({
-          provider: "google",
-          token: credential,
-          nonce: rawNonce,
+
+      // Primary path: direct Google OpenID Connect on custom domain (soisan.io.vn/auth/google-callback)
+      // Shows soisan.io.vn on Google's account picker while keeping a 100% native custom button.
+      if (googleClientId) {
+        const [{ rawNonce, hashedNonce }, state] = await Promise.all([
+          createGoogleNoncePair(),
+          Promise.resolve(generateRawNonce(24)),
+        ]);
+        window.sessionStorage.setItem(
+          GOOGLE_OIDC_STORAGE_KEY,
+          JSON.stringify({
+            state,
+            rawNonce,
+            createdAt: Date.now(),
+          })
+        );
+        const authUrl = buildGoogleOidcAuthorizeUrl({
+          clientId: googleClientId,
+          origin: window.location.origin,
+          hashedNonce,
+          state,
         });
-
-      if (idTokenErr) {
-        throw new Error(mapGoogleIdTokenError(idTokenErr.message));
+        window.location.assign(authUrl);
+        return;
       }
 
-      // Immediately enforce ban check consistent with password sign-in
-      if (data.user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("is_banned")
-          .eq("id", data.user.id)
-          .single();
-        if (profile?.is_banned) {
-          await supabase.auth.signOut();
-          throw new Error(
-            "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ hỗ trợ qua email support@soisan.io.vn."
-          );
-        }
-      }
-
-      markCurrentTabAuthenticated();
-      router.push("/dashboard");
-      router.refresh();
-    } catch (err) {
-      // Rotate nonce so a retry click always mints a fresh SHA-256 nonce pair
-      setGoogleNonceCycle((c) => c + 1);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Không thể xác thực tài khoản Google lúc này."
-      );
-      setGoogleLoading(false);
-    }
-  };
-
-  const handleGoogleHintClick = () => {
-    if (hasGoogleGsiClientId && googleSectionRef.current) {
-      googleSectionRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-      setHighlightGoogleBtn(true);
-      window.setTimeout(() => setHighlightGoogleBtn(false), 2500);
-      return;
-    }
-    void handleGoogleSignIn();
-  };
-
-  const handleGoogleSignIn = async () => {
-    setError(null);
-    setSuggestedAction("none");
-    setMessage(null);
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setError("Chưa cấu hình biến môi trường Supabase trong file .env.local.");
-      return;
-    }
-
-    setGoogleLoading(true);
-    try {
-      invalidateAllClientCaches();
+      // Fallback path when NEXT_PUBLIC_GOOGLE_CLIENT_ID is not configured
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -547,21 +486,15 @@ export default function LoginPage() {
             </button>
           )}
 
-          {/* Quick Google / Gmail Sign-In (GIS direct signInWithIdToken -> fallback OAuth) */}
+          {/* Quick Google / Gmail Sign-In (native button -> direct custom-domain Google OIDC) */}
           {mode !== "forgot" && (
-            <div ref={googleSectionRef} className="mb-5">
+            <div className="mb-5">
               <GoogleSignInButton
                 mode={mode}
                 disabled={loading || !supabaseConfigured}
                 loading={googleLoading}
-                resetNonceKey={googleNonceCycle}
-                highlight={highlightGoogleBtn}
-                onCredential={handleGoogleIdToken}
-                onFallbackOAuth={handleGoogleSignIn}
+                onClick={handleGoogleSignIn}
               />
-              <p className="mt-1.5 text-center text-[11px] text-slate-400">
-                Tự động đồng bộ nếu bạn đã từng đăng ký bằng đúng Gmail này
-              </p>
 
               <div className="relative my-4 flex items-center">
                 <div className="flex-grow border-t border-slate-200" />
@@ -649,11 +582,11 @@ export default function LoginPage() {
                   <div className="flex flex-wrap gap-2 pl-6">
                     <button
                       type="button"
-                      onClick={handleGoogleHintClick}
+                      onClick={() => void handleGoogleSignIn()}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 shadow-2xs hover:bg-slate-50"
                     >
-                      <GoogleLogoIcon />
-                      Đăng nhập bằng Google ngay
+                      <GoogleLogoSvg />
+                      Đăng nhập nhanh với Google
                     </button>
                     <button
                       type="button"

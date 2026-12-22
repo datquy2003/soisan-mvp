@@ -1,4 +1,8 @@
-export const GOOGLE_GSI_SCRIPT_SRC = "https://accounts.google.com/gsi/client";
+export const GOOGLE_OIDC_AUTH_ENDPOINT =
+  "https://accounts.google.com/o/oauth2/v2/auth";
+export const GOOGLE_CALLBACK_PATH = "/auth/google-callback";
+export const GOOGLE_OIDC_STORAGE_KEY = "soisan_google_oidc_v1";
+export const GOOGLE_OIDC_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
 
 const GOOGLE_CLIENT_ID_PATTERN =
   /^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/;
@@ -8,24 +12,34 @@ export interface GoogleNoncePair {
   hashedNonce: string;
 }
 
-export interface GsiButtonRenderOptions {
-  type: "standard";
-  theme: "outline";
-  size: "large" | "medium";
-  text: "signin" | "continue_with";
-  shape: "rectangular";
-  logo_alignment: "center";
-  width: number;
-  locale: "vi";
+export interface StoredGoogleOidcState {
+  state: string;
+  rawNonce: string;
+  createdAt: number;
+}
+
+export interface ParsedGoogleOidcHash {
+  idToken: string | null;
+  state: string | null;
+  error: string | null;
+  errorDescription: string | null;
+}
+
+/**
+ * Returns the exact Vietnamese label for the custom Google auth button
+ * matching the active tab ("Đăng nhập" vs "Đăng ký mới").
+ */
+export function getGoogleButtonLabel(mode: "login" | "signup"): string {
+  return mode === "login"
+    ? "Đăng nhập nhanh với Google"
+    : "Đăng ký nhanh với Google";
 }
 
 /**
  * Validates and normalizes a public Google OAuth Web Client ID.
  * Returns null if missing, placeholder, or malformed.
  */
-export function resolveGoogleClientId(
-  raw?: string | null
-): string | null {
+export function resolveGoogleClientId(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 256) return null;
@@ -33,50 +47,12 @@ export function resolveGoogleClientId(
   return trimmed;
 }
 
-/**
- * Computes a safe pixel width for Google's renderButton iframe (GIS accepts 200..400px).
- * Subtracts Google's ~20px outer iframe shadow/margin padding so the rendered iframe
- * never clips inside narrow mobile containers (e.g. Samsung S22 360px, iPhone 14 390px).
- */
-export function computeGsiButtonWidth(containerWidth: number): number {
-  if (!Number.isFinite(containerWidth) || containerWidth <= 0) {
-    return 260;
-  }
-  const innerBudget = Math.floor(containerWidth) - 20;
-  return Math.max(200, Math.min(360, innerBudget));
-}
-
-/**
- * Builds responsive Google Identity Services renderButton options.
- * - Uses the universal high-contrast "outline" theme so the Google button renders
- *   cleanly on both Light and Dark surfaces without dark-iframe corner artifacts
- *   or teardown errors when toggling themes.
- * - On narrow mobile containers (< 340px), uses the compact medium "signin" label
- *   so Vietnamese button text + Google G icon never clip.
- */
-export function buildGsiRenderOptions(
-  containerWidth: number
-): GsiButtonRenderOptions {
-  const isCompact = !Number.isFinite(containerWidth) || containerWidth < 340;
-  const width = computeGsiButtonWidth(containerWidth);
-  return {
-    type: "standard",
-    theme: "outline",
-    size: isCompact ? "medium" : "large",
-    text: isCompact ? "signin" : "continue_with",
-    shape: "rectangular",
-    logo_alignment: "center",
-    width,
-    locale: "vi",
-  };
-}
-
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /**
- * Generates a cryptographically strong random hex nonce.
+ * Generates a cryptographically strong random hex string.
  */
 export function generateRawNonce(byteLength = 32): string {
   const safeBytes = Math.max(16, Math.min(64, Math.floor(byteLength)));
@@ -97,13 +73,154 @@ export async function sha256Hex(input: string): Promise<string> {
 }
 
 /**
- * Generates a matched pair of { rawNonce, hashedNonce } for Google GIS + Supabase signInWithIdToken.
- * Pass hashedNonce to google.accounts.id.initialize() and rawNonce to supabase.auth.signInWithIdToken().
+ * Generates a matched pair of { rawNonce, hashedNonce } for Google OIDC + Supabase signInWithIdToken.
+ * Pass hashedNonce to Google's authorization URL and rawNonce to supabase.auth.signInWithIdToken().
  */
 export async function createGoogleNoncePair(): Promise<GoogleNoncePair> {
   const rawNonce = generateRawNonce(32);
   const hashedNonce = await sha256Hex(rawNonce);
   return { rawNonce, hashedNonce };
+}
+
+/**
+ * Builds the direct Google OpenID Connect authorization URL redirecting back to
+ * `<origin>/auth/google-callback` so Google's account picker displays our own
+ * custom domain (soisan.io.vn) while letting us render a 100% native UI button.
+ */
+export function buildGoogleOidcAuthorizeUrl(params: {
+  clientId: string;
+  origin: string;
+  hashedNonce: string;
+  state: string;
+}): string {
+  const cleanOrigin = params.origin.trim().replace(/\/+$/, "");
+  const url = new URL(GOOGLE_OIDC_AUTH_ENDPOINT);
+  url.searchParams.set("client_id", params.clientId.trim());
+  url.searchParams.set("redirect_uri", `${cleanOrigin}${GOOGLE_CALLBACK_PATH}`);
+  url.searchParams.set("response_type", "id_token");
+  url.searchParams.set("scope", "openid email profile");
+  url.searchParams.set("nonce", params.hashedNonce);
+  url.searchParams.set("state", params.state);
+  url.searchParams.set("prompt", "select_account");
+  return url.toString();
+}
+
+/**
+ * Safely parses URL fragment parameters returned by Google OIDC (`#id_token=...&state=...`).
+ */
+export function parseGoogleOidcHashFragment(
+  rawHash: string
+): ParsedGoogleOidcHash {
+  const cleaned = rawHash.trim().replace(/^#/, "");
+  if (!cleaned) {
+    return { idToken: null, state: null, error: null, errorDescription: null };
+  }
+  const params = new URLSearchParams(cleaned);
+  return {
+    idToken: params.get("id_token")?.trim() || null,
+    state: params.get("state")?.trim() || null,
+    error: params.get("error")?.trim() || null,
+    errorDescription: params.get("error_description")?.trim() || null,
+  };
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function looksLikeJwt(token: string): boolean {
+  const parts = token.split(".");
+  return (
+    parts.length === 3 &&
+    parts.every((part) => part.length > 0 && /^[A-Za-z0-9_-]+$/.test(part))
+  );
+}
+
+/**
+ * Validates the OIDC callback fragment against the stored CSRF state & nonce pair.
+ */
+export function validateGoogleOidcCallback(params: {
+  parsed: ParsedGoogleOidcHash;
+  stored: StoredGoogleOidcState | null;
+  nowMs?: number;
+}):
+  | { ok: true; idToken: string; rawNonce: string }
+  | { ok: false; code: string; message: string } {
+  const { parsed, stored, nowMs = Date.now() } = params;
+
+  if (parsed.error) {
+    if (parsed.error === "access_denied") {
+      return {
+        ok: false,
+        code: "google_cancelled",
+        message: "Bạn đã hủy đăng nhập bằng Google.",
+      };
+    }
+    if (parsed.error === "redirect_uri_mismatch") {
+      return {
+        ok: false,
+        code: "google_redirect_mismatch",
+        message:
+          "Đường dẫn callback Google chưa được khai báo trên Google Cloud Console. Vui lòng thử lại sau ít phút.",
+      };
+    }
+    return {
+      ok: false,
+      code: "google_auth_failed",
+      message: "Không thể hoàn tất đăng nhập Google. Vui lòng thử lại.",
+    };
+  }
+
+  if (
+    !stored ||
+    !stored.state ||
+    !stored.rawNonce ||
+    !Number.isFinite(stored.createdAt)
+  ) {
+    return {
+      ok: false,
+      code: "google_state_missing",
+      message:
+        "Phiên đăng nhập Google đã hết hạn hoặc mở ở tab khác. Vui lòng bấm đăng nhập Google lại.",
+    };
+  }
+
+  const ageMs = nowMs - stored.createdAt;
+  if (ageMs < -60_000 || ageMs > GOOGLE_OIDC_MAX_AGE_MS) {
+    return {
+      ok: false,
+      code: "google_state_expired",
+      message: "Phiên đăng nhập Google đã hết hạn. Vui lòng thử lại.",
+    };
+  }
+
+  if (!parsed.state || !constantTimeEqual(parsed.state, stored.state)) {
+    return {
+      ok: false,
+      code: "google_state_mismatch",
+      message:
+        "Xác thực bảo mật phiên đăng nhập Google không khớp. Vui lòng thử lại.",
+    };
+  }
+
+  if (!parsed.idToken || !looksLikeJwt(parsed.idToken)) {
+    return {
+      ok: false,
+      code: "google_token_invalid",
+      message: "Không nhận được mã xác thực hợp lệ từ Google. Vui lòng thử lại.",
+    };
+  }
+
+  return {
+    ok: true,
+    idToken: parsed.idToken,
+    rawNonce: stored.rawNonce,
+  };
 }
 
 /**
