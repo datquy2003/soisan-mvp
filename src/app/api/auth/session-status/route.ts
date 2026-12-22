@@ -4,12 +4,15 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { FRESH_AUTH_COOKIE_NAME } from "@/lib/auth/session-cookies";
 import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
 import {
+  BANNED_GATE_COOKIE,
+  BANNED_GATE_TTL_MS,
   buildGateCookieOptions,
   compactHttpsAvatarForHeader,
   getAuthGateSecret,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
+  isAuthBannedError,
   signGateToken,
 } from "@/lib/security/auth-gates";
 import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
@@ -75,6 +78,30 @@ export async function GET(request: NextRequest) {
     error: authErr,
   } = await supabase.auth.getUser();
 
+  const secret = getAuthGateSecret();
+
+  if (authErr && isAuthBannedError(authErr)) {
+    const res = NextResponse.json({ ok: true, status: "banned" as const });
+    wipeSessionCookies(request, res, isSecure);
+    if (secret) {
+      const banGate = await signGateToken({
+        scope: BANNED_GATE_COOKIE,
+        data: { banned: true },
+        ttlMs: BANNED_GATE_TTL_MS,
+        secret,
+      });
+      res.cookies.set(
+        BANNED_GATE_COOKIE,
+        banGate,
+        buildGateCookieOptions({
+          isSecure,
+          maxAgeSeconds: Math.floor(BANNED_GATE_TTL_MS / 1000),
+        })
+      );
+    }
+    return res;
+  }
+
   if (authErr || !user) {
     const res = NextResponse.json({ ok: true, status: "deleted" as const });
     wipeSessionCookies(request, res, isSecure);
@@ -103,6 +130,22 @@ export async function GET(request: NextRequest) {
       "",
       buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
     );
+    if (secret) {
+      const banGate = await signGateToken({
+        scope: BANNED_GATE_COOKIE,
+        data: { banned: true },
+        ttlMs: BANNED_GATE_TTL_MS,
+        secret,
+      });
+      res.cookies.set(
+        BANNED_GATE_COOKIE,
+        banGate,
+        buildGateCookieOptions({
+          isSecure,
+          maxAgeSeconds: Math.floor(BANNED_GATE_TTL_MS / 1000),
+        })
+      );
+    }
     return res;
   }
 
@@ -142,7 +185,6 @@ export async function GET(request: NextRequest) {
     planTier: evalPlan.effectiveTier,
   });
 
-  const secret = getAuthGateSecret();
   if (secret) {
     const signedHdr = await signGateToken({
       scope: HEADER_SNAPSHOT_COOKIE,

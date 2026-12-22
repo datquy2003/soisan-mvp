@@ -8,12 +8,15 @@ import {
 import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
 import {
   AUTH_NOTICE_GATE_COOKIE,
+  BANNED_GATE_COOKIE,
+  BANNED_GATE_TTL_MS,
   buildGateCookieOptions,
   compactHttpsAvatarForHeader,
   getAuthGateSecret,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
+  isAuthBannedError,
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
   PW_RESET_GATE_COOKIE,
@@ -89,6 +92,7 @@ export async function middleware(request: NextRequest) {
     linkExpiredGate,
     authNoticeGate,
     pendingRecoveryGate,
+    bannedGate,
   ] = await Promise.all([
     verifyGateToken({
       scope: PW_RESET_GATE_COOKIE,
@@ -114,6 +118,12 @@ export async function middleware(request: NextRequest) {
       secret,
       nowMs,
     }),
+    verifyGateToken({
+      scope: BANNED_GATE_COOKIE,
+      token: request.cookies.get(BANNED_GATE_COOKIE)?.value,
+      secret,
+      nowMs,
+    }),
   ]);
 
   const hasSbCookie = hasSupabaseTokenCookie(request);
@@ -127,6 +137,7 @@ export async function middleware(request: NextRequest) {
       hasLinkExpiredGate: Boolean(linkExpiredGate),
       hasAuthNoticeGate: Boolean(authNoticeGate),
       hasPendingRecoveryGate: Boolean(pendingRecoveryGate),
+      hasBannedGate: Boolean(bannedGate),
     });
 
     if (decision.action === "redirect" && decision.redirectTo) {
@@ -188,8 +199,13 @@ export async function middleware(request: NextRequest) {
 
   let authState: RouteAuthState = "deleted_or_invalid";
   let headerSnapshot: HeaderSnapshotPayload | null = null;
+  let bannedByAuthLayer = false;
 
-  if (!authErr && user) {
+  if (authErr && isAuthBannedError(authErr)) {
+    // GoTrue rejected the JWT immediately because Admin set `ban_duration`
+    authState = "banned";
+    bannedByAuthLayer = true;
+  } else if (!authErr && user) {
     // Live Primary-Key lookup on profiles (~3-8ms): ZERO 45s stale cache so Admin ban/delete kicks instantly!
     const { data: profile, error: profErr } = await supabase
       .from("profiles")
@@ -245,6 +261,7 @@ export async function middleware(request: NextRequest) {
     hasLinkExpiredGate: Boolean(linkExpiredGate),
     hasAuthNoticeGate: Boolean(authNoticeGate),
     hasPendingRecoveryGate: Boolean(pendingRecoveryGate),
+    hasBannedGate: Boolean(bannedGate),
   });
 
   if (decision.action === "redirect" && decision.redirectTo) {
@@ -254,12 +271,33 @@ export async function middleware(request: NextRequest) {
     if (decision.clearAuthCookies) {
       clearAllAuthCookies(request, redirectRes, isSecure);
     } else if (authState === "banned") {
-      redirectRes.cookies.set(
-        HEADER_SNAPSHOT_COOKIE,
-        "",
-        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
-      );
-      redirectRes.cookies.delete(BAN_CHECK_COOKIE);
+      if (bannedByAuthLayer) {
+        clearAllAuthCookies(request, redirectRes, isSecure);
+      } else {
+        redirectRes.cookies.set(
+          HEADER_SNAPSHOT_COOKIE,
+          "",
+          buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+        );
+        redirectRes.cookies.delete(BAN_CHECK_COOKIE);
+      }
+      if (secret) {
+        const banGateTok = await signGateToken({
+          scope: BANNED_GATE_COOKIE,
+          data: { banned: true },
+          ttlMs: BANNED_GATE_TTL_MS,
+          secret,
+          nowMs,
+        });
+        redirectRes.cookies.set(
+          BANNED_GATE_COOKIE,
+          banGateTok,
+          buildGateCookieOptions({
+            isSecure,
+            maxAgeSeconds: Math.floor(BANNED_GATE_TTL_MS / 1000),
+          })
+        );
+      }
     }
     return redirectRes;
   }
@@ -282,12 +320,40 @@ export async function middleware(request: NextRequest) {
         maxAgeSeconds: Math.floor(HEADER_SNAPSHOT_TTL_MS / 1000),
       })
     );
+    if (request.cookies.has(BANNED_GATE_COOKIE)) {
+      supabaseResponse.cookies.set(
+        BANNED_GATE_COOKIE,
+        "",
+        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+      );
+    }
   } else if (authState === "banned") {
-    supabaseResponse.cookies.set(
-      HEADER_SNAPSHOT_COOKIE,
-      "",
-      buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
-    );
+    if (bannedByAuthLayer) {
+      clearAllAuthCookies(request, supabaseResponse, isSecure);
+    } else {
+      supabaseResponse.cookies.set(
+        HEADER_SNAPSHOT_COOKIE,
+        "",
+        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+      );
+    }
+    if (secret) {
+      const banGateTok = await signGateToken({
+        scope: BANNED_GATE_COOKIE,
+        data: { banned: true },
+        ttlMs: BANNED_GATE_TTL_MS,
+        secret,
+        nowMs,
+      });
+      supabaseResponse.cookies.set(
+        BANNED_GATE_COOKIE,
+        banGateTok,
+        buildGateCookieOptions({
+          isSecure,
+          maxAgeSeconds: Math.floor(BANNED_GATE_TTL_MS / 1000),
+        })
+      );
+    }
   }
 
   return supabaseResponse;

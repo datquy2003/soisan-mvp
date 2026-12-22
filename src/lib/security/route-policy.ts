@@ -18,6 +18,7 @@ export interface RoutePolicyInput {
   hasLinkExpiredGate: boolean;
   hasAuthNoticeGate: boolean;
   hasPendingRecoveryGate: boolean;
+  hasBannedGate?: boolean;
 }
 
 export interface RoutePolicyDecision {
@@ -53,6 +54,7 @@ export function evaluateMiddlewareRoutePolicy(
     hasLinkExpiredGate,
     hasAuthNoticeGate,
     hasPendingRecoveryGate,
+    hasBannedGate = false,
   } = input;
   const pathname = (input.pathname.split("?")[0] || "/").trim();
 
@@ -118,7 +120,12 @@ export function evaluateMiddlewareRoutePolicy(
 
   // 3. Guest (unauthenticated)
   if (authState === "guest") {
-    if (isAdmin || isBanned || isUserProtectedPath(pathname)) {
+    if (isBanned) {
+      return hasBannedGate
+        ? { action: "allow" }
+        : { action: "redirect", redirectTo: "/login" };
+    }
+    if (isAdmin || isUserProtectedPath(pathname)) {
       return { action: "redirect", redirectTo: "/login" };
     }
     if (isAuthNotice || isSwitchConfirm) {

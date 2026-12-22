@@ -4,6 +4,7 @@ import {
   AUTH_NOTICE_GATE_COOKIE,
   compactHttpsAvatarForHeader,
   HEADER_SNAPSHOT_COOKIE,
+  isAuthBannedError,
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
   PW_RESET_GATE_COOKIE,
@@ -301,5 +302,20 @@ describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
         ...noGates,
       })
     ).toEqual({ action: "allow", clearAuthCookies: true });
+  });
+
+  it("allows /banned for freshly kicked guests carrying server-signed banned gate cookie and detects GoTrue ban errors", () => {
+    expect(isAuthBannedError({ code: "user_banned", message: "User is banned" })).toBe(true);
+    expect(isAuthBannedError({ message: "User is banned until 2126" })).toBe(true);
+    expect(isAuthBannedError({ message: "User from sub claim in JWT does not exist" })).toBe(false);
+
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/banned",
+        authState: "guest",
+        ...noGates,
+        hasBannedGate: true,
+      })
+    ).toEqual({ action: "allow" });
   });
 });

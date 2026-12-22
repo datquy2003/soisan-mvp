@@ -18,6 +18,7 @@ export const LINK_EXPIRED_GATE_COOKIE = "soisan_link_expired_gate";
 export const AUTH_NOTICE_GATE_COOKIE = "soisan_auth_notice_gate";
 export const PENDING_RECOVERY_COOKIE = "soisan_pending_recovery";
 export const AUTH_FLASH_COOKIE = "soisan_auth_flash";
+export const BANNED_GATE_COOKIE = "soisan_banned_gate";
 
 export const HEADER_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 export const PW_RESET_GATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -25,6 +26,7 @@ export const LINK_EXPIRED_GATE_TTL_MS = 90 * 1000; // 90 seconds
 export const AUTH_NOTICE_GATE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 export const PENDING_RECOVERY_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const AUTH_FLASH_TTL_MS = 90 * 1000; // 90 seconds
+export const BANNED_GATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const MAX_FUTURE_SKEW_MS = 5_000;
 
@@ -214,6 +216,15 @@ export function compactHttpsAvatarForHeader(
     return trimmed;
   }
   return null;
+}
+
+export function isAuthBannedError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  if (error.code === "user_banned") return true;
+  const msg = (error.message ?? "").toLowerCase();
+  return msg.includes("user is banned") || msg.includes("banned");
 }
 
 export function buildGateCookieOptions(params: {
