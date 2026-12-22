@@ -1,6 +1,7 @@
 import {
   calculateCyclePrice,
   EARLY_RENEWAL_BONUS_DAYS,
+  FIRST_TIME_ONE_MONTH_DISCOUNT_PCT,
   MULTI_MONTH_DISCOUNT_PCT,
   PLANS,
 } from "@/lib/payments/vietqr";
@@ -494,7 +495,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: "faq-pricing",
         groupId: "billing",
         q: "Giá các gói Pro / Agency và ưu đãi giảm giá tính như thế nào?",
-        a: `Gói Free miễn phí trọn đời (tối đa ${PLANS.free.monthlyOrderLimit} đơn/lần, ${PLANS.free.maxShops} shop). Gói Pro giá gốc ${PRO_BASE_VND}/tháng (giảm 30% tháng đầu chỉ còn ${PRO_FIRST_VND}); gói Agency giá gốc ${AGENCY_BASE_VND}/tháng (giảm 30% tháng đầu chỉ còn ${AGENCY_FIRST_VND}). Ngoài ra chu kỳ 3 / 6 / 12 tháng luôn giảm cố định ${MULTI_MONTH_DISCOUNT_PCT[3]}% / ${MULTI_MONTH_DISCOUNT_PCT[6]}% / ${MULTI_MONTH_DISCOUNT_PCT[12]}% không giới hạn số lần.`,
+        a: `Gói Free miễn phí trọn đời (tối đa ${PLANS.free.monthlyOrderLimit} đơn/lần, ${PLANS.free.maxShops} shop). Gói Pro giá gốc ${PRO_BASE_VND}/tháng (giảm ${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% tháng đầu chỉ còn ${PRO_FIRST_VND}); gói Agency giá gốc ${AGENCY_BASE_VND}/tháng (giảm ${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% tháng đầu chỉ còn ${AGENCY_FIRST_VND}). Ngoài ra chu kỳ 3 / 6 / 12 tháng luôn giảm cố định ${MULTI_MONTH_DISCOUNT_PCT[3]}% / ${MULTI_MONTH_DISCOUNT_PCT[6]}% / ${MULTI_MONTH_DISCOUNT_PCT[12]}% không giới hạn số lần.`,
       },
       {
         id: "faq-proration",

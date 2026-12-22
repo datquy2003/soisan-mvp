@@ -7,13 +7,13 @@ import type {
 export const BILLING_CYCLES: readonly BillingCycleMonths[] = [1, 3, 6, 12];
 
 export const MULTI_MONTH_DISCOUNT_PCT: Record<BillingCycleMonths, number> = {
-  1: 0, // 1 month gets 30% ONLY on first-ever registration; 0% thereafter
+  1: 0, // 1 month gets 40% ONLY on first-ever registration; 0% thereafter
   3: 15, // Always -15% off base
   6: 20, // Always -20% off base
   12: 25, // Always -25% off base
 };
 
-export const FIRST_TIME_ONE_MONTH_DISCOUNT_PCT = 30;
+export const FIRST_TIME_ONE_MONTH_DISCOUNT_PCT = 40;
 export const EXPIRY_WARNING_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours (1 day)
 export const EARLY_RENEWAL_BONUS_DAYS = 3; // +3 free days when renewing within 24h warning window
 export const MIN_VIETQR_TRANSFER_VND = 2000; // Minimum payable bank transfer amount after prorated credit
@@ -96,7 +96,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     code: "agency",
     rank: 2,
     name: "Kế toán / Agency",
-    priceVnd: 179000,
+    priceVnd: 199000,
     monthlyOrderLimit: 999999,
     maxShops: 15,
     maxSavedSessions: 999999,
@@ -221,10 +221,10 @@ export function computeProUnusedCreditVnd(
 
 /**
  * Deterministic pricing calculator for 1 / 3 / 6 / 12 month cycles + optional Pro->Agency Prorated Credit:
- * - 1 month: -30% ONLY if eligibleForFirstMonthPromo === true; otherwise 0% (base price).
+ * - 1 month: -40% ONLY if eligibleForFirstMonthPromo === true; otherwise 0% (base price).
  * - 3 / 6 / 12 months: ALWAYS -15% / -20% / -25% off base price unlimited times!
  * - Discounted subtotals are floored cleanly to the nearest 1.000₫ (integer math, zero float drift)
- *   so VietQR bank transfer amounts stay crisp (e.g. Pro 79k -> 55k, Agency 179k -> 125k).
+ *   so VietQR bank transfer amounts stay crisp (e.g. Pro 79k -> 47k, Agency 199k -> 119k).
  * - Upgrade Pro -> Agency mid-cycle: deducts unused paid Pro value (keeping payable >= 2.000đ for VietQR).
  */
 export function calculateCyclePrice(
@@ -244,7 +244,7 @@ export function calculateCyclePrice(
     if (eligibleForFirstMonthPromo) {
       discountPct = FIRST_TIME_ONE_MONTH_DISCOUNT_PCT;
       isFirstMonthPromo = true;
-      promoLabel = "Sale -30% lần đăng ký đầu tiên";
+      promoLabel = `Sale -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% lần đăng ký đầu tiên`;
     }
   } else {
     discountPct = MULTI_MONTH_DISCOUNT_PCT[billingMonths];
@@ -605,7 +605,7 @@ export function inferPlanCycleInfo(
 
 /**
  * Computes safe initial pricing UI hydration state to eliminate any 1-2s F5 flash
- * of fake "-30% Sale (55.000đ)" on paid or Admin-granted accounts.
+ * of fake "-40% Sale (47.000đ)" on paid or Admin-granted accounts.
  */
 export function resolveInitialPricingHydration(params: {
   cachedProfile: {

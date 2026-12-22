@@ -189,22 +189,22 @@ describe("Complete 12h / 24h Pre-Expiry Popup & Exact-Second Expiration Audit (P
 
     const creditFromStringNow = computeProUnusedCreditVnd({
       currentTier: "pro",
-      paidAmountVnd: 55000,
+      paidAmountVnd: 47000,
       startsAt: startIso,
       expiresAt: endIso,
       now: midIso,
     });
-    expect(creditFromStringNow).toBe(27500);
+    expect(creditFromStringNow).toBe(23500);
 
     const quoteFromSerializedCtx = calculateCyclePrice("agency", 1, false, {
       currentTier: "pro",
-      paidAmountVnd: 55000,
+      paidAmountVnd: 47000,
       startsAt: startIso,
       expiresAt: endIso,
       now: midIso,
     });
-    expect(quoteFromSerializedCtx.proratedCreditVnd).toBe(27500);
-    expect(quoteFromSerializedCtx.finalTotalVnd).toBe(151500);
+    expect(quoteFromSerializedCtx.proratedCreditVnd).toBe(23500);
+    expect(quoteFromSerializedCtx.finalTotalVnd).toBe(175500);
 
     const evFromStringNow = evaluatePlanExpiry({
       planTier: "pro",

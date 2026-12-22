@@ -44,6 +44,7 @@ import {
 } from "@/lib/profile/validation";
 import {
   evaluatePlanExpiry,
+  FIRST_TIME_ONE_MONTH_DISCOUNT_PCT,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
   PLANS,
@@ -519,7 +520,7 @@ export default function ProfilePage() {
                 {effectivePlanTier === "free"
                   ? profile.hasUsedFirstMonthPromo
                     ? "Nâng cấp gói Pro"
-                    : "Nâng cấp gói Pro (-30%)"
+                    : `Nâng cấp gói Pro (-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%)`
                   : "Xem bảng gói & Gia hạn"}
               </Link>
             </section>

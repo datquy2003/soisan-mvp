@@ -78,7 +78,7 @@ describe("Role & Tier Feature Matrix Enforcement (Guest / Free / Pro / Agency / 
     expect(canAccessPlanFeature("agency", "user", "canConsolidatedExport")).toBe(true);
     expect(canAccessPlanFeature("agency", "user", "canWhiteLabelExport")).toBe(true);
     expect(PLANS.agency.maxShops).toBe(15);
-    expect(PLANS.agency.priceVnd).toBe(179000);
+    expect(PLANS.agency.priceVnd).toBe(199000);
   });
 
   it("grants Superadmin unrestricted access regardless of base planTier", () => {

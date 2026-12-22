@@ -49,6 +49,7 @@ import {
   SUPPORT_BADGE_EVENT,
   type SupportBadgeEventDetail,
 } from "@/lib/support/inbox-helpers";
+import { FIRST_TIME_ONE_MONTH_DISCOUNT_PCT } from "@/lib/payments/vietqr";
 import { PlanExpiryModal } from "@/components/PlanExpiryModal";
 import { IssueReportModal } from "@/components/IssueReportModal";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
@@ -616,7 +617,7 @@ export function AppHeader({
                       {profile.planTier === "free" &&
                         !profile.hasUsedFirstMonthPromo && (
                           <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700">
-                            -30%
+                            -{FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%
                           </span>
                         )}
                     </Link>

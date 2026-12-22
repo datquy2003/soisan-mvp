@@ -42,6 +42,7 @@ import {
   EARLY_RENEWAL_BONUS_DAYS,
   evaluatePlanExpiry,
   findRecommendedAgencyUpgradeCycle,
+  FIRST_TIME_ONE_MONTH_DISCOUNT_PCT,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
   getVietQrConfig,
@@ -231,12 +232,13 @@ export default function PricingPage() {
             Chọn gói &amp; Chu kỳ linh hoạt (1 / 3 / 6 / 12 tháng)
           </h1>
           <p className="mx-auto mt-2 max-w-2xl text-xs sm:text-sm text-slate-600">
-            Trải nghiệm tháng đầu giảm ngay <strong>30%</strong> (duy nhất lần đầu mỗi tài khoản), hoặc tiết kiệm cố định <strong>15% – 25%</strong> không giới hạn số lần khi đăng ký gói 3 / 6 / 12 tháng.
+            Trải nghiệm tháng đầu giảm ngay{" "}
+            <strong>{FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%</strong> (duy nhất lần đầu mỗi tài khoản), hoặc tiết kiệm cố định <strong>15% – 25%</strong> không giới hạn số lần khi đăng ký gói 3 / 6 / 12 tháng.
           </p>
         </div>
 
         {!billingReady ? (
-          /* Clean Skeleton Shimmer on cold F5 load — prevents any flash of fake -30% Sale (55.000đ) for Pro/Agency users! */
+          /* Clean Skeleton Shimmer on cold F5 load — prevents any flash of fake first-month Sale for Pro/Agency users! */
           <div className="space-y-6 animate-pulse">
             <div className="mx-auto h-16 max-w-2xl rounded-2xl bg-slate-200/70" />
             <div className="grid gap-6 lg:grid-cols-3">
@@ -340,7 +342,7 @@ export default function PricingPage() {
                   const badgeText =
                     m === 1
                       ? eligibleFirstMonthPromo
-                        ? "Sale -30% lần đầu"
+                        ? `Sale -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% lần đầu`
                         : "Giá gốc"
                       : `Giảm ${MULTI_MONTH_DISCOUNT_PCT[m]}%`;
 
@@ -388,7 +390,7 @@ export default function PricingPage() {
 
               {selectedMonths === 1 && !eligibleFirstMonthPromo && (
                 <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
-                  Tài khoản của bạn đã sử dụng ưu đãi giảm 30% cho lần đầu tiên — gói 1 tháng áp dụng giá gốc. Chọn <strong>3 / 6 / 12 tháng</strong> để luôn được giảm cố định <strong>15% – 25%</strong>!
+                  Tài khoản của bạn đã sử dụng ưu đãi giảm {FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% cho lần đầu tiên — gói 1 tháng áp dụng giá gốc. Chọn <strong>3 / 6 / 12 tháng</strong> để luôn được giảm cố định <strong>15% – 25%</strong>!
                 </p>
               )}
             </div>
@@ -497,7 +499,7 @@ export default function PricingPage() {
                       >
                         <Sparkles className="h-3 w-3" />
                         {quote.isFirstMonthPromo
-                          ? "SALE -30% LẦN ĐẦU"
+                          ? `SALE -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% LẦN ĐẦU`
                           : `GIẢM ${quote.discountPct}%`}
                       </span>
                     )}

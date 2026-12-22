@@ -55,9 +55,10 @@ describe("Guide content structure, parity & accent-insensitive search", () => {
     const billingFaq = ALL_FAQS.find((f) => f.id === "faq-pricing");
     expect(billingFaq).toBeDefined();
     expect(billingFaq!.a).toContain("79.000");
-    expect(billingFaq!.a).toContain("55.000");
-    expect(billingFaq!.a).toContain("179.000");
-    expect(billingFaq!.a).toContain("125.000");
+    expect(billingFaq!.a).toContain("47.000");
+    expect(billingFaq!.a).toContain("199.000");
+    expect(billingFaq!.a).toContain("119.000");
+    expect(billingFaq!.a).toContain("40%");
     expect(billingFaq!.a).toContain(String(PLANS.free.monthlyOrderLimit));
 
     expect(FAQ_GROUPS).toHaveLength(3);

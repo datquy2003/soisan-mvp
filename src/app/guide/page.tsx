@@ -38,6 +38,7 @@ import {
   searchGuideContent,
   type GuideTabId,
 } from "@/lib/guide/guide-content";
+import { FIRST_TIME_ONE_MONTH_DISCOUNT_PCT } from "@/lib/payments/vietqr";
 import type { FlagSeverity } from "@/lib/reconcile/types";
 
 const STEP_META = [
@@ -798,7 +799,7 @@ export default function UserGuidePage() {
                     <Crown className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     <div>
                       <strong>Muốn so sánh chi tiết gói Free / Pro / Agency?</strong>{" "}
-                      Xem bảng giá linh hoạt 1 / 3 / 6 / 12 tháng, ưu đãi giảm 30% tháng đầu và chính sách bù trừ tự động.
+                      Xem bảng giá linh hoạt 1 / 3 / 6 / 12 tháng, ưu đãi giảm {FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% tháng đầu và chính sách bù trừ tự động.
                     </div>
                   </div>
                   <Link

@@ -42,17 +42,17 @@ describe("Idea #1: Prorated Upgrade Credit (Pro -> Agency Mid-Cycle)", () => {
 
     expect(computeProUnusedCreditVnd(prorationCtx)).toBe(39500);
 
-    // Upgrade to Agency 1 month (repeat user -> 179.000đ base - 39.500đ Pro credit = 139.500đ!)
+    // Upgrade to Agency 1 month (repeat user -> 199.000đ base - 39.500đ Pro credit = 159.500đ!)
     const agency1m = calculateCyclePrice("agency", 1, false, prorationCtx);
-    expect(agency1m.subtotalAfterDiscountVnd).toBe(179000);
+    expect(agency1m.subtotalAfterDiscountVnd).toBe(199000);
     expect(agency1m.proratedCreditVnd).toBe(39500);
-    expect(agency1m.finalTotalVnd).toBe(139500);
+    expect(agency1m.finalTotalVnd).toBe(159500);
 
-    // Upgrade to Agency 3 months (-15% = 456.000đ - 39.500đ credit = 416.500đ!)
+    // Upgrade to Agency 3 months (-15% = 507.000đ - 39.500đ credit = 467.500đ!)
     const agency3m = calculateCyclePrice("agency", 3, false, prorationCtx);
-    expect(agency3m.subtotalAfterDiscountVnd).toBe(456000);
+    expect(agency3m.subtotalAfterDiscountVnd).toBe(507000);
     expect(agency3m.proratedCreditVnd).toBe(39500);
-    expect(agency3m.finalTotalVnd).toBe(416500);
+    expect(agency3m.finalTotalVnd).toBe(467500);
 
     // Pro -> Pro renewal MUST NOT apply prorated credit (it stacks time instead!)
     const proRenewal = calculateCyclePrice("pro", 3, false, prorationCtx);
@@ -61,7 +61,7 @@ describe("Idea #1: Prorated Upgrade Credit (Pro -> Agency Mid-Cycle)", () => {
   });
 
   it("enforces minimum 2.000đ VietQR floor and gives 0đ credit for expired, Free, or 0đ admin trials", () => {
-    // Huge unused Pro credit (e.g. 711.000đ 12m Pro with 90% left = 639.900đ) upgrading to 1m Agency (179.000đ)
+    // Huge unused Pro credit (e.g. 711.000đ 12m Pro with 90% left = 639.900đ) upgrading to 1m Agency (199.000đ)
     const hugeProCtx = {
       currentTier: "pro" as const,
       paidAmountVnd: 711000,
@@ -72,7 +72,7 @@ describe("Idea #1: Prorated Upgrade Credit (Pro -> Agency Mid-Cycle)", () => {
 
     const cappedQuote = calculateCyclePrice("agency", 1, false, hugeProCtx);
     expect(cappedQuote.finalTotalVnd).toBe(MIN_VIETQR_TRANSFER_VND);
-    expect(cappedQuote.proratedCreditVnd).toBe(179000 - MIN_VIETQR_TRANSFER_VND);
+    expect(cappedQuote.proratedCreditVnd).toBe(199000 - MIN_VIETQR_TRANSFER_VND);
 
     // Expired Pro -> 0đ credit
     expect(
