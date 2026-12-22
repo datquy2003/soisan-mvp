@@ -100,7 +100,7 @@ export function getAccountGuidance(
       case "exists_google_only":
         return {
           message:
-            "Gmail này đã tồn tại và đang liên kết với Đăng nhập nhanh Google. Bạn không cần đăng ký lại — hãy bấm «Tiếp tục nhanh bằng Google» để vào ngay, hoặc dùng «Quên mật khẩu?» nếu muốn tạo thêm mật khẩu đăng nhập riêng.",
+            "Gmail này đã tồn tại và đang liên kết với Google. Bạn không cần đăng ký lại — hãy bấm Đăng nhập nhanh với Google để vào ngay, hoặc chọn Quên mật khẩu? nếu muốn tạo thêm mật khẩu đăng nhập riêng.",
           suggestedAction: "google_signin",
         };
       case "exists_linked_both":
@@ -118,7 +118,7 @@ export function getAccountGuidance(
       case "exists_email_unverified":
         return {
           message:
-            "Email này đã được đăng ký trước đó nhưng CHƯA xác minh hộp thư. Vui lòng kiểm tra Gmail (cả mục Spam) hoặc bấm nút «Gửi lại email xác minh» ngay bên dưới.",
+            "Email này đã được đăng ký trước đó nhưng CHƯA xác minh hộp thư. Vui lòng kiểm tra Gmail (cả mục Spam) hoặc bấm nút Gửi lại email xác minh ngay bên dưới.",
           suggestedAction: "resend_verification",
         };
       case "not_found":
@@ -132,20 +132,20 @@ export function getAccountGuidance(
     case "exists_google_only":
       return {
         message:
-          "Gmail này được tạo bằng Đăng nhập nhanh Google và chưa đặt mật khẩu riêng. Hãy bấm «Tiếp tục nhanh bằng Google (Gmail)» ở trên, hoặc chọn «Quên mật khẩu?» để thiết lập thêm mật khẩu.",
+          "Gmail này được tạo bằng Google và chưa đặt mật khẩu riêng. Hãy bấm Đăng nhập nhanh với Google ở trên, hoặc chọn Quên mật khẩu? để thiết lập thêm mật khẩu.",
         suggestedAction: "google_signin",
       };
     case "exists_email_unverified":
       return {
         message:
-          "Tài khoản này chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) hoặc bấm «Gửi lại email xác minh» bên dưới.",
+          "Tài khoản này chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) hoặc bấm Gửi lại email xác minh bên dưới.",
         suggestedAction: "resend_verification",
       };
     case "exists_email_verified":
     case "exists_linked_both":
       return {
         message:
-          "Mật khẩu không chính xác. Vui lòng kiểm tra lại hoặc bấm «Quên mật khẩu?» để đặt lại mật khẩu mới.",
+          "Mật khẩu không chính xác. Vui lòng kiểm tra lại hoặc bấm Quên mật khẩu? để đặt lại mật khẩu mới.",
         suggestedAction: "forgot_password",
       };
     case "not_found":

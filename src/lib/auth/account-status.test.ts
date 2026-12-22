@@ -100,4 +100,23 @@ describe("getAccountGuidance", () => {
     expect(g?.suggestedAction).toBe("google_signin");
     expect(g?.message).toContain("chưa đặt mật khẩu riêng");
   });
+
+  it("never renders guillemet quotes (« ») in any account guidance copy", () => {
+    const statuses = [
+      "not_found",
+      "banned",
+      "exists_google_only",
+      "exists_email_unverified",
+      "exists_email_verified",
+      "exists_linked_both",
+    ] as const;
+    for (const status of statuses) {
+      for (const intent of ["signup", "login_failed"] as const) {
+        const g = getAccountGuidance(status, intent);
+        if (g) {
+          expect(g.message).not.toMatch(/[«»]/);
+        }
+      }
+    }
+  });
 });
