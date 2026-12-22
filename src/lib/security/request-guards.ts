@@ -105,10 +105,62 @@ export function rejectCrossOriginRequest(request: Request): NextResponse | null 
   );
 }
 
+const IPV4_PATTERN =
+  /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+const IPV6_PATTERN = /^[0-9a-fA-F:]{2,45}$/;
+const CF_RAY_PATTERN = /^[0-9a-fA-F]{16}-[A-Z]{3}$/;
+
+function isSyntacticallyValidIp(raw: string): boolean {
+  if (!raw || raw.length > 45) return false;
+  if (IPV4_PATTERN.test(raw)) return true;
+  return raw.includes(":") && IPV6_PATTERN.test(raw);
+}
+
+function isDirectNonCloudflareHost(request: Request): boolean {
+  const hostHeader = (
+    request.headers.get("x-forwarded-host")?.split(",")[0] ||
+    request.headers.get("host") ||
+    ""
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "");
+
+  const hostname =
+    hostHeader ||
+    (() => {
+      try {
+        return new URL(request.url).hostname.toLowerCase();
+      } catch {
+        return "";
+      }
+    })();
+
+  if (!hostname) return true;
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname.endsWith(".vercel.app")
+  );
+}
+
 /**
- * Extracts client IP preferring Vercel's trusted edge proxy headers over client-spoofable x-forwarded-for.
+ * Extracts client IP preferring Cloudflare's edge header (when proxied via Orange Cloud on custom domain)
+ * and Vercel's trusted edge proxy header over client-spoofable x-forwarded-for.
  */
 export function getTrustedClientIp(request: Request): string {
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  const cfRay = request.headers.get("cf-ray")?.trim();
+  if (
+    cfIp &&
+    cfRay &&
+    CF_RAY_PATTERN.test(cfRay) &&
+    isSyntacticallyValidIp(cfIp) &&
+    !isDirectNonCloudflareHost(request)
+  ) {
+    return cfIp;
+  }
+
   const vercelFwd = request.headers.get("x-vercel-forwarded-for");
   if (vercelFwd) {
     const ip = vercelFwd.split(",")[0]?.trim();

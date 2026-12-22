@@ -364,6 +364,39 @@ describe("PostgREST ILIKE Wildcard Injection Defense & Bounded Rate Limiter", ()
       },
     });
     expect(getTrustedClientIp(req)).toBe("203.0.113.42");
+
+    // Cloudflare Orange Cloud on custom domain: prefers validated cf-connecting-ip + cf-ray
+    const cfReq = new Request("https://soisan.io.vn/api/auth/account-check", {
+      headers: {
+        host: "soisan.io.vn",
+        "cf-connecting-ip": "14.232.180.99",
+        "cf-ray": "a6df78e58966095d-HKG",
+        "x-vercel-forwarded-for": "172.70.143.12",
+      },
+    });
+    expect(getTrustedClientIp(cfReq)).toBe("14.232.180.99");
+
+    // Direct vercel.app requests must NEVER trust spoofed cf-connecting-ip headers
+    const spoofedDirectReq = new Request("https://soisan-mvp.vercel.app/api/auth/account-check", {
+      headers: {
+        host: "soisan-mvp.vercel.app",
+        "cf-connecting-ip": "8.8.8.8",
+        "cf-ray": "a6df78e58966095d-HKG",
+        "x-vercel-forwarded-for": "203.0.113.77",
+      },
+    });
+    expect(getTrustedClientIp(spoofedDirectReq)).toBe("203.0.113.77");
+
+    // Malformed cf-connecting-ip or missing cf-ray falls back to Vercel edge IP
+    const malformedCfReq = new Request("https://soisan.io.vn/api/auth/account-check", {
+      headers: {
+        host: "soisan.io.vn",
+        "cf-connecting-ip": "invalid-ip-string",
+        "cf-ray": "a6df78e58966095d-HKG",
+        "x-vercel-forwarded-for": "172.70.143.12",
+      },
+    });
+    expect(getTrustedClientIp(malformedCfReq)).toBe("172.70.143.12");
   });
 
   it("enforces request limits and bounds in-memory map size cleanly", () => {
