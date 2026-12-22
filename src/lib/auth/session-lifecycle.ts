@@ -238,6 +238,19 @@ export function broadcastForceSignOut(): void {
   }
 }
 
+export function broadcastAuthSignedIn(): void {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+    return;
+  }
+  try {
+    const ch = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
+    ch.postMessage({ type: "AUTH_SIGNED_IN" });
+    ch.close();
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+}
+
 function probeForAnotherLiveTab(): Promise<boolean> {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
     return Promise.resolve(false);
@@ -366,7 +379,8 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
  * Returns a cleanup function.
  */
 export function attachTabLifecycleListeners(
-  onRemoteForceSignOut: () => void
+  onRemoteForceSignOut: () => void,
+  onRemoteSignedIn?: () => void
 ): () => void {
   if (typeof window === "undefined") return () => undefined;
 
@@ -392,6 +406,8 @@ export function attachTabLifecycleListeners(
         } else if (msg?.type === "FORCE_SIGNOUT") {
           clearTabSessionMarkers();
           onRemoteForceSignOut();
+        } else if (msg?.type === "AUTH_SIGNED_IN") {
+          onRemoteSignedIn?.();
         }
       };
     } catch {

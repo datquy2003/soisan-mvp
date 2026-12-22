@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   getInitials,
   MAX_AVATAR_DATA_URL_LENGTH,
+  resolveEffectiveAvatarUrl,
   sanitizePhoneNumber,
   sanitizeShopUrl,
   validateAvatarUrl,
@@ -90,6 +91,45 @@ describe("validateAvatarUrl", () => {
     expect(validateAvatarUrl("http://insecure.example.com/a.jpg").ok).toBe(false);
     const huge = `data:image/jpeg;base64,${"A".repeat(MAX_AVATAR_DATA_URL_LENGTH + 10)}`;
     expect(validateAvatarUrl(huge).ok).toBe(false);
+  });
+
+  it("never resurrects Google OAuth avatar after user explicitly deletes avatar", () => {
+    const googlePic = "https://lh3.googleusercontent.com/a/user-pic=s96-c";
+    // Fresh Google user (untouched null) gets OAuth photo by default
+    expect(
+      resolveEffectiveAvatarUrl({
+        profileAvatarUrl: null,
+        oauthAvatarUrl: googlePic,
+        avatarRemovedFlag: false,
+      })
+    ).toBe(googlePic);
+
+    // Explicit deletion stores "" sentinel -> MUST return null even if Google re-injects picture
+    expect(
+      resolveEffectiveAvatarUrl({
+        profileAvatarUrl: "",
+        oauthAvatarUrl: googlePic,
+        avatarRemovedFlag: false,
+      })
+    ).toBeNull();
+
+    // Explicit avatarRemovedFlag also blocks OAuth fallback
+    expect(
+      resolveEffectiveAvatarUrl({
+        profileAvatarUrl: null,
+        oauthAvatarUrl: googlePic,
+        avatarRemovedFlag: true,
+      })
+    ).toBeNull();
+
+    // Custom uploaded photo overrides everything
+    expect(
+      resolveEffectiveAvatarUrl({
+        profileAvatarUrl: "data:image/webp;base64,UklGRh4AAABXRUJQ",
+        oauthAvatarUrl: googlePic,
+        avatarRemovedFlag: false,
+      })
+    ).toBe("data:image/webp;base64,UklGRh4AAABXRUJQ");
   });
 });
 

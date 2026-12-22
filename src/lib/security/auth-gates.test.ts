@@ -1,0 +1,305 @@
+import { describe, expect, it } from "vitest";
+import {
+  AUTH_FLASH_COOKIE,
+  AUTH_NOTICE_GATE_COOKIE,
+  compactHttpsAvatarForHeader,
+  HEADER_SNAPSHOT_COOKIE,
+  LINK_EXPIRED_GATE_COOKIE,
+  PENDING_RECOVERY_COOKIE,
+  PW_RESET_GATE_COOKIE,
+  signGateToken,
+  verifyGateToken,
+} from "@/lib/security/auth-gates";
+import { evaluateMiddlewareRoutePolicy } from "@/lib/security/route-policy";
+
+const TEST_SECRET = "super_secret_test_hmac_key_for_soisan_2026";
+
+describe("auth-gates HMAC tokens", () => {
+  it("signs and verifies payloads within TTL and rejects expired/tampered/cross-scope tokens", async () => {
+    const now = 1_766_000_000_000;
+    const token = await signGateToken({
+      scope: PW_RESET_GATE_COOKIE,
+      data: { uid: "user-1", email: "a@example.com", jti: "jti-123" },
+      ttlMs: 600_000,
+      secret: TEST_SECRET,
+      nowMs: now,
+    });
+
+    // Valid within TTL
+    const ok = await verifyGateToken<{ uid: string; email: string; jti: string }>({
+      scope: PW_RESET_GATE_COOKIE,
+      token,
+      secret: TEST_SECRET,
+      nowMs: now + 300_000,
+    });
+    expect(ok?.uid).toBe("user-1");
+    expect(ok?.email).toBe("a@example.com");
+
+    // Cross-scope token MUST be rejected
+    const wrongScope = await verifyGateToken({
+      scope: LINK_EXPIRED_GATE_COOKIE,
+      token,
+      secret: TEST_SECRET,
+      nowMs: now + 10_000,
+    });
+    expect(wrongScope).toBeNull();
+
+    // Expired token MUST be rejected
+    const expired = await verifyGateToken({
+      scope: PW_RESET_GATE_COOKIE,
+      token,
+      secret: TEST_SECRET,
+      nowMs: now + 600_001,
+    });
+    expect(expired).toBeNull();
+
+    // Future-dated token MUST be rejected
+    const futureSkew = await verifyGateToken({
+      scope: PW_RESET_GATE_COOKIE,
+      token,
+      secret: TEST_SECRET,
+      nowMs: now - 30_000,
+    });
+    expect(futureSkew).toBeNull();
+
+    // Tampered payload MUST be rejected
+    const [encoded, sig] = token.split(".");
+    const tampered = `${encoded.slice(0, -1)}A.${sig}`;
+    expect(
+      await verifyGateToken({
+        scope: PW_RESET_GATE_COOKIE,
+        token: tampered,
+        secret: TEST_SECRET,
+        nowMs: now + 1_000,
+      })
+    ).toBeNull();
+
+    // Wrong secret MUST be rejected
+    expect(
+      await verifyGateToken({
+        scope: PW_RESET_GATE_COOKIE,
+        token,
+        secret: "another_totally_different_secret_key_9999",
+        nowMs: now + 1_000,
+      })
+    ).toBeNull();
+  });
+
+  it("supports all 6 cookie scopes cleanly", async () => {
+    const scopes = [
+      HEADER_SNAPSHOT_COOKIE,
+      PW_RESET_GATE_COOKIE,
+      LINK_EXPIRED_GATE_COOKIE,
+      AUTH_NOTICE_GATE_COOKIE,
+      PENDING_RECOVERY_COOKIE,
+      AUTH_FLASH_COOKIE,
+    ];
+    for (const scope of scopes) {
+      const tok = await signGateToken({
+        scope,
+        data: { marker: scope },
+        ttlMs: 60_000,
+        secret: TEST_SECRET,
+      });
+      const verified = await verifyGateToken<{ marker: string }>({
+        scope,
+        token: tok,
+        secret: TEST_SECRET,
+      });
+      expect(verified?.marker).toBe(scope);
+    }
+  });
+
+  it("only keeps short HTTPS avatar URLs for header cookie and strips base64 data URLs", () => {
+    expect(
+      compactHttpsAvatarForHeader("https://lh3.googleusercontent.com/a/abc=s96-c")
+    ).toBe("https://lh3.googleusercontent.com/a/abc=s96-c");
+    expect(
+      compactHttpsAvatarForHeader("data:image/webp;base64,UklGRh4AAABXRUJQ")
+    ).toBeNull();
+    expect(
+      compactHttpsAvatarForHeader(`https://example.com/${"a".repeat(310)}`)
+    ).toBeNull();
+    expect(compactHttpsAvatarForHeader(null)).toBeNull();
+  });
+});
+
+describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
+  const noGates = {
+    hasPwResetGate: false,
+    hasLinkExpiredGate: false,
+    hasAuthNoticeGate: false,
+    hasPendingRecoveryGate: false,
+  };
+
+  it("blocks guests from /admin, /banned, /profile, /shops, /audit, /reset-password, /link-expired, /auth/notice, /auth/switch-confirm", () => {
+    for (const p of [
+      "/admin",
+      "/admin?tab=reports",
+      "/banned",
+      "/profile",
+      "/shops/123",
+      "/audit/456",
+      "/reset-password",
+      "/auth/notice",
+      "/auth/switch-confirm",
+    ]) {
+      expect(
+        evaluateMiddlewareRoutePolicy({
+          pathname: p,
+          authState: "guest",
+          ...noGates,
+        })
+      ).toEqual({ action: "redirect", redirectTo: "/login" });
+    }
+
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/link-expired",
+        authState: "guest",
+        ...noGates,
+      })
+    ).toEqual({ action: "redirect", redirectTo: "/" });
+
+    // Guests with valid single-use gate cookies CAN access /reset-password and /link-expired
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/reset-password",
+        authState: "guest",
+        ...noGates,
+        hasPwResetGate: true,
+      })
+    ).toEqual({ action: "allow" });
+
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/link-expired",
+        authState: "guest",
+        ...noGates,
+        hasLinkExpiredGate: true,
+      })
+    ).toEqual({ action: "allow" });
+  });
+
+  it("blocks logged-in regular users from /admin, /banned, /login, /reset-password, and ungated special pages", () => {
+    for (const p of [
+      "/admin",
+      "/banned",
+      "/login",
+      "/reset-password",
+      "/link-expired",
+      "/auth/notice",
+      "/auth/switch-confirm",
+    ]) {
+      expect(
+        evaluateMiddlewareRoutePolicy({
+          pathname: p,
+          authState: "active_user",
+          ...noGates,
+        })
+      ).toEqual({ action: "redirect", redirectTo: "/dashboard" });
+    }
+
+    // Even WITH a pw reset gate cookie, an active logged-in user is strictly blocked from /reset-password
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/reset-password",
+        authState: "active_user",
+        ...noGates,
+        hasPwResetGate: true,
+      })
+    ).toEqual({ action: "redirect", redirectTo: "/dashboard" });
+
+    // Item 12A & 12B gated screens are allowed ONLY with valid signed cookies
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/auth/notice",
+        authState: "active_user",
+        ...noGates,
+        hasAuthNoticeGate: true,
+      })
+    ).toEqual({ action: "allow" });
+
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/auth/switch-confirm",
+        authState: "active_user",
+        ...noGates,
+        hasPendingRecoveryGate: true,
+      })
+    ).toEqual({ action: "allow" });
+  });
+
+  it("allows active superadmin to /admin but still blocks /banned, /login, /reset-password", () => {
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/admin",
+        authState: "active_superadmin",
+        ...noGates,
+      })
+    ).toEqual({ action: "allow" });
+
+    for (const p of ["/banned", "/login", "/reset-password"]) {
+      expect(
+        evaluateMiddlewareRoutePolicy({
+          pathname: p,
+          authState: "active_superadmin",
+          ...noGates,
+        })
+      ).toEqual({ action: "redirect", redirectTo: "/dashboard" });
+    }
+  });
+
+  it("locks banned accounts strictly to /banned across all pages", () => {
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/banned",
+        authState: "banned",
+        ...noGates,
+      })
+    ).toEqual({ action: "allow" });
+
+    for (const p of [
+      "/",
+      "/dashboard",
+      "/pricing",
+      "/profile",
+      "/admin",
+      "/login",
+      "/reset-password",
+    ]) {
+      expect(
+        evaluateMiddlewareRoutePolicy({
+          pathname: p,
+          authState: "banned",
+          ...noGates,
+        })
+      ).toEqual({ action: "redirect", redirectTo: "/banned" });
+    }
+  });
+
+  it("wipes stale auth cookies immediately when a user is deleted and kicks from protected routes", () => {
+    for (const p of ["/dashboard", "/profile", "/admin", "/shops/s1", "/audit/a1"]) {
+      expect(
+        evaluateMiddlewareRoutePolicy({
+          pathname: p,
+          authState: "deleted_or_invalid",
+          ...noGates,
+        })
+      ).toEqual({
+        action: "redirect",
+        redirectTo: "/login?reason=account_removed",
+        clearAuthCookies: true,
+      });
+    }
+
+    // Public pages remain accessible as clean Guest while wiping stale auth cookies
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/",
+        authState: "deleted_or_invalid",
+        ...noGates,
+      })
+    ).toEqual({ action: "allow", clearAuthCookies: true });
+  });
+});

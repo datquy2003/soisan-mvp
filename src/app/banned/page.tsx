@@ -1,50 +1,47 @@
-"use client";
-
 import React from "react";
-import { useRouter } from "next/navigation";
-import { Ban, LogOut, Mail } from "lucide-react";
-import { signOutUser } from "@/lib/db/audit-service";
-import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
+import { redirect } from "next/navigation";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { BannedPageClient } from "./BannedPageClient";
 
-export default function BannedPage() {
-  const router = useRouter();
+export const dynamic = "force-dynamic";
 
-  const handleLogout = async () => {
-    await signOutUser();
-    router.push("/login");
-    router.refresh();
-  };
+/**
+ * Hard Server Component guard for `/banned`:
+ * ONLY accounts with `is_banned = true` can view this page.
+ * Guests -> `/login`, active non-banned users/admins -> `/dashboard`.
+ */
+export default async function BannedPage() {
+  if (isSupabaseConfigured()) {
+    const supabase = await getSupabaseServerClient();
+    const admin = getSupabaseAdminClient();
+    if (!supabase) {
+      redirect("/login");
+    }
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
-          <Ban className="h-7 w-7" />
-        </div>
-        <h1 className="text-xl font-extrabold text-slate-900">
-          Tài khoản đang bị cấm sử dụng
-        </h1>
-        <p className="mt-2 text-xs leading-relaxed text-slate-600">
-          Tài khoản của bạn hiện đang bị cấm sử dụng. Vui lòng liên hệ bộ phận
-          hỗ trợ qua email{" "}
-          <a
-            href={SUPPORT_MAILTO}
-            className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
-          >
-            <Mail className="h-3.5 w-3.5" />
-            {SUPPORT_EMAIL}
-          </a>{" "}
-          để được kiểm tra và hỗ trợ mở khóa.
-        </p>
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
-        >
-          <LogOut className="h-4 w-4" />
-          Đăng xuất
-        </button>
-      </div>
-    </div>
-  );
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      redirect("/login");
+    }
+
+    const db = admin ?? supabase;
+    const { data: profile } = await db
+      .from("profiles")
+      .select("is_banned")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (!profile) {
+      redirect("/login?reason=account_removed");
+    }
+    if (!profile.is_banned) {
+      redirect("/dashboard");
+    }
+  }
+
+  return <BannedPageClient />;
 }

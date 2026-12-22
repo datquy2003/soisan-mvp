@@ -6,7 +6,11 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { invalidateAllClientCaches } from "@/lib/db/audit-service";
-import { markCurrentTabAuthenticated } from "@/lib/auth/session-lifecycle";
+import {
+  broadcastAuthSignedIn,
+  hasSupabaseAuthSessionCookie,
+  markCurrentTabAuthenticated,
+} from "@/lib/auth/session-lifecycle";
 import {
   GOOGLE_CALLBACK_PATH,
   GOOGLE_OIDC_STORAGE_KEY,
@@ -51,6 +55,13 @@ export default function GoogleOidcCallbackPage() {
     const completeGoogleSignIn = async () => {
       const rawHash = window.location.hash || "";
       const rawSearch = window.location.search || "";
+
+      // Direct URL visit with no OAuth callback fragment/query -> redirect cleanly
+      if (!rawHash && !rawSearch) {
+        const isSignedIn = hasSupabaseAuthSessionCookie(document.cookie ?? "");
+        router.replace(isSignedIn ? "/dashboard" : "/login");
+        return;
+      }
 
       // Immediately scrub #id_token / error parameters from browser history
       window.history.replaceState(null, "", GOOGLE_CALLBACK_PATH);
@@ -107,6 +118,7 @@ export default function GoogleOidcCallbackPage() {
         }
 
         markCurrentTabAuthenticated();
+        broadcastAuthSignedIn();
         router.replace("/dashboard");
         router.refresh();
       } catch (err) {

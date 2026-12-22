@@ -1,0 +1,230 @@
+import type { PlanTier, UserRole } from "@/lib/db/types";
+
+/**
+ * Edge-runtime & Node.js compatible HMAC-SHA256 signed cookies for:
+ * 1) Zero-flicker SSR Header Snapshot (`soisan_hdr_v1`)
+ * 2) Single-use Password Reset Gate (`soisan_pw_reset_gate`)
+ * 3) Direct-URL-blocked Expired Link Gate (`soisan_link_expired_gate`)
+ * 4) Verified-While-Signed-In Notice Gate (`soisan_auth_notice_gate`)
+ * 5) Cross-Account Recovery Switch Gate (`soisan_pending_recovery`)
+ * 6) Server-Verified Login Flash Banner (`soisan_auth_flash`)
+ *
+ * Uses ONLY Web Crypto API (`crypto.subtle`) — safe in Next.js Edge Middleware.
+ */
+
+export const HEADER_SNAPSHOT_COOKIE = "soisan_hdr_v1";
+export const PW_RESET_GATE_COOKIE = "soisan_pw_reset_gate";
+export const LINK_EXPIRED_GATE_COOKIE = "soisan_link_expired_gate";
+export const AUTH_NOTICE_GATE_COOKIE = "soisan_auth_notice_gate";
+export const PENDING_RECOVERY_COOKIE = "soisan_pending_recovery";
+export const AUTH_FLASH_COOKIE = "soisan_auth_flash";
+
+export const HEADER_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+export const PW_RESET_GATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+export const LINK_EXPIRED_GATE_TTL_MS = 90 * 1000; // 90 seconds
+export const AUTH_NOTICE_GATE_TTL_MS = 3 * 60 * 1000; // 3 minutes
+export const PENDING_RECOVERY_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const AUTH_FLASH_TTL_MS = 90 * 1000; // 90 seconds
+
+const MAX_FUTURE_SKEW_MS = 5_000;
+
+export interface HeaderSnapshotPayload {
+  uid: string;
+  n: string;
+  e: string;
+  t: PlanTier;
+  r: UserRole;
+  /** Only short HTTPS avatar URLs (e.g. Google); data URLs stay client-hydrated */
+  a?: string | null;
+}
+
+export interface PasswordResetGatePayload {
+  uid: string;
+  email: string;
+  jti: string;
+}
+
+export interface LinkExpiredGatePayload {
+  kind: "signup" | "recovery" | "generic";
+}
+
+export interface AuthNoticeGatePayload {
+  kind: "verified_while_signed_in";
+  targetEmail: string;
+  currentEmail: string;
+}
+
+export interface PendingRecoveryPayload {
+  tokenHash: string;
+  tokenType: "recovery";
+  currentUserId: string;
+  currentEmail: string;
+}
+
+export interface AuthFlashPayload {
+  kind: "email_verified" | "password_reset_ok" | "account_removed";
+  email?: string;
+}
+
+export type VerifiedGateEnvelope<T> = T & { iat: number; exp: number };
+
+export function getAuthGateSecret(): string | null {
+  const secret =
+    process.env.AUTH_GATE_SECRET?.trim() ||
+    process.env.BAN_COOKIE_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "";
+  return secret.length >= 16 ? secret : null;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function toBase64Url(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(b64url: string): string | null {
+  try {
+    const padded = b64url
+      .replace(/-/g, "+")
+      .replace(/_/g, "/")
+      .padEnd(Math.ceil(b64url.length / 4) * 4, "=");
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+async function hmacSha256Hex(payload: string, secret: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await globalThis.crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuffer = await globalThis.crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(payload)
+  );
+  return bytesToHex(new Uint8Array(sigBuffer));
+}
+
+export function generateRandomJti(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+export async function signGateToken<T extends object>(params: {
+  scope: string;
+  data: T;
+  ttlMs: number;
+  secret: string;
+  nowMs?: number;
+}): Promise<string> {
+  const iat = Math.floor(params.nowMs ?? Date.now());
+  const exp = iat + Math.max(1_000, Math.floor(params.ttlMs));
+  const envelope: VerifiedGateEnvelope<T> = { ...params.data, iat, exp };
+  const encoded = toBase64Url(JSON.stringify(envelope));
+  const sig = await hmacSha256Hex(`${params.scope}:${encoded}`, params.secret);
+  return `${encoded}.${sig}`;
+}
+
+export async function verifyGateToken<T extends object>(params: {
+  scope: string;
+  token: string | undefined | null;
+  secret: string | null;
+  nowMs?: number;
+}): Promise<VerifiedGateEnvelope<T> | null> {
+  const { scope, token, secret } = params;
+  const nowMs = params.nowMs ?? Date.now();
+  if (!token || !secret) return null;
+
+  const dotIdx = token.indexOf(".");
+  if (dotIdx <= 0 || dotIdx !== token.lastIndexOf(".")) return null;
+
+  const encoded = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!/^[A-Za-z0-9_-]+$/.test(encoded) || !/^[0-9a-f]{64}$/i.test(sig)) {
+    return null;
+  }
+
+  const expectedSig = await hmacSha256Hex(`${scope}:${encoded}`, secret);
+  if (!timingSafeEqualHex(sig.toLowerCase(), expectedSig)) {
+    return null;
+  }
+
+  const rawJson = fromBase64Url(encoded);
+  if (!rawJson) return null;
+
+  try {
+    const parsed = JSON.parse(rawJson) as Partial<VerifiedGateEnvelope<T>>;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.iat !== "number" ||
+      typeof parsed.exp !== "number" ||
+      !Number.isFinite(parsed.iat) ||
+      !Number.isFinite(parsed.exp)
+    ) {
+      return null;
+    }
+    if (parsed.iat > nowMs + MAX_FUTURE_SKEW_MS) return null;
+    if (nowMs >= parsed.exp) return null;
+    return parsed as VerifiedGateEnvelope<T>;
+  } catch {
+    return null;
+  }
+}
+
+export function compactHttpsAvatarForHeader(
+  avatarUrl: string | null | undefined
+): string | null {
+  if (!avatarUrl) return null;
+  const trimmed = avatarUrl.trim();
+  if (trimmed.startsWith("https://") && trimmed.length <= 300) {
+    return trimmed;
+  }
+  return null;
+}
+
+export function buildGateCookieOptions(params: {
+  isSecure: boolean;
+  maxAgeSeconds: number;
+}) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: params.isSecure,
+    path: "/",
+    maxAge: Math.max(0, Math.floor(params.maxAgeSeconds)),
+  };
+}

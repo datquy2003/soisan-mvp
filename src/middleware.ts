@@ -1,14 +1,66 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { toSessionCookieOptions } from "@/lib/auth/session-cookies";
 import {
-  BAN_CHECK_COOKIE,
-  BAN_CHECK_TTL_MS,
-  getBanCookieSecret,
-  signBanCheckToken,
-  verifyBanCheckToken,
-} from "@/lib/security/ban-cookie";
+  FRESH_AUTH_COOKIE_NAME,
+  toSessionCookieOptions,
+} from "@/lib/auth/session-cookies";
+import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
+import {
+  AUTH_NOTICE_GATE_COOKIE,
+  buildGateCookieOptions,
+  compactHttpsAvatarForHeader,
+  getAuthGateSecret,
+  HEADER_SNAPSHOT_COOKIE,
+  HEADER_SNAPSHOT_TTL_MS,
+  type HeaderSnapshotPayload,
+  LINK_EXPIRED_GATE_COOKIE,
+  PENDING_RECOVERY_COOKIE,
+  PW_RESET_GATE_COOKIE,
+  signGateToken,
+  verifyGateToken,
+} from "@/lib/security/auth-gates";
+import {
+  evaluateMiddlewareRoutePolicy,
+  type RouteAuthState,
+} from "@/lib/security/route-policy";
+import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
+import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
+import type { PlanTier, UserRole } from "@/lib/db/types";
+
+function clearAllAuthCookies(
+  request: NextRequest,
+  response: NextResponse,
+  isSecure: boolean
+): void {
+  const expiredOpts = {
+    path: "/",
+    maxAge: 0,
+    sameSite: "lax" as const,
+    secure: isSecure,
+  };
+  response.cookies.set(BAN_CHECK_COOKIE, "", { ...expiredOpts, httpOnly: true });
+  response.cookies.set(HEADER_SNAPSHOT_COOKIE, "", {
+    ...expiredOpts,
+    httpOnly: true,
+  });
+  response.cookies.set(FRESH_AUTH_COOKIE_NAME, "", expiredOpts);
+  for (const cookie of request.cookies.getAll()) {
+    if (cookie.name.startsWith("sb-")) {
+      response.cookies.set(cookie.name, "", expiredOpts);
+    }
+  }
+}
+
+function hasSupabaseTokenCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some(
+      (c) =>
+        Boolean(c.value) &&
+        /^sb-[a-z0-9_-]+-auth-token(?:\.\d+)?$/i.test(c.name)
+    );
+}
 
 export async function middleware(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -16,27 +68,89 @@ export async function middleware(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
-  const isApiRoute = pathname.startsWith("/api/");
-  const isAdminRoute = pathname.startsWith("/admin");
-
-  // Fast-path for unauthenticated visitors: if no Supabase auth cookie is present,
-  // avoid unnecessary network roundtrips to Supabase Auth & Postgres (~0ms latency!).
-  const hasSbCookie = request.cookies
-    .getAll()
-    .some((c) => c.name.startsWith("sb-"));
-
-  if (!hasSbCookie) {
-    if (isAdminRoute) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = "/login";
-      return NextResponse.redirect(loginUrl);
-    }
+  // API routes & auth callback/confirm handlers enforce their own guards directly
+  if (
+    pathname.startsWith("/api/") ||
+    pathname === "/auth/confirm" ||
+    pathname === "/auth/callback"
+  ) {
     return NextResponse.next();
   }
 
-  // API routes enforce authentication, ban checks, and RLS/service-role guards directly
-  if (isApiRoute) {
-    return NextResponse.next();
+  const isSecure =
+    request.nextUrl.protocol === "https:" ||
+    process.env.NODE_ENV === "production";
+  const secret = getAuthGateSecret();
+  const nowMs = Date.now();
+
+  // Verify special single-purpose route gate cookies in parallel (pure Web Crypto, ~0.2ms)
+  const [
+    pwResetGate,
+    linkExpiredGate,
+    authNoticeGate,
+    pendingRecoveryGate,
+  ] = await Promise.all([
+    verifyGateToken({
+      scope: PW_RESET_GATE_COOKIE,
+      token: request.cookies.get(PW_RESET_GATE_COOKIE)?.value,
+      secret,
+      nowMs,
+    }),
+    verifyGateToken({
+      scope: LINK_EXPIRED_GATE_COOKIE,
+      token: request.cookies.get(LINK_EXPIRED_GATE_COOKIE)?.value,
+      secret,
+      nowMs,
+    }),
+    verifyGateToken({
+      scope: AUTH_NOTICE_GATE_COOKIE,
+      token: request.cookies.get(AUTH_NOTICE_GATE_COOKIE)?.value,
+      secret,
+      nowMs,
+    }),
+    verifyGateToken({
+      scope: PENDING_RECOVERY_COOKIE,
+      token: request.cookies.get(PENDING_RECOVERY_COOKIE)?.value,
+      secret,
+      nowMs,
+    }),
+  ]);
+
+  const hasSbCookie = hasSupabaseTokenCookie(request);
+
+  // Fast-path for confirmed unauthenticated visitors (~0ms network overhead!)
+  if (!hasSbCookie) {
+    const decision = evaluateMiddlewareRoutePolicy({
+      pathname,
+      authState: "guest",
+      hasPwResetGate: Boolean(pwResetGate),
+      hasLinkExpiredGate: Boolean(linkExpiredGate),
+      hasAuthNoticeGate: Boolean(authNoticeGate),
+      hasPendingRecoveryGate: Boolean(pendingRecoveryGate),
+    });
+
+    if (decision.action === "redirect" && decision.redirectTo) {
+      const targetUrl = new URL(decision.redirectTo, request.url);
+      const res = NextResponse.redirect(targetUrl);
+      if (request.cookies.has(HEADER_SNAPSHOT_COOKIE)) {
+        res.cookies.set(
+          HEADER_SNAPSHOT_COOKIE,
+          "",
+          buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+        );
+      }
+      return res;
+    }
+
+    const nextRes = NextResponse.next();
+    if (request.cookies.has(HEADER_SNAPSHOT_COOKIE)) {
+      nextRes.cookies.set(
+        HEADER_SNAPSHOT_COOKIE,
+        "",
+        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+      );
+    }
+    return nextRes;
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -66,72 +180,114 @@ export async function middleware(request: NextRequest) {
     }
   );
 
+  // Authoritative server verification: catches deleted users & revoked tokens immediately
   const {
     data: { user },
+    error: authErr,
   } = await supabase.auth.getUser();
 
-  const isAuthBypassPath =
-    pathname.startsWith("/banned") ||
-    pathname.startsWith("/auth/") ||
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/reset-password");
+  let authState: RouteAuthState = "deleted_or_invalid";
+  let headerSnapshot: HeaderSnapshotPayload | null = null;
 
-  if (user) {
-    // Always perform a live DB verification on /admin; on normal pages, reuse 45s HMAC-signed ban check
-    const banCookieSecret = getBanCookieSecret();
-    const cachedStamp = request.cookies.get(BAN_CHECK_COOKIE)?.value;
-    const hasFreshNormalCheck =
-      !isAdminRoute &&
-      (await verifyBanCheckToken({
-        token: cachedStamp,
-        expectedUserId: user.id,
-        nowMs: Date.now(),
-        secret: banCookieSecret,
-        ttlMs: BAN_CHECK_TTL_MS,
-      }));
+  if (!authErr && user) {
+    // Live Primary-Key lookup on profiles (~3-8ms): ZERO 45s stale cache so Admin ban/delete kicks instantly!
+    const { data: profile, error: profErr } = await supabase
+      .from("profiles")
+      .select(
+        "id, email, full_name, avatar_url, role, is_banned, plan_tier, plan_expires_at"
+      )
+      .eq("id", user.id)
+      .maybeSingle();
 
-    if (!hasFreshNormalCheck) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, is_banned")
-        .eq("id", user.id)
-        .single();
+    if (profErr || !profile) {
+      authState = "deleted_or_invalid";
+    } else if (profile.is_banned) {
+      authState = "banned";
+    } else {
+      const role: UserRole =
+        profile.role === "superadmin" ? "superadmin" : "user";
+      authState = role === "superadmin" ? "active_superadmin" : "active_user";
 
-      if (profile?.is_banned && !isAuthBypassPath) {
-        const bannedUrl = request.nextUrl.clone();
-        bannedUrl.pathname = "/banned";
-        const redirectRes = NextResponse.redirect(bannedUrl);
-        redirectRes.cookies.delete(BAN_CHECK_COOKIE);
-        return redirectRes;
-      }
+      const evalPlan = evaluatePlanExpiry({
+        planTier: (profile.plan_tier as PlanTier) ?? "free",
+        role,
+        planExpiresAt: (profile.plan_expires_at as string | null) ?? null,
+      });
 
-      if (isAdminRoute && profile?.role !== "superadmin") {
-        const homeUrl = request.nextUrl.clone();
-        homeUrl.pathname = "/dashboard";
-        return NextResponse.redirect(homeUrl);
-      }
+      const oauthAvatar =
+        (user.user_metadata?.avatar_url as string | undefined) ??
+        (user.user_metadata?.picture as string | undefined) ??
+        null;
+      const effectiveAvatar = resolveEffectiveAvatarUrl({
+        profileAvatarUrl: profile.avatar_url as string | null | undefined,
+        oauthAvatarUrl: oauthAvatar,
+        avatarRemovedFlag: Boolean(user.user_metadata?.avatar_removed),
+      });
 
-      if (!profile?.is_banned && banCookieSecret) {
-        const signedToken = await signBanCheckToken(
-          user.id,
-          Date.now(),
-          banCookieSecret
-        );
-        supabaseResponse.cookies.set(BAN_CHECK_COOKIE, signedToken, {
-          httpOnly: true,
-          sameSite: "lax",
-          secure:
-            request.nextUrl.protocol === "https:" ||
-            process.env.NODE_ENV === "production",
-          maxAge: 60,
-          path: "/",
-        });
-      }
+      headerSnapshot = {
+        uid: user.id,
+        n: String(profile.full_name ?? profile.email?.split("@")[0] ?? "Chủ Shop").slice(
+          0,
+          80
+        ),
+        e: String(profile.email ?? user.email ?? "").slice(0, 120),
+        t: evalPlan.effectiveTier,
+        r: role,
+        a: compactHttpsAvatarForHeader(effectiveAvatar),
+      };
     }
-  } else if (isAdminRoute) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    return NextResponse.redirect(loginUrl);
+  }
+
+  const decision = evaluateMiddlewareRoutePolicy({
+    pathname,
+    authState,
+    hasPwResetGate: Boolean(pwResetGate),
+    hasLinkExpiredGate: Boolean(linkExpiredGate),
+    hasAuthNoticeGate: Boolean(authNoticeGate),
+    hasPendingRecoveryGate: Boolean(pendingRecoveryGate),
+  });
+
+  if (decision.action === "redirect" && decision.redirectTo) {
+    const redirectRes = NextResponse.redirect(
+      new URL(decision.redirectTo, request.url)
+    );
+    if (decision.clearAuthCookies) {
+      clearAllAuthCookies(request, redirectRes, isSecure);
+    } else if (authState === "banned") {
+      redirectRes.cookies.set(
+        HEADER_SNAPSHOT_COOKIE,
+        "",
+        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+      );
+      redirectRes.cookies.delete(BAN_CHECK_COOKIE);
+    }
+    return redirectRes;
+  }
+
+  if (decision.clearAuthCookies) {
+    clearAllAuthCookies(request, supabaseResponse, isSecure);
+  } else if (headerSnapshot && secret) {
+    const signedHdr = await signGateToken({
+      scope: HEADER_SNAPSHOT_COOKIE,
+      data: headerSnapshot,
+      ttlMs: HEADER_SNAPSHOT_TTL_MS,
+      secret,
+      nowMs,
+    });
+    supabaseResponse.cookies.set(
+      HEADER_SNAPSHOT_COOKIE,
+      signedHdr,
+      buildGateCookieOptions({
+        isSecure,
+        maxAgeSeconds: Math.floor(HEADER_SNAPSHOT_TTL_MS / 1000),
+      })
+    );
+  } else if (authState === "banned") {
+    supabaseResponse.cookies.set(
+      HEADER_SNAPSHOT_COOKIE,
+      "",
+      buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+    );
   }
 
   return supabaseResponse;
@@ -139,6 +295,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
   ],
 };

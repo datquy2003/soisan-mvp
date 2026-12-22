@@ -122,7 +122,7 @@ export async function PATCH(
 
   if (typeof body.isBanned === "boolean") {
     updateFields.is_banned = body.isBanned;
-    // Also ban/unban at Supabase Auth layer so existing sessions cannot refresh tokens
+    // Ban/unban at Supabase Auth layer so existing sessions cannot refresh tokens
     const { error: authBanErr } = await admin.auth.admin.updateUserById(userId, {
       ban_duration: body.isBanned ? "876000h" : "none",
     });
@@ -214,8 +214,10 @@ export async function DELETE(
     );
   }
 
-  // Deleting from auth.users cascades cleanly to profiles, shops, sku_costs, audit_sessions, reconciled_orders, subscriptions
-  const { error } = await admin.auth.admin.deleteUser(userId);
+  // HARD-delete from auth.users (shouldSoftDelete = false) which revokes auth.sessions
+  // and cascades cleanly to profiles, shops, sku_costs, audit_sessions, reconciled_orders,
+  // subscriptions, and support_reports — freeing the registered email completely.
+  const { error } = await admin.auth.admin.deleteUser(userId, false);
   if (error) {
     console.error("[api/admin/users DELETE] deleteUser error:", error.message);
     return NextResponse.json(

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
@@ -9,6 +10,7 @@ import {
   hasFreshAuthHandoffCookie,
   hasSupabaseAuthSessionCookie,
   isProtectedRoutePath,
+  markCurrentTabAuthenticated,
   TAB_AUTH_STORAGE_KEY,
 } from "@/lib/auth/session-lifecycle";
 import {
@@ -16,26 +18,43 @@ import {
   signOutUser,
 } from "@/lib/db/audit-service";
 
+const LIVE_STATUS_CHECK_MIN_INTERVAL_MS = 2_500;
+
 /**
  * Global client guard mounted in RootLayout.
- * Enforces ephemeral tab/browser session policy:
- * - Guests and active tabs render with 0ms overhead.
- * - Closing the web tab (when no other SoiSàn tab remains open) or closing Chrome
- *   automatically wipes the stale session and forces a fresh login before any
- *   previous user data can appear.
+ * Enforces:
+ * 1) Ephemeral tab/browser session policy (closes stale sessions after browser/tab exit).
+ * 2) Cross-tab sign-in & sign-out sync (tab sitting on /login redirects immediately when another tab logs in).
+ * 3) Immediate kick-out on SPA navigation or tab focus when Admin deletes or bans an active user.
  */
 export function SessionLifecycleGuard() {
+  const pathname = usePathname();
   const [overlayMsg, setOverlayMsg] = useState<string | null>(null);
+  const lastLiveCheckRef = useRef<number>(0);
+  const kickInProgressRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
 
     let cancelled = false;
 
-    const detach = attachTabLifecycleListeners(() => {
-      invalidateAllClientCaches();
-      window.location.replace("/?signedOut=1");
-    });
+    const detach = attachTabLifecycleListeners(
+      () => {
+        invalidateAllClientCaches();
+        window.location.replace("/?signedOut=1");
+      },
+      () => {
+        // Another tab just signed in: stamp this tab and leave /login cleanly
+        if (hasSupabaseAuthSessionCookie(document.cookie ?? "")) {
+          markCurrentTabAuthenticated();
+        }
+        invalidateAllClientCaches();
+        const cur = window.location.pathname || "/";
+        if (cur === "/login" || cur === "/auth/google-callback") {
+          window.location.replace("/dashboard");
+        }
+      }
+    );
 
     const cookieStr = document.cookie ?? "";
     const hasAuthCookie = hasSupabaseAuthSessionCookie(cookieStr);
@@ -47,8 +66,6 @@ export function SessionLifecycleGuard() {
       hasTabMarker = false;
     }
 
-    // Only display the protective veil when we have a potentially stale cookie
-    // without a confirmed tab marker (e.g., reopened tab after closing site/Chrome)
     if (hasAuthCookie && !hasFreshCookie && !hasTabMarker) {
       setOverlayMsg("Đang kiểm tra bảo mật phiên đăng nhập...");
     }
@@ -72,10 +89,10 @@ export function SessionLifecycleGuard() {
 
       if (cancelled) return;
 
-      const pathname = window.location.pathname || "/";
-      if (isProtectedRoutePath(pathname) || pathname === "/login") {
+      const curPath = window.location.pathname || "/";
+      if (isProtectedRoutePath(curPath) || curPath === "/login") {
         window.location.replace("/login?reason=session_expired");
-      } else if (pathname === "/") {
+      } else if (curPath === "/") {
         window.location.replace("/?sessionEnded=1");
       } else {
         window.location.reload();
@@ -87,6 +104,71 @@ export function SessionLifecycleGuard() {
       detach();
     };
   }, []);
+
+  // Immediate live revocation check on client-side SPA navigation & tab visibility focus:
+  // if Admin bans or deletes an active user while they are already browsing, kick immediately!
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+
+    const verifyLiveAccountStatus = async (force = false) => {
+      if (kickInProgressRef.current) return;
+      if (!hasSupabaseAuthSessionCookie(document.cookie ?? "")) return;
+      const curPath = window.location.pathname || "/";
+      if (
+        curPath.startsWith("/auth/") ||
+        curPath.startsWith("/reset-password")
+      ) {
+        return;
+      }
+
+      const now = Date.now();
+      if (
+        !force &&
+        now - lastLiveCheckRef.current < LIVE_STATUS_CHECK_MIN_INTERVAL_MS
+      ) {
+        return;
+      }
+      lastLiveCheckRef.current = now;
+
+      try {
+        const res = await fetch("/api/auth/session-status", {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          status?: "active" | "banned" | "deleted" | "guest";
+        };
+        if (!data.ok) return;
+
+        if (data.status === "deleted") {
+          kickInProgressRef.current = true;
+          await signOutUser({ broadcast: true });
+          window.location.replace("/login?reason=account_removed");
+        } else if (data.status === "banned" && !curPath.startsWith("/banned")) {
+          kickInProgressRef.current = true;
+          invalidateAllClientCaches();
+          window.location.replace("/banned");
+        } else if (data.status === "active" && curPath === "/login") {
+          window.location.replace("/dashboard");
+        }
+      } catch {
+        // Ignore transient offline hiccups
+      }
+    };
+
+    void verifyLiveAccountStatus(false);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void verifyLiveAccountStatus(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [pathname]);
 
   if (!overlayMsg) return null;
 

@@ -82,6 +82,32 @@ export const VALID_SUPPORT_STATUSES = new Set<SupportReportStatus>([
 
 export const MAX_AVATAR_DATA_URL_LENGTH = 160_000;
 
+/**
+ * Resolves the effective user avatar URL while strictly respecting explicit deletion.
+ * - `profileAvatarUrl === ""` (stored sentinel when user clicks "Xóa ảnh") or
+ *   `avatarRemovedFlag === true` ALWAYS resolves to `null`, preventing Google OAuth
+ *   `user_metadata.picture` from resurrecting a deleted avatar on reload or re-login.
+ * - Non-empty `profileAvatarUrl` takes priority.
+ * - `oauthAvatarUrl` is ONLY used for fresh OAuth accounts whose `profileAvatarUrl`
+ *   is still untouched (`null` / `undefined`) and not explicitly removed.
+ */
+export function resolveEffectiveAvatarUrl(params: {
+  profileAvatarUrl: string | null | undefined;
+  oauthAvatarUrl: string | null | undefined;
+  avatarRemovedFlag?: boolean;
+}): string | null {
+  const { profileAvatarUrl, oauthAvatarUrl, avatarRemovedFlag } = params;
+  if (profileAvatarUrl === "") return null;
+  if (typeof profileAvatarUrl === "string") {
+    const trimmed = profileAvatarUrl.trim();
+    if (trimmed) return trimmed;
+    return null;
+  }
+  if (avatarRemovedFlag) return null;
+  const oauthTrimmed = (oauthAvatarUrl ?? "").trim();
+  return oauthTrimmed || null;
+}
+
 export function getInitials(fullName?: string | null, email?: string | null): string {
   const raw = (fullName ?? "").trim();
   if (raw) {

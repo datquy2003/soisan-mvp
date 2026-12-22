@@ -4,11 +4,22 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { extractAuthProviders } from "@/lib/auth/account-status";
 import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
 import {
+  resolveEffectiveAvatarUrl,
   sanitizePhoneNumber,
   sanitizeShopUrl,
   validateAvatarUrl,
 } from "@/lib/profile/validation";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
+import {
+  buildGateCookieOptions,
+  compactHttpsAvatarForHeader,
+  getAuthGateSecret,
+  HEADER_SNAPSHOT_COOKIE,
+  HEADER_SNAPSHOT_TTL_MS,
+  type HeaderSnapshotPayload,
+  signGateToken,
+} from "@/lib/security/auth-gates";
+import type { UserRole } from "@/lib/db/types";
 
 export async function GET() {
   const supabase = await getSupabaseServerClient();
@@ -65,6 +76,7 @@ export async function GET() {
     (authUser.user_metadata?.avatar_url as string | undefined) ??
     (authUser.user_metadata?.picture as string | undefined) ??
     null;
+  const avatarRemovedFlag = Boolean(authUser.user_metadata?.avatar_removed);
 
   return NextResponse.json({
     ok: true,
@@ -72,7 +84,11 @@ export async function GET() {
       id: profileRow.id,
       email: profileRow.email,
       fullName: profileRow.full_name ?? profileRow.email.split("@")[0],
-      avatarUrl: (profileRow.avatar_url as string | null | undefined) ?? oauthAvatar,
+      avatarUrl: resolveEffectiveAvatarUrl({
+        profileAvatarUrl: profileRow.avatar_url as string | null | undefined,
+        oauthAvatarUrl: oauthAvatar,
+        avatarRemovedFlag,
+      }),
       phone: (profileRow.phone as string | null | undefined) ?? "",
       shopeeUrl: (profileRow.shopee_url as string | null | undefined) ?? "",
       tiktokUrl: (profileRow.tiktok_url as string | null | undefined) ?? "",
@@ -210,8 +226,13 @@ export async function PATCH(request: Request) {
     tiktok_url: tiktokCheck.value || null,
   };
 
+  const isExplicitAvatarRemoval =
+    "avatarUrl" in body && avatarCheck.value === null;
+
   if ("avatarUrl" in body) {
-    updatePayload.avatar_url = avatarCheck.value;
+    // Store "" sentinel when user explicitly deletes avatar so Google OAuth metadata
+    // can never resurrect the deleted photo after reload or re-login.
+    updatePayload.avatar_url = isExplicitAvatarRemoval ? "" : avatarCheck.value;
   }
 
   const { data: updated, error: updateErr } = await db
@@ -253,14 +274,24 @@ export async function PATCH(request: Request) {
     );
   }
 
-  // Keep Supabase auth user_metadata.full_name synced as well
+  // Keep Supabase auth user_metadata synced (full_name + explicit avatar deletion flag)
   if (admin) {
+    const nextMeta: Record<string, unknown> = {
+      ...(user.user_metadata ?? {}),
+      full_name: fullName,
+    };
+    if ("avatarUrl" in body) {
+      if (isExplicitAvatarRemoval) {
+        nextMeta.avatar_url = null;
+        nextMeta.picture = null;
+        nextMeta.avatar_removed = true;
+      } else {
+        nextMeta.avatar_removed = false;
+      }
+    }
     await admin.auth.admin
       .updateUserById(user.id, {
-        user_metadata: {
-          ...(user.user_metadata ?? {}),
-          full_name: fullName,
-        },
+        user_metadata: nextMeta,
       })
       .catch(() => undefined);
   }
@@ -271,17 +302,27 @@ export async function PATCH(request: Request) {
     planExpiresAt: updated.plan_expires_at ?? null,
   });
 
-  return NextResponse.json({
+  const resolvedAvatarUrl = resolveEffectiveAvatarUrl({
+    profileAvatarUrl: updated.avatar_url as string | null | undefined,
+    oauthAvatarUrl: null,
+    avatarRemovedFlag: isExplicitAvatarRemoval,
+  });
+
+  const resolvedFullName = updated.full_name ?? updated.email.split("@")[0];
+  const resolvedRole: UserRole =
+    updated.role === "superadmin" ? "superadmin" : "user";
+
+  const response = NextResponse.json({
     ok: true,
     profile: {
       id: updated.id,
       email: updated.email,
-      fullName: updated.full_name ?? updated.email.split("@")[0],
-      avatarUrl: (updated.avatar_url as string | null | undefined) ?? null,
+      fullName: resolvedFullName,
+      avatarUrl: resolvedAvatarUrl,
       phone: (updated.phone as string | null | undefined) ?? "",
       shopeeUrl: (updated.shopee_url as string | null | undefined) ?? "",
       tiktokUrl: (updated.tiktok_url as string | null | undefined) ?? "",
-      role: updated.role ?? "user",
+      role: resolvedRole,
       isBanned: Boolean(updated.is_banned),
       planTier: evalCloud.effectiveTier,
       monthlyOrderLimit:
@@ -302,4 +343,36 @@ export async function PATCH(request: Request) {
       createdAt: updated.created_at,
     },
   });
+
+  // Immediately refresh the signed SSR header cookie so next F5 reflects the new name / deleted avatar!
+  const secret = getAuthGateSecret();
+  if (secret) {
+    const hdrPayload: HeaderSnapshotPayload = {
+      uid: updated.id,
+      n: String(resolvedFullName).slice(0, 80),
+      e: String(updated.email).slice(0, 120),
+      t: evalCloud.effectiveTier,
+      r: resolvedRole,
+      a: compactHttpsAvatarForHeader(resolvedAvatarUrl),
+    };
+    const signedHdr = await signGateToken({
+      scope: HEADER_SNAPSHOT_COOKIE,
+      data: hdrPayload,
+      ttlMs: HEADER_SNAPSHOT_TTL_MS,
+      secret,
+    });
+    const isSecure =
+      request.url.startsWith("https://") ||
+      process.env.NODE_ENV === "production";
+    response.cookies.set(
+      HEADER_SNAPSHOT_COOKIE,
+      signedHdr,
+      buildGateCookieOptions({
+        isSecure,
+        maxAgeSeconds: Math.floor(HEADER_SNAPSHOT_TTL_MS / 1000),
+      })
+    );
+  }
+
+  return response;
 }
