@@ -31,6 +31,7 @@ describe("getRouteDisplayName", () => {
     expect(getRouteDisplayName("/dashboard")).toBe("Lịch sử & Shop");
     expect(getRouteDisplayName("/pricing")).toBe("Gói Pro");
     expect(getRouteDisplayName("/guide")).toBe("Hướng dẫn");
+    expect(getRouteDisplayName("/privacy")).toBe("Chính sách bảo mật");
     expect(getRouteDisplayName("/login")).toBe("Đăng nhập");
     expect(getRouteDisplayName("/profile?tab=info")).toBe("Thông tin Shop");
     expect(getRouteDisplayName("/profile?tab=password")).toBe("Đổi mật khẩu");

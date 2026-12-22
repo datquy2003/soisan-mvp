@@ -83,6 +83,7 @@ export function getRouteDisplayName(href: string): string {
   if (normalizedPath === "/dashboard") return "Lịch sử & Shop";
   if (normalizedPath === "/pricing") return "Gói Pro";
   if (normalizedPath === "/guide") return "Hướng dẫn";
+  if (normalizedPath === "/privacy") return "Chính sách bảo mật";
   if (normalizedPath === "/login") return "Đăng nhập";
   if (normalizedPath === "/profile") {
     return queryPart.includes("tab=password") ? "Đổi mật khẩu" : "Thông tin Shop";

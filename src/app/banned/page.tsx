@@ -2,8 +2,9 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Ban, LogOut } from "lucide-react";
+import { Ban, LogOut, Mail } from "lucide-react";
 import { signOutUser } from "@/lib/db/audit-service";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
 
 export default function BannedPage() {
   const router = useRouter();
@@ -24,7 +25,16 @@ export default function BannedPage() {
           Tài khoản đang bị cấm sử dụng
         </h1>
         <p className="mt-2 text-xs leading-relaxed text-slate-600">
-          Tài khoản của bạn hiện đang bị cấm sử dụng. Vui lòng liên hệ nhà cung cấp để được kiểm tra và hỗ trợ mở khóa.
+          Tài khoản của bạn hiện đang bị cấm sử dụng. Vui lòng liên hệ bộ phận
+          hỗ trợ qua email{" "}
+          <a
+            href={SUPPORT_MAILTO}
+            className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+          >
+            <Mail className="h-3.5 w-3.5" />
+            {SUPPORT_EMAIL}
+          </a>{" "}
+          để được kiểm tra và hỗ trợ mở khóa.
         </p>
         <button
           type="button"

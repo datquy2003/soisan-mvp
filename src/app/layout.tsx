@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
+import { SiteFooter } from "@/components/SiteFooter";
 import { buildThemeInitScript } from "@/lib/theme/theme-manager";
+import { getSiteUrl } from "@/lib/site-config";
 import "./globals.css";
 
-const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://soisan-mvp.vercel.app"
-).replace(/\/+$/, "");
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -36,9 +36,10 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: buildThemeInitScript() }}
         />
       </head>
-      <body className="min-h-screen bg-slate-50 text-slate-900">
+      <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
         <SessionLifecycleGuard />
-        {children}
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

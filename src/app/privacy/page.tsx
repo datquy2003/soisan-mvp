@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { ShieldCheck, ArrowLeft } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Mail } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { getSiteUrl, SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
 
 export const metadata = {
   title: "Chính sách Bảo mật — SoiSàn",
@@ -10,9 +11,7 @@ export const metadata = {
 };
 
 export default function PrivacyPolicyPage() {
-  const siteUrl = (
-    process.env.NEXT_PUBLIC_SITE_URL || "https://soisan-mvp.vercel.app"
-  ).replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
@@ -38,7 +37,7 @@ export default function PrivacyPolicyPage() {
               Chính sách Bảo mật &amp; Quyền riêng tư — SoiSàn
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              Cập nhật lần cuối: 05/12/2026 • Áp dụng cho website{" "}
+              Cập nhật lần cuối: 22/12/2026 • Áp dụng cho website{" "}
               <span className="font-semibold text-slate-700">
                 {siteUrl}
               </span>
@@ -97,6 +96,29 @@ export default function PrivacyPolicyPage() {
               viễn tài khoản và toàn bộ dữ liệu liên quan qua bộ phận hỗ trợ của
               SoiSàn.
             </p>
+          </section>
+
+          <section className="space-y-2.5 border-t border-slate-100 pt-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+            <h2 className="text-base font-extrabold text-slate-900">
+              5. Liên hệ hỗ trợ &amp; Yêu cầu về quyền riêng tư
+            </h2>
+            <p>
+              Nếu có thắc mắc về bảo mật dữ liệu, hỗ trợ kỹ thuật, thanh toán
+              gói cước hoặc yêu cầu xóa tài khoản vĩnh viễn, vui lòng gửi email
+              trực tiếp tới đội ngũ SoiSàn:
+            </p>
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3">
+              <Mail className="h-4 w-4 shrink-0 text-indigo-700" />
+              <span className="text-xs font-semibold text-slate-700">
+                Email hỗ trợ chính thức:
+              </span>
+              <a
+                href={SUPPORT_MAILTO}
+                className="text-xs font-extrabold text-indigo-700 underline-offset-2 hover:underline sm:text-sm"
+              >
+                {SUPPORT_EMAIL}
+              </a>
+            </div>
           </section>
         </article>
       </main>
