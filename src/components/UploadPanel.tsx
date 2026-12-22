@@ -140,12 +140,13 @@ export function UploadPanel({
         </div>
 
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-          Soi file Excel <span className="text-orange-600">Shopee</span> &amp;{" "}
+          Đối soát Excel <span className="text-orange-600">Shopee</span> &amp;{" "}
           <span className="text-slate-950">TikTok Shop</span> trong 30 giây
         </h1>
-        <p className="mx-auto mt-2.5 max-w-xl text-sm text-slate-500 sm:text-base">
-          Bắt ngay đơn lỗ, đơn hoàn sót phí, đơn giam tiền &gt;15 ngày và xuất
-          bảng kê chuẩn kế toán.
+        <p className="mx-auto mt-2.5 max-w-2xl text-sm text-slate-500 sm:text-base">
+          SoiSàn giúp đối soát doanh thu sàn thương mại điện tử: bắt ngay đơn lỗ,
+          đơn hoàn sót phí, đơn giam tiền &gt;15 ngày và xuất bảng kê chuẩn kế
+          toán.
         </p>
       </div>
 

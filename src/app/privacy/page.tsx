@@ -5,9 +5,12 @@ import { AppHeader } from "@/components/AppHeader";
 import { getSiteUrl, SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
 
 export const metadata = {
-  title: "Chính sách Bảo mật — SoiSàn",
+  title: "Chính sách Bảo mật",
   description:
-    "Chính sách bảo mật dữ liệu và quyền riêng tư của ứng dụng đối soát thương mại điện tử SoiSàn.",
+    "Chính sách bảo mật dữ liệu và quyền riêng tư của công cụ đối soát Excel doanh thu Shopee & TikTok Shop SoiSàn (soisan.io.vn).",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 export default function PrivacyPolicyPage() {
