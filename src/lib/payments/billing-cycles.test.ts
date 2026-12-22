@@ -309,6 +309,16 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     });
     expect(adminGrantedAgency.billingReady).toBe(true);
     expect(adminGrantedAgency.eligibleForFirstMonthPromo).toBe(false);
+
+    // 6. Confirmed unauthenticated guest (no auth cookie on SSR) -> renders immediately with 0 skeleton flicker!
+    const confirmedGuest = resolveInitialPricingHydration({
+      cachedProfile: null,
+      cachedBillingCtx: null,
+      isConfirmedGuest: true,
+    });
+    expect(confirmedGuest.billingReady).toBe(true);
+    expect(confirmedGuest.eligibleForFirstMonthPromo).toBe(true);
+    expect(confirmedGuest.prorationCtx).toBeNull();
   });
 
   it("sums exact unused Pro credit across multiple stacked active Pro renewals & warns on excess credit", () => {

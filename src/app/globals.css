@@ -2,6 +2,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
     background-color: #f8fafc;
@@ -408,4 +412,27 @@ html.dark .bg-indigo-700,
 html.dark .bg-sky-600,
 html.dark .bg-purple-600 {
   color: #ffffff;
+}
+
+/* Native Google Auth CTA button: crisp light card in Light Mode, elevated slate surface in Dark Mode (zero white iframe frame) */
+.google-auth-btn {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+
+.google-auth-btn:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+}
+
+html.dark .google-auth-btn {
+  background-color: #1e293b;
+  border-color: #3b4c66;
+  color: #f8fafc;
+}
+
+html.dark .google-auth-btn:hover:not(:disabled) {
+  background-color: #273549;
+  border-color: #526785;
 }

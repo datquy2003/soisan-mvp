@@ -616,12 +616,13 @@ export function resolveInitialPricingHydration(params: {
     eligibleForFirstMonthPromo: boolean;
     prorationCtx: ActiveProProrationContext | null;
   } | null;
+  isConfirmedGuest?: boolean;
 }): {
   billingReady: boolean;
   eligibleForFirstMonthPromo: boolean;
   prorationCtx: ActiveProProrationContext | null;
 } {
-  const { cachedProfile, cachedBillingCtx } = params;
+  const { cachedProfile, cachedBillingCtx, isConfirmedGuest = false } = params;
 
   if (cachedBillingCtx) {
     // Cross-check against profile so paid/admin-granted users never flash promo
@@ -638,8 +639,18 @@ export function resolveInitialPricingHydration(params: {
     };
   }
 
-  // Cold reload (F5) or first navigation to /pricing: hold price cards in skeleton
-  // until authoritative server billing context returns!
+  // Confirmed guest (zero auth cookies on SSR): render full pricing cards immediately
+  // with zero skeleton flicker while keeping cold-F5 protection intact for logged-in users!
+  if (isConfirmedGuest && !cachedProfile) {
+    return {
+      billingReady: true,
+      eligibleForFirstMonthPromo: true,
+      prorationCtx: null,
+    };
+  }
+
+  // Cold reload (F5) or first navigation to /pricing for logged-in users: hold price cards
+  // in skeleton until authoritative server billing context returns!
   return {
     billingReady: false,
     eligibleForFirstMonthPromo: false,

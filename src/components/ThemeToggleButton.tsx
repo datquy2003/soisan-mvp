@@ -63,11 +63,8 @@ export function ThemeToggleButton() {
       title={isDark ? "Đang bật Chế độ tối (bấm để đổi Sáng)" : "Bật Chế độ tối"}
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:h-9 sm:w-9"
     >
-      {isDark ? (
-        <Sun className="h-4 w-4 text-amber-400" />
-      ) : (
-        <Moon className="h-4 w-4" />
-      )}
+      <Sun className="hidden h-4 w-4 text-amber-400 dark:block" aria-hidden="true" />
+      <Moon className="block h-4 w-4 dark:hidden" aria-hidden="true" />
     </button>
   );
 }

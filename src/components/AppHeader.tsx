@@ -109,9 +109,6 @@ export function AppHeader({
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
-  const [profileLoaded, setProfileLoaded] = useState<boolean>(
-    () => peekCachedProfile() !== null
-  );
   const [signingOut, setSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -145,8 +142,10 @@ export function AppHeader({
     let active = true;
     void getCurrentProfile().then((p) => {
       if (active) {
-        setProfile(p);
-        setProfileLoaded(true);
+        setProfile((prev) => {
+          if (prev === null && p === null) return prev;
+          return p;
+        });
       }
     });
     return () => {
@@ -159,7 +158,6 @@ export function AppHeader({
     const onUpdated = (event: Event) => {
       const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
       setProfile(next);
-      setProfileLoaded(true);
     };
     window.addEventListener("soisan-profile-updated", onUpdated);
     return () =>
@@ -460,9 +458,7 @@ export function AppHeader({
 
           <ThemeToggleButton />
 
-          {!profileLoaded ? (
-            <div className="h-9 w-36 animate-pulse rounded-full bg-slate-200/80" />
-          ) : profile ? (
+          {profile ? (
             <div ref={menuContainerRef} className="relative">
               <button
                 type="button"
@@ -705,7 +701,7 @@ export function AppHeader({
               href="/login"
               data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
               onClick={(e) => handleNavLinkClick(e, "/login")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 sm:h-9"
             >
               <LogIn className="h-3.5 w-3.5" />
               Đăng nhập

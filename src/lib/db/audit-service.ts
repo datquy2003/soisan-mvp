@@ -187,6 +187,26 @@ export function invalidateBillingAndProfileCache(): void {
   adminSnapshotCache = null;
 }
 
+/**
+ * Seeds zero-latency client caches for confirmed unauthenticated guests
+ * so navigating between "/", "/pricing", "/dashboard", "/guide", and "/login"
+ * never triggers redundant network calls or skeleton flicker.
+ */
+function seedGuestCaches(): void {
+  const now = Date.now();
+  profileCache = { value: null, fetchedAt: now };
+  billingCtxCache = {
+    value: { eligibleForFirstMonthPromo: true, prorationCtx: null },
+    fetchedAt: now,
+  };
+  shopsCache = { value: [], fetchedAt: now };
+  sessionsCache = { value: [], fetchedAt: now };
+  recoveredStatsCache = {
+    value: { totalAmount: 0, totalCount: 0, bySessionId: {} },
+    fetchedAt: now,
+  };
+}
+
 export function setCachedProfile(nextProfile: UserProfile | null): void {
   profileCache = { value: nextProfile, fetchedAt: Date.now() };
   if (nextProfile && profileDetailsCache?.value) {
@@ -572,8 +592,8 @@ export async function getCurrentProfile(opts?: {
   }
 
   const tabStatus = await ensureActiveTabSession();
-  if (tabStatus === "expired") {
-    profileCache = { value: null, fetchedAt: Date.now() };
+  if (tabStatus === "guest" || tabStatus === "expired") {
+    seedGuestCaches();
     return null;
   }
 
@@ -589,7 +609,7 @@ export async function getCurrentProfile(opts?: {
     } = await supabase.auth.getSession();
     const user = session?.user ?? null;
     if (!user) {
-      profileCache = { value: null, fetchedAt: Date.now() };
+      seedGuestCaches();
       return null;
     }
 
@@ -799,7 +819,8 @@ export async function listShops(opts?: {
   }
 
   const tabStatus = await ensureActiveTabSession();
-  if (tabStatus === "expired") {
+  if (tabStatus === "guest" || tabStatus === "expired") {
+    seedGuestCaches();
     return [];
   }
 
@@ -1556,7 +1577,8 @@ export async function listAuditSessions(opts?: {
   }
 
   const tabStatus = await ensureActiveTabSession();
-  if (tabStatus === "expired") {
+  if (tabStatus === "guest" || tabStatus === "expired") {
+    seedGuestCaches();
     return [];
   }
 
@@ -1795,7 +1817,8 @@ export async function fetchRecoveredTicketStats(opts?: {
   }
 
   const tabStatus = await ensureActiveTabSession();
-  if (tabStatus === "expired") {
+  if (tabStatus === "guest" || tabStatus === "expired") {
+    seedGuestCaches();
     return empty;
   }
 
@@ -2008,7 +2031,8 @@ export async function fetchBillingPricingContext(opts?: {
   }
 
   const tabStatus = await ensureActiveTabSession();
-  if (tabStatus === "expired") {
+  if (tabStatus === "guest" || tabStatus === "expired") {
+    seedGuestCaches();
     return { eligibleForFirstMonthPromo: true, prorationCtx: null };
   }
 
