@@ -30,6 +30,7 @@ interface UploadPanelProps {
   selectedShopId?: string;
   onSelectShopId?: (shopId: string) => void;
   isLoggedIn?: boolean;
+  shopsLoading?: boolean;
   canMultiFile?: boolean;
   maxMergeFiles?: number;
   maxBatchFiles?: number;
@@ -48,6 +49,7 @@ export function UploadPanel({
   selectedShopId = "",
   onSelectShopId,
   isLoggedIn = false,
+  shopsLoading = false,
   canMultiFile = false,
   maxMergeFiles = 1,
   maxBatchFiles = 1,
@@ -238,6 +240,14 @@ export function UploadPanel({
               này.
             </p>
           )}
+        </div>
+      ) : shopsLoading ? (
+        <div className="mb-5 flex h-[54px] items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <Store className="h-3.5 w-3.5 text-slate-400" />
+            <div className="h-4 w-44 animate-pulse rounded-md bg-slate-100" />
+          </div>
+          <div className="h-4 w-24 animate-pulse rounded-md bg-slate-100" />
         </div>
       ) : isLoggedIn ? (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">

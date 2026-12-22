@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
+import { InitialHeaderProvider } from "@/components/InitialHeaderProvider";
 import { SiteFooter } from "@/components/SiteFooter";
 import { buildThemeInitScript } from "@/lib/theme/theme-manager";
 import { getSiteUrl } from "@/lib/site-config";
@@ -8,6 +10,13 @@ import {
   buildStructuredDataJsonLd,
   serializeJsonLdSafe,
 } from "@/lib/seo/metadata";
+import { hasSupabaseAuthSessionCookie } from "@/lib/auth/session-lifecycle";
+import {
+  getAuthGateSecret,
+  HEADER_SNAPSHOT_COOKIE,
+  type HeaderSnapshotPayload,
+  verifyGateToken,
+} from "@/lib/security/auth-gates";
 import "./globals.css";
 
 const SITE_URL = getSiteUrl();
@@ -17,11 +26,44 @@ const STRUCTURED_DATA_JSON = serializeJsonLdSafe(
 
 export const metadata: Metadata = buildRootMetadata(SITE_URL);
 
-export default function RootLayout({
+async function readInitialHeaderSnapshot(): Promise<HeaderSnapshotPayload | null> {
+  try {
+    const cookieStore = await cookies();
+    const rawCookieStr = cookieStore
+      .getAll()
+      .map((c) => `${c.name}=${c.value}`)
+      .join("; ");
+    if (!hasSupabaseAuthSessionCookie(rawCookieStr)) {
+      return null;
+    }
+    const rawHdr = cookieStore.get(HEADER_SNAPSHOT_COOKIE)?.value;
+    if (!rawHdr) return null;
+    const verified = await verifyGateToken<HeaderSnapshotPayload>({
+      scope: HEADER_SNAPSHOT_COOKIE,
+      token: rawHdr,
+      secret: getAuthGateSecret(),
+    });
+    if (!verified) return null;
+    return {
+      uid: verified.uid,
+      n: verified.n,
+      e: verified.e,
+      t: verified.t,
+      r: verified.r,
+      a: verified.a ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialHeader = await readInitialHeaderSnapshot();
+
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
@@ -34,9 +76,11 @@ export default function RootLayout({
         />
       </head>
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-        <SessionLifecycleGuard />
-        <div className="flex-1">{children}</div>
-        <SiteFooter />
+        <InitialHeaderProvider initialHeader={initialHeader}>
+          <SessionLifecycleGuard />
+          <div className="flex-1">{children}</div>
+          <SiteFooter />
+        </InitialHeaderProvider>
       </body>
     </html>
   );

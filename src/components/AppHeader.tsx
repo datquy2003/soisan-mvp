@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import {
   FileSpreadsheet,
@@ -23,8 +24,8 @@ import {
   fetchAdminDashboardData,
   fetchAdminSupportReports,
   fetchBillingPricingContext,
-  fetchMySupportReports,
   fetchProfilePageData,
+  fetchSupportUnreadSummary,
   getCurrentProfile,
   getStorageMode,
   listAuditSessions,
@@ -32,27 +33,36 @@ import {
   peekCachedAdminReports,
   peekCachedAdminSnapshot,
   peekCachedBillingContext,
-  peekCachedMyReports,
   peekCachedProfile,
   peekCachedProfileDetails,
   peekCachedSessions,
   peekCachedShops,
+  peekCachedSupportUnread,
   signOutUser,
 } from "@/lib/db/audit-service";
-import type { UserProfile } from "@/lib/db/types";
+import type { PlanTier, UserProfile, UserRole } from "@/lib/db/types";
 import { getInitials } from "@/lib/profile/validation";
 import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
 import {
-  countUnreadUserReplies,
   dispatchSupportBadgeUpdate,
-  resolveAdminBadgeCountsFromStats,
   SUPPORT_BADGE_EVENT,
   type SupportBadgeEventDetail,
 } from "@/lib/support/inbox-helpers";
 import { FIRST_TIME_ONE_MONTH_DISCOUNT_PCT } from "@/lib/payments/vietqr";
-import { PlanExpiryModal } from "@/components/PlanExpiryModal";
-import { IssueReportModal } from "@/components/IssueReportModal";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
+import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
+
+const PlanExpiryModal = dynamic(
+  () =>
+    import("@/components/PlanExpiryModal").then((m) => m.PlanExpiryModal),
+  { ssr: false }
+);
+
+const IssueReportModal = dynamic(
+  () =>
+    import("@/components/IssueReportModal").then((m) => m.IssueReportModal),
+  { ssr: false }
+);
 
 interface AppHeaderProps {
   rightSlot?: React.ReactNode;
@@ -60,6 +70,18 @@ interface AppHeaderProps {
   onHomeClick?: () => void;
   /** Return false to cancel navigation (e.g. show unsaved session prompt) */
   onBeforeNavigate?: (href: string) => boolean;
+}
+
+interface HeaderDisplayProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  avatarUrl: string | null;
+  planTier: PlanTier;
+  role: UserRole;
+  shopeeUrl: string;
+  tiktokUrl: string;
+  hasUsedFirstMonthPromo: boolean;
 }
 
 function ProfileAvatar({
@@ -106,8 +128,13 @@ export function AppHeader({
   onBeforeNavigate,
 }: AppHeaderProps) {
   const pathname = usePathname();
+  const initialHeader = useInitialHeaderSnapshot();
+
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
+  );
+  const [profileResolved, setProfileResolved] = useState<boolean>(
+    () => peekCachedProfile() !== null
   );
   const [signingOut, setSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -115,38 +142,59 @@ export function AppHeader({
   const [reportModalInitialTab, setReportModalInitialTab] = useState<
     "new" | "mine"
   >("new");
-  const [adminUnreadCount, setAdminUnreadCount] = useState<number>(() => {
-    const p = peekCachedProfile();
-    const snap = peekCachedAdminSnapshot();
-    if (p?.role !== "superadmin" || !snap?.stats) return 0;
-    return resolveAdminBadgeCountsFromStats(p.id, snap.stats).unreadOpen;
-  });
-  const [adminInProgressCount, setAdminInProgressCount] = useState<number>(() => {
-    const p = peekCachedProfile();
-    const snap = peekCachedAdminSnapshot();
-    return p?.role === "superadmin"
-      ? (snap?.stats?.inProgressReportsCount ?? 0)
-      : 0;
-  });
-  const [userUnreadRepliesCount, setUserUnreadRepliesCount] = useState<number>(
-    () => {
-      const p = peekCachedProfile();
-      const cachedMine = peekCachedMyReports();
-      return p?.id && cachedMine ? countUnreadUserReplies(p.id, cachedMine) : 0;
-    }
+
+  const cachedUnread = peekCachedSupportUnread();
+  const [adminUnreadCount, setAdminUnreadCount] = useState<number>(
+    () => cachedUnread?.adminUnreadOpen ?? 0
   );
+  const [adminInProgressCount, setAdminInProgressCount] = useState<number>(
+    () => cachedUnread?.adminInProgress ?? 0
+  );
+  const [userUnreadRepliesCount, setUserUnreadRepliesCount] = useState<number>(
+    () => cachedUnread?.userUnreadReplies ?? 0
+  );
+
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const mode = getStorageMode();
+
+  // Zero-flicker display profile:
+  // - Before client fetch completes, render SSR-signed `initialHeader` snapshot on byte 0!
+  // - Once `getCurrentProfile()` resolves, render authoritative live `profile`.
+  const displayProfile: HeaderDisplayProfile | null = profile
+    ? {
+        id: profile.id,
+        fullName: profile.fullName,
+        email: profile.email,
+        avatarUrl: profile.avatarUrl,
+        planTier: profile.planTier,
+        role: profile.role,
+        shopeeUrl: profile.shopeeUrl,
+        tiktokUrl: profile.tiktokUrl,
+        hasUsedFirstMonthPromo: profile.hasUsedFirstMonthPromo,
+      }
+    : !profileResolved && initialHeader
+      ? {
+          id: initialHeader.uid,
+          fullName: initialHeader.n,
+          email: initialHeader.e,
+          avatarUrl: initialHeader.a ?? null,
+          planTier: initialHeader.t,
+          role: initialHeader.r,
+          shopeeUrl: "",
+          tiktokUrl: "",
+          hasUsedFirstMonthPromo: false,
+        }
+      : null;
 
   useEffect(() => {
     let active = true;
     void getCurrentProfile().then((p) => {
-      if (active) {
-        setProfile((prev) => {
-          if (prev === null && p === null) return prev;
-          return p;
-        });
-      }
+      if (!active) return;
+      setProfileResolved(true);
+      setProfile((prev) => {
+        if (prev === null && p === null) return prev;
+        return p;
+      });
     });
     return () => {
       active = false;
@@ -157,6 +205,7 @@ export function AppHeader({
   useEffect(() => {
     const onUpdated = (event: Event) => {
       const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
+      setProfileResolved(true);
       setProfile(next);
     };
     window.addEventListener("soisan-profile-updated", onUpdated);
@@ -190,30 +239,16 @@ export function AppHeader({
     };
   }, [menuOpen]);
 
-  // Sync live badge counts when admin views inbox or user reads replies
+  // Listen to live badge updates dispatched when user reads replies or admin opens inbox
   useEffect(() => {
-    const syncFromCaches = () => {
-      if (!profile) {
+    if (!profile) {
+      if (profileResolved) {
         setAdminUnreadCount(0);
         setAdminInProgressCount(0);
         setUserUnreadRepliesCount(0);
-        return;
       }
-      if (profile.role === "superadmin") {
-        const snap = peekCachedAdminSnapshot();
-        if (snap?.stats) {
-          const counts = resolveAdminBadgeCountsFromStats(profile.id, snap.stats);
-          setAdminUnreadCount(counts.unreadOpen);
-          setAdminInProgressCount(counts.inProgress);
-        }
-      }
-      const mine = peekCachedMyReports();
-      if (mine) {
-        setUserUnreadRepliesCount(countUnreadUserReplies(profile.id, mine));
-      }
-    };
-
-    syncFromCaches();
+      return;
+    }
 
     const onBadgeUpdate = (ev: Event) => {
       const detail = (ev as CustomEvent<SupportBadgeEventDetail>).detail;
@@ -229,70 +264,31 @@ export function AppHeader({
     };
     window.addEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
     return () => window.removeEventListener(SUPPORT_BADGE_EVENT, onBadgeUpdate);
-  }, [profile]);
+  }, [profile, profileResolved]);
 
-  // Immediately sync superadmin inbox unread badge so it never lags behind navigation
+  // Single ultra-lightweight (~10ms) unread count fetch (replaces heavy 6-table /api/admin/users
+  // & 5-request blanket prefetch waterfall on every page load!)
   useEffect(() => {
-    if (!profile || profile.role !== "superadmin" || mode !== "supabase") return;
+    if (!profile || mode !== "supabase") return;
     let active = true;
-    const cachedAdminSnap = peekCachedAdminSnapshot();
-    if (cachedAdminSnap?.stats) {
-      const counts = resolveAdminBadgeCountsFromStats(
-        profile.id,
-        cachedAdminSnap.stats
-      );
-      dispatchSupportBadgeUpdate({
-        adminUnreadOpen: counts.unreadOpen,
-        adminInProgress: counts.inProgress,
-      });
-    } else {
-      void fetchAdminDashboardData()
-        .then((snap) => {
-          if (!active || !snap.stats) return;
-          const counts = resolveAdminBadgeCountsFromStats(
-            profile.id,
-            snap.stats
-          );
-          dispatchSupportBadgeUpdate({
-            adminUnreadOpen: counts.unreadOpen,
-            adminInProgress: counts.inProgress,
-          });
-        })
-        .catch(() => undefined);
-    }
+    void fetchSupportUnreadSummary()
+      .then((summary) => {
+        if (!active) return;
+        setUserUnreadRepliesCount(summary.userUnreadReplies);
+        setAdminUnreadCount(summary.adminUnreadOpen);
+        setAdminInProgressCount(summary.adminInProgress);
+        dispatchSupportBadgeUpdate(summary);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, [profile, mode]);
 
-  // Background Silent Prefetch after login so FIRST click into /pricing, /dashboard, /profile and /admin opens in ~0ms!
-  useEffect(() => {
-    if (!profile || mode !== "supabase") return;
-    const timer = window.setTimeout(() => {
-      if (!peekCachedBillingContext()) {
-        void fetchBillingPricingContext().catch(() => undefined);
-      }
-      if (!peekCachedShops()) {
-        void listShops().catch(() => undefined);
-      }
-      if (!peekCachedMyReports()) {
-        void fetchMySupportReports()
-          .then((reports) => {
-            dispatchSupportBadgeUpdate({
-              userUnreadReplies: countUnreadUserReplies(profile.id, reports),
-            });
-          })
-          .catch(() => undefined);
-      }
-      if (profile.role === "superadmin" && !peekCachedAdminReports()) {
-        void fetchAdminSupportReports().catch(() => undefined);
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [profile, mode]);
-
+  // Smart on-intent prefetch (hover / focus / touch only) so tab switches stay ~0ms
+  // without hammering Supabase on initial page load
   const handlePrefetchHref = (href: string) => {
-    if (mode !== "supabase") return;
+    if (mode !== "supabase" || !displayProfile) return;
     if (href === "/pricing" && !peekCachedBillingContext()) {
       void fetchBillingPricingContext().catch(() => undefined);
     } else if (href === "/dashboard") {
@@ -300,13 +296,16 @@ export function AppHeader({
       if (!peekCachedSessions()) void listAuditSessions().catch(() => undefined);
     } else if (href.startsWith("/profile") && !peekCachedProfileDetails()) {
       void fetchProfilePageData().catch(() => undefined);
-    } else if (href === "/admin?tab=reports" && profile?.role === "superadmin") {
+    } else if (
+      href === "/admin?tab=reports" &&
+      displayProfile.role === "superadmin"
+    ) {
       if (!peekCachedAdminReports()) {
         void fetchAdminSupportReports().catch(() => undefined);
       }
     } else if (
       href === "/admin" &&
-      profile?.role === "superadmin" &&
+      displayProfile.role === "superadmin" &&
       !peekCachedAdminSnapshot()
     ) {
       void fetchAdminDashboardData().catch(() => undefined);
@@ -352,7 +351,6 @@ export function AppHeader({
     try {
       await signOutUser();
     } finally {
-      // Full browser hard-reload guarantees 0 bytes of previous account state remain in RAM!
       window.location.replace("/?signedOut=1");
     }
   };
@@ -362,392 +360,403 @@ export function AppHeader({
     { href: "/dashboard", label: "Lịch sử & Shop", icon: LayoutDashboard },
     { href: "/pricing", label: "Gói Pro", icon: Crown },
     { href: "/guide", label: "Hướng dẫn", icon: BookOpen },
-    ...(profile?.role === "superadmin"
+    ...(displayProfile?.role === "superadmin"
       ? [{ href: "/admin", label: "Quản trị", icon: Shield }]
       : []),
   ];
 
   const planBadgeClass =
-    profile?.planTier === "agency"
+    displayProfile?.planTier === "agency"
       ? "bg-indigo-100 text-indigo-800"
-      : profile?.planTier === "pro"
+      : displayProfile?.planTier === "pro"
         ? "bg-amber-100 text-amber-800"
         : "bg-slate-100 text-slate-600";
 
   const upgradeMenuLabel =
-    profile?.planTier === "free"
+    displayProfile?.planTier === "free"
       ? "Nâng cấp gói Pro"
-      : profile?.planTier === "pro"
+      : displayProfile?.planTier === "pro"
         ? "Gia hạn / Lên Agency"
         : "Quản lý gói Agency";
 
   const hasUrgentAdminDot =
-    profile?.role === "superadmin" && adminUnreadCount > 0;
+    displayProfile?.role === "superadmin" && adminUnreadCount > 0;
   const hasUserReplyDot = userUnreadRepliesCount > 0;
 
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-6">
-          <Link
-            href="/"
-            data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
-            onClick={(e) => handleNavLinkClick(e, "/")}
-            className="flex items-center gap-2.5 text-left"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/soisan-logo.png"
-              alt="SoiSàn Logo"
-              width={36}
-              height={36}
-              className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-2xs ring-1 ring-slate-900/10"
-            />
-            <div>
-              <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
-                <span>SoiSàn</span>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-6">
+            <Link
+              href="/"
+              data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+              onClick={(e) => handleNavLinkClick(e, "/")}
+              className="flex items-center gap-2.5 text-left"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/soisan-logo.png"
+                alt="SoiSàn Logo"
+                width={36}
+                height={36}
+                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-2xs ring-1 ring-slate-900/10"
+              />
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
+                  <span>SoiSàn</span>
+                </div>
+                <div className="hidden text-[11px] text-slate-500 sm:block">
+                  Đối soát Shopee &amp; TikTok Shop VN
+                </div>
               </div>
-              <div className="hidden text-[11px] text-slate-500 sm:block">
-                Đối soát Shopee &amp; TikTok Shop VN
-              </div>
-            </div>
-          </Link>
+            </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
-                  onClick={(e) => handleNavLinkClick(e, item.href)}
-                  onMouseEnter={() => handlePrefetchHref(item.href)}
-                  onFocus={() => handlePrefetchHref(item.href)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            <nav className="hidden items-center gap-1 md:flex">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    data-header-nav-guarded={
+                      onBeforeNavigate ? "true" : undefined
+                    }
+                    onClick={(e) => handleNavLinkClick(e, item.href)}
+                    onMouseEnter={() => handlePrefetchHref(item.href)}
+                    onFocus={() => handlePrefetchHref(item.href)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {rightSlot}
+
+            {mode !== "supabase" && (
+              <span
+                title="Chưa cấu hình .env.local — dữ liệu lưu tạm trên trình duyệt"
+                className="hidden items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 lg:inline-flex"
+              >
+                <HardDrive className="h-3 w-3" />
+                Cục bộ
+              </span>
+            )}
+
+            <ThemeToggleButton />
+
+            {displayProfile ? (
+              <div ref={menuContainerRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2.5 transition ${
+                    menuOpen
+                      ? "border-slate-400 bg-slate-100 shadow-2xs"
+                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {rightSlot}
-
-          {mode !== "supabase" && (
-            <span
-              title="Chưa cấu hình .env.local — dữ liệu lưu tạm trên trình duyệt"
-              className="hidden items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 lg:inline-flex"
-            >
-              <HardDrive className="h-3 w-3" />
-              Cục bộ
-            </span>
-          )}
-
-          <ThemeToggleButton />
-
-          {profile ? (
-            <div ref={menuContainerRef} className="relative">
-              <button
-                type="button"
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2.5 transition ${
-                  menuOpen
-                    ? "border-slate-400 bg-slate-100 shadow-2xs"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-                }`}
-              >
-                <ProfileAvatar
-                  avatarUrl={profile.avatarUrl}
-                  fullName={profile.fullName}
-                  email={profile.email}
-                  sizeClass="h-7 w-7 text-[11px]"
-                />
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
-                >
-                  {profile.planTier}
-                </span>
-                <span className="hidden max-w-[125px] truncate text-xs font-bold text-slate-800 sm:inline">
-                  {profile.fullName}
-                </span>
-                {(hasUrgentAdminDot || hasUserReplyDot) && (
+                  <ProfileAvatar
+                    avatarUrl={displayProfile.avatarUrl}
+                    fullName={displayProfile.fullName}
+                    email={displayProfile.email}
+                    sizeClass="h-7 w-7 text-[11px]"
+                  />
                   <span
-                    aria-label="Có thông báo mới"
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      hasUrgentAdminDot ? "bg-rose-600" : "bg-emerald-500"
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
+                  >
+                    {displayProfile.planTier}
+                  </span>
+                  <span className="hidden max-w-[125px] truncate text-xs font-bold text-slate-800 sm:inline">
+                    {displayProfile.fullName}
+                  </span>
+                  {(hasUrgentAdminDot || hasUserReplyDot) && (
+                    <span
+                      aria-label="Có thông báo mới"
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        hasUrgentAdminDot ? "bg-rose-600" : "bg-emerald-500"
+                      }`}
+                    />
+                  )}
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                      menuOpen ? "rotate-180 text-slate-700" : ""
                     }`}
                   />
-                )}
-                <ChevronDown
-                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
-                    menuOpen ? "rotate-180 text-slate-700" : ""
-                  }`}
-                />
-              </button>
+                </button>
 
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5"
-                >
-                  {/* Profile Snapshot Header */}
-                  <div className="border-b border-slate-100 bg-slate-50/80 p-3.5">
-                    <div className="flex items-center gap-3">
-                      <ProfileAvatar
-                        avatarUrl={profile.avatarUrl}
-                        fullName={profile.fullName}
-                        email={profile.email}
-                        sizeClass="h-10 w-10 text-xs"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-extrabold text-slate-900">
-                            {profile.fullName}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
-                          >
-                            {profile.planTier}
-                          </span>
-                        </div>
-                        <div className="truncate text-[11px] text-slate-500">
-                          {profile.email}
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5"
+                  >
+                    <div className="border-b border-slate-100 bg-slate-50/80 p-3.5">
+                      <div className="flex items-center gap-3">
+                        <ProfileAvatar
+                          avatarUrl={displayProfile.avatarUrl}
+                          fullName={displayProfile.fullName}
+                          email={displayProfile.email}
+                          sizeClass="h-10 w-10 text-xs"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-extrabold text-slate-900">
+                              {displayProfile.fullName}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
+                            >
+                              {displayProfile.planTier}
+                            </span>
+                          </div>
+                          <div className="truncate text-[11px] text-slate-500">
+                            {displayProfile.email}
+                          </div>
                         </div>
                       </div>
+
+                      {(toSafeExternalHttpUrl(displayProfile.shopeeUrl) ||
+                        toSafeExternalHttpUrl(displayProfile.tiktokUrl)) && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {toSafeExternalHttpUrl(displayProfile.shopeeUrl) && (
+                            <a
+                              href={toSafeExternalHttpUrl(
+                                displayProfile.shopeeUrl
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100"
+                            >
+                              Shopee
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                          {toSafeExternalHttpUrl(displayProfile.tiktokUrl) && (
+                            <a
+                              href={toSafeExternalHttpUrl(
+                                displayProfile.tiktokUrl
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
+                            >
+                              TikTok Shop
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    {(toSafeExternalHttpUrl(profile.shopeeUrl) ||
-                      toSafeExternalHttpUrl(profile.tiktokUrl)) && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {toSafeExternalHttpUrl(profile.shopeeUrl) && (
-                          <a
-                            href={toSafeExternalHttpUrl(profile.shopeeUrl)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100"
-                          >
-                            Shopee
-                            <ExternalLink className="h-2.5 w-2.5" />
-                          </a>
-                        )}
-                        {toSafeExternalHttpUrl(profile.tiktokUrl) && (
-                          <a
-                            href={toSafeExternalHttpUrl(profile.tiktokUrl)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
-                          >
-                            TikTok Shop
-                            <ExternalLink className="h-2.5 w-2.5" />
-                          </a>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Menu Items */}
-                  <div
-                    className="p-1.5"
-                    data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
-                  >
-                    <Link
-                      href="/profile?tab=info"
-                      role="menuitem"
-                      onMouseEnter={() => handlePrefetchHref("/profile")}
-                      onClick={(e) =>
-                        handleNavLinkClick(e, "/profile?tab=info", () =>
-                          setMenuOpen(false)
-                        )
+                    <div
+                      className="p-1.5"
+                      data-header-nav-guarded={
+                        onBeforeNavigate ? "true" : undefined
                       }
-                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                     >
-                      <Store className="h-4 w-4 text-slate-500" />
-                      <span>Thông tin Shop</span>
-                    </Link>
-
-                    <Link
-                      href="/profile?tab=password"
-                      role="menuitem"
-                      onMouseEnter={() => handlePrefetchHref("/profile")}
-                      onClick={(e) =>
-                        handleNavLinkClick(e, "/profile?tab=password", () =>
-                          setMenuOpen(false)
-                        )
-                      }
-                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-                    >
-                      <KeyRound className="h-4 w-4 text-slate-500" />
-                      <span>Đổi mật khẩu</span>
-                    </Link>
-
-                    <Link
-                      href="/pricing"
-                      role="menuitem"
-                      onMouseEnter={() => handlePrefetchHref("/pricing")}
-                      onClick={(e) =>
-                        handleNavLinkClick(e, "/pricing", () =>
-                          setMenuOpen(false)
-                        )
-                      }
-                      className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-amber-50 hover:text-amber-900"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Crown className="h-4 w-4 text-amber-500" />
-                        <span>{upgradeMenuLabel}</span>
-                      </span>
-                      {profile.planTier === "free" &&
-                        !profile.hasUsedFirstMonthPromo && (
-                          <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700">
-                            -{FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%
-                          </span>
-                        )}
-                    </Link>
-
-                    {profile.role === "superadmin" && (
                       <Link
-                        href="/admin?tab=reports"
+                        href="/profile?tab=info"
                         role="menuitem"
-                        onMouseEnter={() =>
-                          handlePrefetchHref("/admin?tab=reports")
-                        }
+                        onMouseEnter={() => handlePrefetchHref("/profile")}
                         onClick={(e) =>
-                          handleNavLinkClick(e, "/admin?tab=reports", () =>
+                          handleNavLinkClick(e, "/profile?tab=info", () =>
                             setMenuOpen(false)
                           )
                         }
-                        className="flex items-center justify-between gap-2 rounded-xl bg-purple-50/80 px-3 py-2 text-xs font-bold text-purple-900 transition hover:bg-purple-100"
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <Store className="h-4 w-4 text-slate-500" />
+                        <span>Thông tin Shop</span>
+                      </Link>
+
+                      <Link
+                        href="/profile?tab=password"
+                        role="menuitem"
+                        onMouseEnter={() => handlePrefetchHref("/profile")}
+                        onClick={(e) =>
+                          handleNavLinkClick(e, "/profile?tab=password", () =>
+                            setMenuOpen(false)
+                          )
+                        }
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <KeyRound className="h-4 w-4 text-slate-500" />
+                        <span>Đổi mật khẩu</span>
+                      </Link>
+
+                      <Link
+                        href="/pricing"
+                        role="menuitem"
+                        onMouseEnter={() => handlePrefetchHref("/pricing")}
+                        onClick={(e) =>
+                          handleNavLinkClick(e, "/pricing", () =>
+                            setMenuOpen(false)
+                          )
+                        }
+                        className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-amber-50 hover:text-amber-900"
                       >
                         <span className="flex items-center gap-2.5">
-                          <Shield className="h-4 w-4 text-purple-600" />
-                          <span>Hộp thư sự cố (Admin)</span>
+                          <Crown className="h-4 w-4 text-amber-500" />
+                          <span>{upgradeMenuLabel}</span>
                         </span>
-                        {adminUnreadCount > 0 ? (
-                          <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                            {adminUnreadCount} mới
-                          </span>
-                        ) : adminInProgressCount > 0 ? (
-                          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
-                            {adminInProgressCount} đang xử lý
-                          </span>
-                        ) : null}
-                      </Link>
-                    )}
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setReportModalInitialTab(
-                          userUnreadRepliesCount > 0 ? "mine" : "new"
-                        );
-                        setReportModalOpen(true);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <LifeBuoy className="h-4 w-4 text-rose-500" />
-                        <span>Báo cáo sự cố</span>
-                      </span>
-                      {userUnreadRepliesCount > 0 && (
-                        <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                          {userUnreadRepliesCount} phản hồi
-                        </span>
-                      )}
-                    </button>
-
-                    {mode === "supabase" && (
-                      <>
-                        <div className="my-1.5 border-t border-slate-100" />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={signingOut}
-                          onClick={() => void handleSignOut()}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          {signingOut ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <LogOut className="h-4 w-4" />
+                        {displayProfile.planTier === "free" &&
+                          profile &&
+                          !profile.hasUsedFirstMonthPromo && (
+                            <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700">
+                              -{FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%
+                            </span>
                           )}
-                          <span>
-                            {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                      </Link>
+
+                      {displayProfile.role === "superadmin" && (
+                        <Link
+                          href="/admin?tab=reports"
+                          role="menuitem"
+                          onMouseEnter={() =>
+                            handlePrefetchHref("/admin?tab=reports")
+                          }
+                          onClick={(e) =>
+                            handleNavLinkClick(
+                              e,
+                              "/admin?tab=reports",
+                              () => setMenuOpen(false)
+                            )
+                          }
+                          className="flex items-center justify-between gap-2 rounded-xl bg-purple-50/80 px-3 py-2 text-xs font-bold text-purple-900 transition hover:bg-purple-100"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Shield className="h-4 w-4 text-purple-600" />
+                            <span>Hộp thư sự cố (Admin)</span>
                           </span>
-                        </button>
-                      </>
-                    )}
+                          {adminUnreadCount > 0 ? (
+                            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                              {adminUnreadCount} mới
+                            </span>
+                          ) : adminInProgressCount > 0 ? (
+                            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                              {adminInProgressCount} đang xử lý
+                            </span>
+                          ) : null}
+                        </Link>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setReportModalInitialTab(
+                            userUnreadRepliesCount > 0 ? "mine" : "new"
+                          );
+                          setReportModalOpen(true);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <LifeBuoy className="h-4 w-4 text-rose-500" />
+                          <span>Báo cáo sự cố</span>
+                        </span>
+                        {userUnreadRepliesCount > 0 && (
+                          <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            {userUnreadRepliesCount} phản hồi
+                          </span>
+                        )}
+                      </button>
+
+                      {mode === "supabase" && (
+                        <>
+                          <div className="my-1.5 border-t border-slate-100" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={signingOut}
+                            onClick={() => void handleSignOut()}
+                            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            {signingOut ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <LogOut className="h-4 w-4" />
+                            )}
+                            <span>
+                              {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                            </span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <Link
-              href="/login"
-              data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
-              onClick={(e) => handleNavLinkClick(e, "/login")}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 sm:h-9"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              Đăng nhập
-            </Link>
-          )}
+                )}
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+                onClick={(e) => handleNavLinkClick(e, "/login")}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 sm:h-9"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Đăng nhập
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Mobile Nav */}
-      <div className="flex overflow-x-auto border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
-              onClick={(e) => handleNavLinkClick(e, item.href)}
-              onTouchStart={() => handlePrefetchHref(item.href)}
-              className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
-                active ? "bg-slate-900 text-white" : "text-slate-600"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </div>
+        {/* Mobile Nav */}
+        <div className="flex overflow-x-auto border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
+                onClick={(e) => handleNavLinkClick(e, item.href)}
+                onTouchStart={() => handlePrefetchHref(item.href)}
+                className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
+                  active ? "bg-slate-900 text-white" : "text-slate-600"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
 
-      {/* 24h Pre-Expiry Warning Strip & Popup */}
-      <PlanExpiryModal profile={profile} />
+        {/* 24h Pre-Expiry Warning Strip & Popup (lazy-loaded only for paid expiring plans!) */}
+        {profile?.planExpiresAt && <PlanExpiryModal profile={profile} />}
       </header>
 
-      {/* In-place Issue Report Modal (portaled to document.body, never clipped by header!) */}
-      <IssueReportModal
-        open={reportModalOpen}
-        onClose={() => setReportModalOpen(false)}
-        profile={profile}
-        currentPath={pathname}
-        initialTab={reportModalInitialTab}
-      />
+      {/* In-place Issue Report Modal (lazy-loaded strictly when user opens it!) */}
+      {reportModalOpen && (
+        <IssueReportModal
+          open={reportModalOpen}
+          onClose={() => setReportModalOpen(false)}
+          profile={profile}
+          currentPath={pathname}
+          initialTab={reportModalInitialTab}
+        />
+      )}
     </>
   );
 }

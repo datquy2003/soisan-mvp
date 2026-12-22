@@ -28,6 +28,7 @@ import {
   BadgeDollarSign,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { PaginationBar } from "@/components/PaginationBar";
 import {
   createShop,
@@ -80,6 +81,7 @@ export function DashboardPageClient({
 }: {
   initialIsGuest?: boolean;
 }) {
+  const initialHeader = useInitialHeaderSnapshot();
   const cachedProfile = peekCachedProfile();
   const cachedShops = peekCachedShops();
   const cachedSessions = peekCachedSessions();
@@ -237,11 +239,12 @@ export function DashboardPageClient({
     };
   }, [spotlightCreateShop, loading]);
 
-  const tier = profile?.planTier ?? "free";
+  const tier = profile?.planTier ?? (!initialIsGuest ? initialHeader?.t : undefined) ?? "free";
+  const effectiveRole = profile?.role ?? (!initialIsGuest ? initialHeader?.r : undefined) ?? "user";
   const maxShops =
-    profile?.role === "superadmin" ? 999 : PLANS[tier].maxShops;
+    effectiveRole === "superadmin" ? 999 : PLANS[tier].maxShops;
   const canUseAgencyFeatures =
-    profile?.role === "superadmin" || tier === "agency";
+    effectiveRole === "superadmin" || tier === "agency";
 
   useEffect(() => {
     return () => {
@@ -625,7 +628,7 @@ export function DashboardPageClient({
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader />
-      <main className="mx-auto max-w-7xl px-4 pt-7 sm:px-6 space-y-6">
+      <main className="mx-auto min-h-[760px] max-w-7xl space-y-6 px-4 pt-7 sm:px-6">
         {/* Header Strip */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>

@@ -248,7 +248,7 @@ export function PricingPageClient({
   return (
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader />
-      <main className="mx-auto max-w-6xl px-4 pt-9 sm:px-6">
+      <main className="mx-auto min-h-[760px] max-w-6xl px-4 pt-9 sm:px-6">
         {/* Hero */}
         <div className="mb-7 text-center">
           <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1 text-xs font-bold text-amber-800">

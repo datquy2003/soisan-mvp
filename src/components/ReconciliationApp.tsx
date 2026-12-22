@@ -74,12 +74,37 @@ import type {
 } from "@/lib/reconcile/types";
 import type { MultiFileMergePayload } from "@/components/MultiFileWorkbench";
 import { AppHeader } from "@/components/AppHeader";
+import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { UploadPanel } from "@/components/UploadPanel";
-import { RedFlagsTab } from "@/components/RedFlagsTab";
-import { SkuTab } from "@/components/SkuTab";
-import { TaxExportTab } from "@/components/TaxExportTab";
 import { DateFilterBar } from "@/components/DateFilterBar";
 import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
+
+const RedFlagsTab = dynamic(
+  () => import("@/components/RedFlagsTab").then((m) => m.RedFlagsTab),
+  {
+    loading: () => (
+      <div className="min-h-[320px] animate-pulse rounded-2xl bg-slate-200/70" />
+    ),
+  }
+);
+
+const SkuTab = dynamic(
+  () => import("@/components/SkuTab").then((m) => m.SkuTab),
+  {
+    loading: () => (
+      <div className="min-h-[320px] animate-pulse rounded-2xl bg-slate-200/70" />
+    ),
+  }
+);
+
+const TaxExportTab = dynamic(
+  () => import("@/components/TaxExportTab").then((m) => m.TaxExportTab),
+  {
+    loading: () => (
+      <div className="min-h-[320px] animate-pulse rounded-2xl bg-slate-200/70" />
+    ),
+  }
+);
 
 // Lazy-load heavy chart & modal chunks so "/" initial paint stays ultra-fast (<200kB)
 const CashflowTab = dynamic(
@@ -149,6 +174,7 @@ const DEFAULT_DATE_FILTER: DateFilterConfig = {
 
 export function ReconciliationApp() {
   const router = useRouter();
+  const initialHeader = useInitialHeaderSnapshot();
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>("shopee");
   const [rawBuffer, setRawBuffer] = useState<Uint8Array | null>(null);
   const [preview, setPreview] = useState<ParsedSheetPreview | null>(null);
@@ -203,8 +229,14 @@ export function ReconciliationApp() {
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
+  const [profileLoaded, setProfileLoaded] = useState<boolean>(
+    () => peekCachedProfile() !== null
+  );
   const [shops, setShops] = useState<ShopRecord[]>(
     () => peekCachedShops() ?? []
+  );
+  const [shopsLoaded, setShopsLoaded] = useState<boolean>(
+    () => peekCachedShops() !== null
   );
   const [selectedShopId, setSelectedShopId] = useState<string>("");
   const [saving, setSaving] = useState(false);
@@ -247,7 +279,9 @@ export function ReconciliationApp() {
     void Promise.all([getCurrentProfile(), listShops()]).then(([p, s]) => {
       if (!active) return;
       setProfile(p);
+      setProfileLoaded(true);
       setShops(s);
+      setShopsLoaded(true);
       if (initialShopId && s.some((shop) => shop.id === initialShopId)) {
         setSelectedShopId(initialShopId);
       }
@@ -409,9 +443,14 @@ export function ReconciliationApp() {
     await loadWorkbookBytes(new Uint8Array(buffer), file.name, platform);
   };
 
+  const effectiveTierForUi =
+    profile?.planTier ?? (!profileLoaded ? initialHeader?.t : undefined);
+  const effectiveRoleForUi =
+    profile?.role ?? (!profileLoaded ? initialHeader?.r : undefined);
+
   const multiFileLimits = useMemo(
-    () => getMultiFileLimits(profile?.planTier, profile?.role),
-    [profile?.planTier, profile?.role]
+    () => getMultiFileLimits(effectiveTierForUi, effectiveRoleForUi),
+    [effectiveTierForUi, effectiveRoleForUi]
   );
 
   const handleMultipleFilesSelected = async (
@@ -1209,7 +1248,10 @@ export function ReconciliationApp() {
             const found = shops.find((s) => s.id === nextId);
             if (found) setSelectedPlatform(found.platform);
           }}
-          isLoggedIn={Boolean(profile)}
+          isLoggedIn={Boolean(profile || (!profileLoaded && initialHeader))}
+          shopsLoading={
+            Boolean(initialHeader) && !shopsLoaded && shops.length === 0
+          }
           canMultiFile={multiFileLimits.canMultiFile}
           maxMergeFiles={multiFileLimits.maxMergeFiles}
           maxBatchFiles={multiFileLimits.maxBatchFiles}
