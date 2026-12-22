@@ -548,13 +548,14 @@ export function formatRemainingDurationVn(ms: number): string {
 }
 
 /**
- * Infers the human-readable billing cycle duration (e.g. "12 tháng", "3 tháng", "12 giờ (QA)")
- * from exact planStartedAt & planExpiresAt timestamps so Admin & Pricing UIs never misreport 12m as 1m.
+ * Infers the human-readable billing cycle duration (e.g. "12 tháng", "24 tháng",
+ * "24 tháng + 3 ngày", "12 giờ (QA)") from exact planStartedAt & planExpiresAt timestamps
+ * so Pricing, Dashboard, Profile, and Admin UIs always display stacked totals & bonus days accurately.
  */
 export function inferPlanCycleInfo(
   startedAt: string | null | undefined,
   expiresAt: string | null | undefined
-): { months: number | null; label: string } {
+): { months: number | null; extraDays?: number; label: string } {
   if (!expiresAt) {
     return { months: null, label: "Không thời hạn" };
   }
@@ -585,18 +586,54 @@ export function inferPlanCycleInfo(
     return { months: null, label: `${diffHours} giờ (QA)` };
   }
 
-  // Check exact calendar month match first (1, 3, 6, 12 or stacked multiples up to 60 months)
-  const approxMonths = Math.round(
+  const rawApproxMonths =
     (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
-      (end.getUTCMonth() - start.getUTCMonth()) +
-      (end.getUTCDate() - start.getUTCDate()) / 30
-  );
-  if (approxMonths >= 1 && approxMonths <= 60) {
-    const exactTarget = addExactMonths(start, approxMonths);
-    const deltaDays = Math.abs(end.getTime() - exactTarget.getTime()) / 86_400_000;
-    if (deltaDays <= 4) {
-      return { months: approxMonths, label: `${approxMonths} tháng` };
+    (end.getUTCMonth() - start.getUTCMonth()) +
+    (end.getUTCDate() - start.getUTCDate()) / 30;
+  const roundedMonths = Math.round(rawApproxMonths);
+
+  // 1. Exact calendar-month match (supports stacked cycles up to 120 months / 10 years,
+  //    absorbing negative Feb 28/29 month-end clamping up to -3 days without swallowing +3d bonuses!)
+  if (roundedMonths >= 1 && roundedMonths <= 120) {
+    const exactTarget = addExactMonths(start, roundedMonths);
+    const signedDeltaDays =
+      (end.getTime() - exactTarget.getTime()) / 86_400_000;
+    if (signedDeltaDays >= -3.1 && signedDeltaDays <= 2.1) {
+      return {
+        months: roundedMonths,
+        extraDays: 0,
+        label: `${roundedMonths} tháng`,
+      };
     }
+  }
+
+  // 2. Stacked calendar months + explicit early-renewal bonus days (e.g. "24 tháng + 3 ngày")
+  let baseMonths = Math.max(1, Math.min(120, Math.floor(rawApproxMonths)));
+  while (
+    baseMonths > 1 &&
+    addExactMonths(start, baseMonths).getTime() > end.getTime()
+  ) {
+    baseMonths -= 1;
+  }
+  while (
+    baseMonths < 120 &&
+    addExactMonths(start, baseMonths + 1).getTime() <= end.getTime()
+  ) {
+    baseMonths += 1;
+  }
+  const baseTarget = addExactMonths(start, baseMonths);
+  const extraDays = Math.round(
+    (end.getTime() - baseTarget.getTime()) / 86_400_000
+  );
+  if (extraDays === 0) {
+    return { months: baseMonths, extraDays: 0, label: `${baseMonths} tháng` };
+  }
+  if (extraDays >= 1 && extraDays <= 27) {
+    return {
+      months: baseMonths,
+      extraDays,
+      label: `${baseMonths} tháng + ${extraDays} ngày`,
+    };
   }
 
   const totalDays = Math.max(1, Math.round(diffMs / 86_400_000));

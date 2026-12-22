@@ -47,6 +47,7 @@ import {
   FIRST_TIME_ONE_MONTH_DISCOUNT_PCT,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
+  inferPlanCycleInfo,
   PLANS,
 } from "@/lib/payments/vietqr";
 
@@ -502,6 +503,9 @@ export default function ProfilePage() {
                       }`}
                     >
                       {planLabel}
+                      {effectivePlanTier !== "free" && profile.planExpiresAt
+                        ? ` • ${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt).label}`
+                        : ""}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">

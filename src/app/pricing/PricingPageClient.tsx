@@ -39,6 +39,7 @@ import {
   BILLING_CYCLES,
   buildVietQrImageUrl,
   calculateCyclePrice,
+  computeSubscriptionWindow,
   EARLY_RENEWAL_BONUS_DAYS,
   evaluatePlanExpiry,
   findRecommendedAgencyUpgradeCycle,
@@ -80,6 +81,12 @@ export function PricingPageClient({
 
   const [activeCheckout, setActiveCheckout] =
     useState<SubscriptionRecord | null>(null);
+  const [checkoutWindowPreview, setCheckoutWindowPreview] = useState<{
+    startsAtIso: string;
+    endsAtIso: string;
+    stackedRenewal: boolean;
+    bonusDaysAdded: number;
+  } | null>(null);
   const [creatingPlan, setCreatingPlan] = useState<PaidPlanCode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
@@ -163,8 +170,9 @@ export function PricingPageClient({
     const timer = window.setInterval(async () => {
       const st = await checkSubscriptionStatus(activeCheckout.paymentRef);
       if (st === "active") {
-        setActivated(true);
+        // Refresh profile FIRST so the success modal shows the exact new expiry & total stacked months on frame 0
         await refreshState(true, true);
+        setActivated(true);
       } else if (st === "cancelled" || st === "expired") {
         setCheckoutStaleReason(
           "Mã VietQR này đã hết hiệu lực (do bạn vừa tạo mã thanh toán mới ở tab khác hoặc gói cước vừa thay đổi). Vui lòng KHÔNG chuyển khoản theo mã cũ — hãy đóng cửa sổ và bấm tạo mã QR mới."
@@ -182,6 +190,20 @@ export function PricingPageClient({
     setCreatingPlan(planCode);
     try {
       const sub = await createPendingSubscription(planCode, selectedMonths);
+      const projected = computeSubscriptionWindow({
+        now: new Date(),
+        currentTier: profile?.planTier,
+        currentStartedAt: profile?.planStartedAt,
+        currentExpiresAt: profile?.planExpiresAt,
+        incomingTier: sub.planCode,
+        billingMonths: sub.billingMonths,
+      });
+      setCheckoutWindowPreview({
+        startsAtIso: projected.startsAt.toISOString(),
+        endsAtIso: projected.endsAt.toISOString(),
+        stackedRenewal: projected.stackedRenewal,
+        bonusDaysAdded: projected.bonusDaysAdded,
+      });
       setActiveCheckout(sub);
     } catch (err) {
       setError(
@@ -673,8 +695,9 @@ export function PricingPageClient({
                   id="vietqr-checkout-modal-title"
                   className="text-sm font-bold text-slate-900"
                 >
-                  Thanh toán {PLANS[activeCheckout.planCode].name} (
-                  {activeCheckout.billingMonths} tháng)
+                  {checkoutWindowPreview?.stackedRenewal
+                    ? `Gia hạn ${PLANS[activeCheckout.planCode].name} (+${activeCheckout.billingMonths} tháng)`
+                    : `Thanh toán ${PLANS[activeCheckout.planCode].name} (${activeCheckout.billingMonths} tháng)`}
                 </h3>
               </div>
               <button
@@ -715,11 +738,21 @@ export function PricingPageClient({
                 <div className="space-y-3 py-5">
                   <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
                   <h4 className="text-lg font-extrabold text-slate-900">
-                    Kích hoạt {PLANS[activeCheckout.planCode].name} (
-                    {activeCheckout.billingMonths} tháng) thành công!
+                    {checkoutWindowPreview?.stackedRenewal
+                      ? `Gia hạn ${PLANS[activeCheckout.planCode].name} (+${activeCheckout.billingMonths} tháng) thành công!`
+                      : `Kích hoạt ${PLANS[activeCheckout.planCode].name} (${activeCheckout.billingMonths} tháng) thành công!`}
                   </h4>
                   {profile?.planExpiresAt && (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                      <div className="mb-1 font-extrabold text-emerald-900">
+                        Tổng thời hạn gói:{" "}
+                        {
+                          inferPlanCycleInfo(
+                            profile.planStartedAt,
+                            profile.planExpiresAt
+                          ).label
+                        }
+                      </div>
                       <div>
                         Đăng ký lúc:{" "}
                         <strong className="font-mono">
@@ -766,7 +799,9 @@ export function PricingPageClient({
                     <div className="flex justify-between">
                       <span className="text-slate-500">Chu kỳ đăng ký:</span>
                       <span className="font-bold text-slate-900">
-                        {activeCheckout.billingMonths} tháng
+                        {checkoutWindowPreview?.stackedRenewal
+                          ? `Gia hạn +${activeCheckout.billingMonths} tháng`
+                          : `${activeCheckout.billingMonths} tháng`}
                         {activeCheckout.discountPct > 0 && (
                           <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
                             -{activeCheckout.discountPct}%
@@ -774,6 +809,32 @@ export function PricingPageClient({
                         )}
                       </span>
                     </div>
+                    {checkoutWindowPreview?.stackedRenewal && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 text-[11px] text-emerald-900">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="font-semibold">
+                            Cộng dồn nối tiếp:
+                          </span>
+                          <span className="font-extrabold">
+                            Tổng{" "}
+                            {
+                              inferPlanCycleInfo(
+                                checkoutWindowPreview.startsAtIso,
+                                checkoutWindowPreview.endsAtIso
+                              ).label
+                            }
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-emerald-800">
+                          <span>Hạn mới dự kiến:</span>
+                          <span className="font-mono font-bold">
+                            {formatExactDateTimeVn(
+                              checkoutWindowPreview.endsAtIso
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-slate-500">Ngân hàng:</span>
                       <span className="font-bold text-slate-900">

@@ -390,4 +390,150 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     // Confirm supported cycles are strictly [1, 3, 6, 12] (9 months is NOT a supported cycle)
     expect(BILLING_CYCLES).toEqual([1, 3, 6, 12]);
   });
+
+  it("stacks Agency & Pro renewals across every cycle (12+12=24m, 12+6=18m, 12+3=15m, 12+1=13m, 1+3=4m, 3+6=9m, +3d/+6d bonuses, leap years & expiry)", () => {
+    const startIso = "2026-12-20T19:32:13.002Z"; // 02:32:13 21/12/2026 VN
+    const end12mIso = "2027-12-20T19:32:13.002Z";
+    const renewNow = new Date("2026-12-22T18:00:00.000Z");
+
+    // 1. Agency 12m + 12m = 24 tháng (spans 2028 leap year cleanly)
+    const ag24 = computeSubscriptionWindow({
+      now: renewNow,
+      currentTier: "agency",
+      currentStartedAt: startIso,
+      currentExpiresAt: end12mIso,
+      incomingTier: "agency",
+      billingMonths: 12,
+    });
+    expect(ag24.stackedRenewal).toBe(true);
+    expect(ag24.bonusDaysAdded).toBe(0);
+    expect(ag24.startsAt.toISOString()).toBe(startIso);
+    expect(ag24.endsAt.toISOString()).toBe("2028-12-20T19:32:13.002Z");
+    expect(
+      inferPlanCycleInfo(ag24.startsAt.toISOString(), ag24.endsAt.toISOString())
+    ).toEqual({ months: 24, extraDays: 0, label: "24 tháng" });
+
+    // Remaining duration for ~24m is ~729 days and exact-second expiry triggers cleanly
+    const evalBefore24 = evaluatePlanExpiry({
+      planTier: "agency",
+      role: "user",
+      planExpiresAt: ag24.endsAt.toISOString(),
+      now: new Date(ag24.endsAt.getTime() - 1000),
+    });
+    expect(evalBefore24.isExpired).toBe(false);
+    expect(evalBefore24.shouldShow24hWarning).toBe(true);
+    expect(evalBefore24.effectiveTier).toBe("agency");
+
+    const evalAtExpiry24 = evaluatePlanExpiry({
+      planTier: "agency",
+      role: "user",
+      planExpiresAt: ag24.endsAt.toISOString(),
+      now: new Date(ag24.endsAt.getTime()),
+    });
+    expect(evalAtExpiry24.isExpired).toBe(true);
+    expect(evalAtExpiry24.effectiveTier).toBe("free");
+
+    // 2. Agency 12m + 1m/3m/6m -> 13 tháng, 15 tháng, 18 tháng; +12m again -> 36 tháng
+    for (const [addM, expectedLabel] of [
+      [1, "13 tháng"],
+      [3, "15 tháng"],
+      [6, "18 tháng"],
+    ] as const) {
+      const w = computeSubscriptionWindow({
+        now: renewNow,
+        currentTier: "agency",
+        currentStartedAt: startIso,
+        currentExpiresAt: end12mIso,
+        incomingTier: "agency",
+        billingMonths: addM,
+      });
+      expect(
+        inferPlanCycleInfo(w.startsAt.toISOString(), w.endsAt.toISOString())
+          .label
+      ).toBe(expectedLabel);
+    }
+
+    const ag36 = computeSubscriptionWindow({
+      now: renewNow,
+      currentTier: "agency",
+      currentStartedAt: ag24.startsAt.toISOString(),
+      currentExpiresAt: ag24.endsAt.toISOString(),
+      incomingTier: "agency",
+      billingMonths: 12,
+    });
+    expect(
+      inferPlanCycleInfo(ag36.startsAt.toISOString(), ag36.endsAt.toISOString())
+        .label
+    ).toBe("36 tháng");
+
+    // 3. Pro stacked cycles: 1+1=2m, 1+3=4m, 3+6=9m, 6+12=18m
+    for (const [m1, m2, expected] of [
+      [1, 1, "2 tháng"],
+      [1, 3, "4 tháng"],
+      [3, 6, "9 tháng"],
+      [6, 12, "18 tháng"],
+    ] as const) {
+      const s0 = new Date("2026-12-01T00:00:00.000Z");
+      const e1 = addExactMonths(s0, m1);
+      const stacked = computeSubscriptionWindow({
+        now: new Date("2026-12-05T00:00:00.000Z"),
+        currentTier: "pro",
+        currentStartedAt: s0.toISOString(),
+        currentExpiresAt: e1.toISOString(),
+        incomingTier: "pro",
+        billingMonths: m2,
+      });
+      expect(
+        inferPlanCycleInfo(
+          stacked.startsAt.toISOString(),
+          stacked.endsAt.toISOString()
+        ).label
+      ).toBe(expected);
+    }
+
+    // 4. Early-renewal +3 ngày bonus (1st & 2nd time inside 24h warning window)
+    const early1 = computeSubscriptionWindow({
+      now: new Date("2027-12-20T07:32:13.002Z"), // 12h before expiry
+      currentTier: "agency",
+      currentStartedAt: startIso,
+      currentExpiresAt: end12mIso,
+      incomingTier: "agency",
+      billingMonths: 12,
+    });
+    expect(early1.bonusDaysAdded).toBe(3);
+    expect(
+      inferPlanCycleInfo(
+        early1.startsAt.toISOString(),
+        early1.endsAt.toISOString()
+      )
+    ).toEqual({ months: 24, extraDays: 3, label: "24 tháng + 3 ngày" });
+
+    // Second early renewal right before early1 expires -> 36 tháng + 6 ngày (NEVER falls back to raw "1101 ngày"!)
+    const early2 = computeSubscriptionWindow({
+      now: new Date(early1.endsAt.getTime() - 6 * 3600 * 1000),
+      currentTier: "agency",
+      currentStartedAt: early1.startsAt.toISOString(),
+      currentExpiresAt: early1.endsAt.toISOString(),
+      incomingTier: "agency",
+      billingMonths: 12,
+    });
+    expect(early2.bonusDaysAdded).toBe(3);
+    expect(
+      inferPlanCycleInfo(
+        early2.startsAt.toISOString(),
+        early2.endsAt.toISOString()
+      )
+    ).toEqual({ months: 36, extraDays: 6, label: "36 tháng + 6 ngày" });
+
+    // 5. Month-end clamping (Jan 31 + 1m -> Feb 28, then +1m -> Mar 28) stays cleanly "2 tháng"
+    const jan31 = new Date("2027-01-31T08:00:00.000Z");
+    const feb28 = addExactMonths(jan31, 1);
+    const mar28 = addExactMonths(feb28, 1);
+    expect(inferPlanCycleInfo(jan31.toISOString(), feb28.toISOString()).label).toBe(
+      "1 tháng"
+    );
+    expect(inferPlanCycleInfo(jan31.toISOString(), mar28.toISOString()).label).toBe(
+      "2 tháng"
+    );
+  });
 });
