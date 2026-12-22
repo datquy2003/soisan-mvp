@@ -23,7 +23,6 @@ import {
   Lock,
   Save,
   CheckCircle2,
-  Store,
   ArrowLeft,
   ArrowRight,
   X,
@@ -80,6 +79,7 @@ import { RedFlagsTab } from "@/components/RedFlagsTab";
 import { SkuTab } from "@/components/SkuTab";
 import { TaxExportTab } from "@/components/TaxExportTab";
 import { DateFilterBar } from "@/components/DateFilterBar";
+import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 
 // Lazy-load heavy chart & modal chunks so "/" initial paint stays ultra-fast (<200kB)
 const CashflowTab = dynamic(
@@ -1287,23 +1287,14 @@ export function ReconciliationApp() {
 
             <div className="flex flex-wrap items-center gap-2">
               {shops.length > 0 && (
-                <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-                  <Store className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                  <select
-                    value={selectedShopId}
-                    onChange={(e) => setSelectedShopId(e.target.value)}
-                    aria-label="Chọn gian hàng lưu phiên"
-                    className="cursor-pointer bg-transparent text-xs font-bold text-slate-800 focus:outline-none"
-                  >
-                    <option value="">Dùng chung</option>
-                    {shops.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.platform === "shopee" ? "Shopee" : "TikTok"}
-                        )
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <ShopSelectorDropdown
+                  shops={shops}
+                  selectedShopId={selectedShopId}
+                  onSelect={(nextId) => setSelectedShopId(nextId)}
+                  emptyLabel="Dùng chung"
+                  ariaLabel="Chọn gian hàng lưu phiên"
+                  compact
+                />
               )}
 
               {savedSessionId ? (

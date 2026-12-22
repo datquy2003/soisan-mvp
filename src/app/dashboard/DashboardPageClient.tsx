@@ -1354,18 +1354,36 @@ export function DashboardPageClient({
                 {shops.map((shop) => {
                   const count = shopSessionCounts.byShop.get(shop.id) ?? 0;
                   const active = selectedShopFilter === shop.id;
+                  const isShopee = shop.platform === "shopee";
                   return (
                     <button
                       key={shop.id}
                       type="button"
                       onClick={() => setSelectedShopFilter(shop.id)}
-                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
                         active
-                          ? "border-slate-900 bg-slate-900 text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          ? isShopee
+                            ? "border-orange-600 bg-orange-600 text-white"
+                            : "border-slate-900 bg-slate-900 text-white"
+                          : isShopee
+                            ? "border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-100/70"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                       }`}
                     >
-                      {shop.name} ({count})
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          isShopee
+                            ? active
+                              ? "bg-white"
+                              : "bg-orange-500"
+                            : active
+                              ? "bg-white"
+                              : "bg-slate-900"
+                        }`}
+                      />
+                      <span>
+                        {shop.name} ({count})
+                      </span>
                     </button>
                   );
                 })}

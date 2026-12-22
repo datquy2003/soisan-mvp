@@ -39,6 +39,7 @@ import { formatVnd } from "@/lib/reconcile/engine";
 import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
 import type { MultiFileGuardState } from "@/lib/navigation/unsaved-guard";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
+import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 
 export type MultiFileMode = "merge" | "batch";
 
@@ -882,24 +883,19 @@ export function MultiFileWorkbench({
                   <Store className="h-3.5 w-3.5 text-slate-500" />
                   Gian hàng đích (tự nạp giá vốn SKU)
                 </label>
-                <select
-                  value={selectedShopId}
+                <ShopSelectorDropdown
+                  shops={shops}
+                  selectedShopId={selectedShopId}
                   disabled={processing}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
+                  onSelect={(nextId) => {
                     setSelectedShopId(nextId);
                     const found = shops.find((s) => s.id === nextId);
                     if (found) setPlatform(found.platform);
                   }}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
-                >
-                  <option value="">Dùng chung (Chưa gắn gian hàng)</option>
-                  {shops.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      [{s.platform === "shopee" ? "Shopee" : "TikTok"}] {s.name}
-                    </option>
-                  ))}
-                </select>
+                  emptyLabel="Dùng chung (Chưa gắn gian hàng)"
+                  ariaLabel="Gian hàng đích khi gộp file"
+                  fullWidth
+                />
               </div>
 
               <div>

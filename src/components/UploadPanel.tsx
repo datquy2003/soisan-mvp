@@ -19,6 +19,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
+import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 
@@ -175,6 +176,7 @@ export function UploadPanel({
                   </button>
                   {shops.map((s) => {
                     const active = selectedShopId === s.id;
+                    const isShopee = s.platform === "shopee";
                     return (
                       <button
                         key={s.id}
@@ -182,17 +184,23 @@ export function UploadPanel({
                         onClick={() => onSelectShopId(s.id)}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                           active
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                            ? isShopee
+                              ? "border-orange-600 bg-orange-600 text-white"
+                              : "border-slate-900 bg-slate-900 text-white"
+                            : isShopee
+                              ? "border-orange-200 bg-orange-50/70 text-orange-800 hover:border-orange-300 hover:bg-orange-100/70"
+                              : "border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50"
                         }`}
                       >
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            s.platform === "shopee"
-                              ? "bg-orange-500"
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            isShopee
+                              ? active
+                                ? "bg-white"
+                                : "bg-orange-500"
                               : active
                                 ? "bg-white"
-                                : "bg-slate-800"
+                                : "bg-slate-900"
                           }`}
                         />
                         <span>{s.name}</span>
@@ -201,19 +209,14 @@ export function UploadPanel({
                   })}
                 </div>
               ) : (
-                <select
-                  value={selectedShopId}
-                  onChange={(e) => onSelectShopId(e.target.value)}
-                  aria-label="Chọn gian hàng đối soát"
-                  className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
-                >
-                  <option value="">Dùng chung (Chưa chọn gian hàng)</option>
-                  {shops.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      [{s.platform === "shopee" ? "Shopee" : "TikTok"}] {s.name}
-                    </option>
-                  ))}
-                </select>
+                <ShopSelectorDropdown
+                  shops={shops}
+                  selectedShopId={selectedShopId}
+                  onSelect={onSelectShopId}
+                  emptyLabel="Dùng chung (Chưa chọn gian hàng)"
+                  ariaLabel="Chọn gian hàng đối soát"
+                  compact
+                />
               )}
             </div>
 
