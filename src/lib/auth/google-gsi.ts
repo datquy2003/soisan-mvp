@@ -8,6 +8,17 @@ export interface GoogleNoncePair {
   hashedNonce: string;
 }
 
+export interface GsiButtonRenderOptions {
+  type: "standard";
+  theme: "outline" | "filled_black";
+  size: "large" | "medium";
+  text: "signin" | "signup_with" | "continue_with";
+  shape: "rectangular";
+  logo_alignment: "center";
+  width: number;
+  locale: "vi";
+}
+
 /**
  * Validates and normalizes a public Google OAuth Web Client ID.
  * Returns null if missing, placeholder, or malformed.
@@ -24,14 +35,43 @@ export function resolveGoogleClientId(
 
 /**
  * Computes a safe pixel width for Google's renderButton iframe (GIS accepts 200..400px).
- * Prevents horizontal overflow on narrow mobile screens (e.g. Samsung S22 360px).
+ * Subtracts Google's ~20px outer iframe shadow/margin padding so the rendered iframe
+ * never clips inside narrow mobile containers (e.g. Samsung S22 360px, iPhone 14 390px).
  */
 export function computeGsiButtonWidth(containerWidth: number): number {
   if (!Number.isFinite(containerWidth) || containerWidth <= 0) {
-    return 280;
+    return 260;
   }
-  const rounded = Math.floor(containerWidth);
-  return Math.max(200, Math.min(400, rounded));
+  const innerBudget = Math.floor(containerWidth) - 20;
+  return Math.max(200, Math.min(360, innerBudget));
+}
+
+/**
+ * Builds responsive, theme-aware Google Identity Services renderButton options.
+ * On narrow mobile containers (< 340px), uses the compact medium "signin" label
+ * so Vietnamese button text + Google G icon never clip in Light or Dark Mode.
+ */
+export function buildGsiRenderOptions(
+  containerWidth: number,
+  mode: "login" | "signup",
+  isDark: boolean
+): GsiButtonRenderOptions {
+  const isCompact = !Number.isFinite(containerWidth) || containerWidth < 340;
+  const width = computeGsiButtonWidth(containerWidth);
+  return {
+    type: "standard",
+    theme: isDark ? "filled_black" : "outline",
+    size: isCompact ? "medium" : "large",
+    text: isCompact
+      ? "signin"
+      : mode === "signup"
+        ? "signup_with"
+        : "continue_with",
+    shape: "rectangular",
+    logo_alignment: "center",
+    width,
+    locale: "vi",
+  };
 }
 
 function bytesToHex(bytes: Uint8Array): string {

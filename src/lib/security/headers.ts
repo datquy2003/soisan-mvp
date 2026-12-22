@@ -37,6 +37,7 @@ export function buildContentSecurityPolicy(
     "https://*.supabase.co",
     "wss://*.supabase.co",
     "https://accounts.google.com/gsi/",
+    "https://cloudflareinsights.com",
   ]);
   const formOrigins = new Set<string>([
     "'self'",
@@ -54,8 +55,8 @@ export function buildContentSecurityPolicy(
   const directives = [
     "default-src 'self'",
     isProd
-      ? "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client",
+      ? "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com",
     "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",

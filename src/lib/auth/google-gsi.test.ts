@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildGsiRenderOptions,
   computeGsiButtonWidth,
   createGoogleNoncePair,
   generateRawNonce,
@@ -28,16 +29,30 @@ describe("google-gsi helpers", () => {
     ).toBeNull();
   });
 
-  it("clamps GSI button pixel width safely between 200 and 400 to prevent mobile overflow", () => {
-    // Samsung Galaxy S22 (360px screen -> ~272px card inner width)
-    expect(computeGsiButtonWidth(272)).toBe(272);
+  it("clamps GSI button pixel width with 20px iframe margin budget to prevent mobile overflow", () => {
+    // Samsung Galaxy S22 (360px screen -> ~280px card inner width -> 260px button width)
+    expect(computeGsiButtonWidth(280)).toBe(260);
     // Very narrow fallback
     expect(computeGsiButtonWidth(150)).toBe(200);
     // Desktop wide container
-    expect(computeGsiButtonWidth(520)).toBe(400);
+    expect(computeGsiButtonWidth(520)).toBe(360);
     // Invalid / zero measurements
-    expect(computeGsiButtonWidth(0)).toBe(280);
-    expect(computeGsiButtonWidth(Number.NaN)).toBe(280);
+    expect(computeGsiButtonWidth(0)).toBe(260);
+    expect(computeGsiButtonWidth(Number.NaN)).toBe(260);
+  });
+
+  it("uses compact medium signin button on narrow mobile screens (<340px) and large buttons on wide screens", () => {
+    const s22Dark = buildGsiRenderOptions(280, "login", true);
+    expect(s22Dark.size).toBe("medium");
+    expect(s22Dark.text).toBe("signin");
+    expect(s22Dark.theme).toBe("filled_black");
+    expect(s22Dark.width).toBe(260);
+
+    const desktopLight = buildGsiRenderOptions(360, "signup", false);
+    expect(desktopLight.size).toBe("large");
+    expect(desktopLight.text).toBe("signup_with");
+    expect(desktopLight.theme).toBe("outline");
+    expect(desktopLight.width).toBe(340);
   });
 
   it("generates cryptographically random SHA-256 hex nonce pairs matching Supabase signInWithIdToken", async () => {

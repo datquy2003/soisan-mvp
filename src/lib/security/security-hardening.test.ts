@@ -60,6 +60,7 @@ describe("HTTP Security Headers & CSP", () => {
     const csp = map.get("Content-Security-Policy") ?? "";
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("https://accounts.google.com/gsi/client");
+    expect(csp).toContain("https://static.cloudflareinsights.com");
     expect(csp).toContain("frame-src 'self' https://accounts.google.com/gsi/");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");

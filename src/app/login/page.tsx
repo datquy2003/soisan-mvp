@@ -452,8 +452,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <AppHeader />
-      <main className="mx-auto max-w-md px-4 py-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xs">
+      <main className="mx-auto max-w-md px-3 py-10 sm:px-4 sm:py-12">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
           <div className="mb-6 text-center">
             {mode === "forgot" ? (
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
