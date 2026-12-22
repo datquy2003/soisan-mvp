@@ -6,6 +6,7 @@ import {
   type SupportReportStatus,
   VALID_SUPPORT_STATUSES,
 } from "@/lib/profile/validation";
+import { isMissingSeenColumnsError } from "@/lib/support/server-read-state";
 
 export async function PATCH(
   request: Request,
@@ -38,8 +39,10 @@ export async function PATCH(
     );
   }
 
+  const nowIso = new Date().toISOString();
   const updateFields: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
+    admin_seen_at: nowIso,
   };
 
   if (body.status !== undefined) {
@@ -61,15 +64,33 @@ export async function PATCH(
       );
     }
     updateFields.admin_reply = trimmedReply || null;
-    updateFields.replied_at = trimmedReply ? new Date().toISOString() : null;
+    updateFields.replied_at = trimmedReply ? nowIso : null;
+    // Reset user's read marker whenever Admin sends a new/updated reply so badge lights up again
+    if (trimmedReply) {
+      updateFields.user_seen_reply_at = null;
+    }
   }
 
-  const { data, error } = await guard.admin
+  let { data, error } = await guard.admin
     .from("support_reports")
     .update(updateFields)
     .eq("id", reportId)
     .select("*")
     .single();
+
+  if (error && isMissingSeenColumnsError(error)) {
+    const fallbackFields = { ...updateFields };
+    delete fallbackFields.admin_seen_at;
+    delete fallbackFields.user_seen_reply_at;
+    const retry = await guard.admin
+      .from("support_reports")
+      .update(fallbackFields)
+      .eq("id", reportId)
+      .select("*")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     if (error) {

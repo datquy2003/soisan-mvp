@@ -7,6 +7,10 @@ import {
   createBoundedRateLimiter,
   rejectCrossOriginRequest,
 } from "@/lib/security/request-guards";
+import {
+  readUserInboxSeenMeta,
+  resolveEffectiveSeenTimestamp,
+} from "@/lib/support/server-read-state";
 import type { SupportReportRecord } from "@/lib/db/types";
 
 // Bounded per-user anti-spam limit: max 5 reports per 15 minutes (paired with DB check below)
@@ -15,7 +19,10 @@ const userReportLimiter = createBoundedRateLimiter({
   windowMs: 15 * 60_000,
 });
 
-function mapReportRow(row: Record<string, unknown>): SupportReportRecord {
+function mapReportRow(
+  row: Record<string, unknown>,
+  fallbackUserSeenAt?: string
+): SupportReportRecord {
   return {
     id: String(row.id),
     userId: String(row.user_id),
@@ -30,6 +37,10 @@ function mapReportRow(row: Record<string, unknown>): SupportReportRecord {
     status: (row.status as SupportReportRecord["status"]) ?? "open",
     adminReply: (row.admin_reply as string | null) ?? null,
     repliedAt: (row.replied_at as string | null) ?? null,
+    userSeenReplyAt: resolveEffectiveSeenTimestamp(
+      row.user_seen_reply_at,
+      fallbackUserSeenAt
+    ),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at ?? row.created_at),
   };
@@ -74,10 +85,19 @@ export async function GET() {
     );
   }
 
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const hasNativeSeenCol =
+    rows.length === 0 || Object.prototype.hasOwnProperty.call(rows[0], "user_seen_reply_at");
+  const admin = !hasNativeSeenCol ? getSupabaseAdminClient() : null;
+  const fallbackMeta =
+    admin && !hasNativeSeenCol
+      ? await readUserInboxSeenMeta(admin, user.id)
+      : {};
+
   return NextResponse.json({
     ok: true,
-    reports: (data ?? []).map((r) =>
-      mapReportRow(r as Record<string, unknown>)
+    reports: rows.map((r) =>
+      mapReportRow(r, fallbackMeta.userRepliesSeen?.[String(r.id)])
     ),
   });
 }

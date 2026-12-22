@@ -20,6 +20,7 @@ import type { PlanTier, SupportReportRecord } from "@/lib/db/types";
 import {
   deleteAdminSupportReport,
   fetchAdminSupportReports,
+  markAdminSupportReportsSeenInDb,
   peekCachedAdminReports,
   peekCachedAdminSnapshot,
   peekCachedProfile,
@@ -102,8 +103,15 @@ export function AdminSupportReportsTab({
   const syncInboxSeenAndCounts = useCallback(
     (list: SupportReportRecord[], markVisibleOpenAsSeen: boolean) => {
       const openIds = list.filter((r) => r.status === "open").map((r) => r.id);
+      const unreadOpenIdsInDb = list
+        .filter((r) => r.status === "open" && !r.adminSeenAt)
+        .map((r) => r.id);
+
       if (markVisibleOpenAsSeen && openIds.length > 0) {
         markAdminReportsSeen(adminUserId, openIds);
+        if (unreadOpenIdsInDb.length > 0) {
+          void markAdminSupportReportsSeenInDb(unreadOpenIdsInDb);
+        }
       }
 
       const seenNow = getSeenAdminReportIds(adminUserId);
@@ -116,8 +124,10 @@ export function AdminSupportReportsTab({
           stats: {
             ...adminSnap.stats,
             openReportsCount: counts.totalOpen,
+            unreadOpenReportsCount: counts.unreadOpen,
             inProgressReportsCount: counts.inProgress,
             openReportIds: openIds,
+            unreadOpenReportIds: markVisibleOpenAsSeen ? [] : unreadOpenIdsInDb,
           },
         });
       }

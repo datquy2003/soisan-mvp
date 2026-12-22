@@ -31,10 +31,15 @@ import {
   fetchProfilePageData,
   getCurrentProfile,
   getStorageMode,
+  markMySupportRepliesSeenInDb,
   peekCachedProfile,
   peekCachedProfileDetails,
   setCachedProfile,
 } from "@/lib/db/audit-service";
+import {
+  isUserReplyUnread,
+  markUserRepliesSeen,
+} from "@/lib/support/inbox-helpers";
 import type { SupportReportRecord, UserProfile } from "@/lib/db/types";
 import {
   getInitials,
@@ -153,6 +158,7 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [sendingResetLink, setSendingResetLink] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
@@ -182,8 +188,17 @@ export default function ProfilePage() {
         migrationPending?: boolean;
       };
       if (data.ok) {
-        setReports(data.reports ?? []);
+        const list = data.reports ?? [];
+        setReports(list);
         setReportsMigrationPending(Boolean(data.migrationPending));
+        const uid = peekCachedProfile()?.id ?? profile?.id;
+        if (uid && list.length > 0) {
+          const hasUnread = list.some((r) => isUserReplyUnread(r));
+          markUserRepliesSeen(uid, list);
+          if (hasUnread) {
+            void markMySupportRepliesSeenInDb();
+          }
+        }
       }
     } catch {
       // Ignore transient error
@@ -377,6 +392,37 @@ export default function ProfilePage() {
     }
   };
 
+  const handleSendResetEmailFromProfile = async () => {
+    if (!profile?.email || sendingResetLink) return;
+    setPwError(null);
+    setPwSuccess(null);
+    setSendingResetLink(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: profile.email }),
+      });
+      const payload = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !payload.ok) {
+        throw new Error(
+          payload.error ?? "Không thể gửi email đặt lại mật khẩu lúc này."
+        );
+      }
+      setPwSuccess(
+        `Đã gửi link đặt lại mật khẩu tới ${profile.email}! Hãy kiểm tra hộp thư Gmail (gồm cả mục Spam) và bấm liên kết để đặt mật khẩu mới.`
+      );
+    } catch (err) {
+      setPwError(
+        err instanceof Error
+          ? err.message
+          : "Không thể gửi email đặt lại mật khẩu."
+      );
+    } finally {
+      setSendingResetLink(false);
+    }
+  };
+
   const shopeePreview = sanitizeShopUrl(shopeeUrl, "Link Shopee");
   const tiktokPreview = sanitizeShopUrl(tiktokUrl, "Link TikTok Shop");
 
@@ -395,7 +441,7 @@ export default function ProfilePage() {
     <div className="min-h-screen bg-slate-50 pb-16">
       <AppHeader />
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 pt-6 sm:px-6">
+      <main className="mx-auto min-h-[680px] max-w-4xl space-y-6 px-4 pt-6 sm:px-6">
         {/* Top Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -872,13 +918,17 @@ export default function ProfilePage() {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2">
-              <Link
-                href="/login"
-                className="text-xs font-semibold text-indigo-600 hover:underline"
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                disabled={sendingResetLink}
+                onClick={() => void handleSendResetEmailFromProfile()}
+                className="text-xs font-semibold text-indigo-600 hover:underline disabled:opacity-50"
               >
-                Quên mật khẩu hiện tại?
-              </Link>
+                {sendingResetLink
+                  ? "Đang gửi email khôi phục..."
+                  : "Quên mật khẩu hiện tại? Gửi link về Gmail"}
+              </button>
               <button
                 type="submit"
                 disabled={savingPassword}

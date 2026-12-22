@@ -37,6 +37,8 @@ import {
 } from "@/lib/db/shop-helpers";
 import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
+import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
+import type { UnreadSupportSummary } from "@/lib/support/inbox-helpers";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
 const LOCAL_SESSIONS_KEY = "soisan_local_sessions_v1";
@@ -47,7 +49,7 @@ const LOCAL_PROFILE_KEY = "soisan_local_profile_v1";
 // ============================================================================
 // Lightweight SWR In-Memory Cache & In-Flight Request Deduplicator (0ms Tab Switch!)
 // ============================================================================
-const CACHE_FRESH_TTL_MS = 15_000;
+const CACHE_FRESH_TTL_MS = 30_000;
 
 interface CacheEntry<T> {
   value: T;
@@ -70,6 +72,9 @@ export interface AdminUserRow {
   id: string;
   email: string;
   fullName: string;
+  phone: string;
+  shopeeUrl: string;
+  tiktokUrl: string;
   role: "user" | "superadmin";
   isBanned: boolean;
   isEmailVerified: boolean;
@@ -94,8 +99,10 @@ export interface AdminStats {
   bannedUsers: number;
   unverifiedUsers: number;
   openReportsCount?: number;
+  unreadOpenReportsCount?: number;
   inProgressReportsCount?: number;
   openReportIds?: string[];
+  unreadOpenReportIds?: string[];
   totalSessions: number;
   totalGmv: number;
   totalLeakCaught: number;
@@ -135,6 +142,7 @@ let billingCtxCache: CacheEntry<BillingPricingContext> | null = null;
 let adminSnapshotCache: CacheEntry<AdminDashboardSnapshot> | null = null;
 let adminReportsCache: CacheEntry<AdminReportsSnapshot> | null = null;
 let myReportsCache: CacheEntry<SupportReportRecord[]> | null = null;
+let supportUnreadCache: CacheEntry<UnreadSupportSummary> | null = null;
 let recoveredStatsCache: CacheEntry<RecoveredTicketStats> | null = null;
 const shopSessionsCache = new Map<string, CacheEntry<AuditSessionRecord[]>>();
 const shopSkuRowsCache = new Map<string, CacheEntry<ShopSkuCostRow[]>>();
@@ -173,6 +181,7 @@ export function invalidateAllClientCaches(): void {
   adminSnapshotCache = null;
   adminReportsCache = null;
   myReportsCache = null;
+  supportUnreadCache = null;
   recoveredStatsCache = null;
   shopSessionsCache.clear();
   shopSkuRowsCache.clear();
@@ -308,6 +317,92 @@ export async function fetchAdminSupportReports(opts?: {
     adminReportsCache = { value: snap, fetchedAt: Date.now() };
     return snap;
   });
+}
+
+export function peekCachedSupportUnread(): UnreadSupportSummary | null {
+  return supportUnreadCache?.value ?? null;
+}
+
+export async function fetchSupportUnreadSummary(opts?: {
+  forceRefresh?: boolean;
+}): Promise<UnreadSupportSummary> {
+  const empty: UnreadSupportSummary = {
+    userUnreadReplies: 0,
+    adminUnreadOpen: 0,
+    adminInProgress: 0,
+  };
+  if (!isSupabaseConfigured()) return empty;
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "guest" || tabStatus === "expired") return empty;
+
+  if (
+    !opts?.forceRefresh &&
+    supportUnreadCache &&
+    isFresh(supportUnreadCache, 45_000)
+  ) {
+    return supportUnreadCache.value;
+  }
+
+  return dedupeRequest("fetchSupportUnreadSummary", async () => {
+    const res = await fetch("/api/support-reports/unread-count", {
+      cache: "no-store",
+    });
+    if (!res.ok) return supportUnreadCache?.value ?? empty;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      userUnreadReplies?: number;
+      adminUnreadOpen?: number;
+      adminInProgress?: number;
+    };
+    if (!data.ok) return supportUnreadCache?.value ?? empty;
+    const summary: UnreadSupportSummary = {
+      userUnreadReplies: Number(data.userUnreadReplies ?? 0),
+      adminUnreadOpen: Number(data.adminUnreadOpen ?? 0),
+      adminInProgress: Number(data.adminInProgress ?? 0),
+    };
+    supportUnreadCache = { value: summary, fetchedAt: Date.now() };
+    return summary;
+  });
+}
+
+export async function markMySupportRepliesSeenInDb(): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  if (supportUnreadCache?.value) {
+    supportUnreadCache = {
+      value: { ...supportUnreadCache.value, userUnreadReplies: 0 },
+      fetchedAt: Date.now(),
+    };
+  }
+  try {
+    await fetch("/api/support-reports/mark-seen", {
+      method: "POST",
+      cache: "no-store",
+    });
+  } catch {
+    // Non-fatal network hiccup; local optimistic state already cleared
+  }
+}
+
+export async function markAdminSupportReportsSeenInDb(
+  reportIds?: string[]
+): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  if (supportUnreadCache?.value) {
+    supportUnreadCache = {
+      value: { ...supportUnreadCache.value, adminUnreadOpen: 0 },
+      fetchedAt: Date.now(),
+    };
+  }
+  try {
+    await fetch("/api/admin/reports/mark-seen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reportIds }),
+      cache: "no-store",
+    });
+  } catch {
+    // Non-fatal network hiccup; local optimistic state already cleared
+  }
 }
 
 export function peekCachedMyReports(): SupportReportRecord[] | null {
@@ -613,40 +708,59 @@ export async function getCurrentProfile(opts?: {
       return null;
     }
 
-    const { data } = await supabase
+    const { data, error: profErr } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
-      .single();
+      .maybeSingle();
 
     const oauthAvatar =
       (user.user_metadata?.avatar_url as string | undefined) ??
       (user.user_metadata?.picture as string | undefined) ??
       null;
+    const avatarRemovedFlag = Boolean(user.user_metadata?.avatar_removed);
 
     if (!data) {
-      const fallback: UserProfile = {
-        id: user.id,
-        email: user.email ?? "",
-        fullName:
-          (user.user_metadata?.full_name as string | undefined) ??
-          (user.email?.split("@")[0] || "Chủ Shop"),
-        avatarUrl: oauthAvatar,
-        phone: "",
-        shopeeUrl: "",
-        tiktokUrl: "",
-        role: "user",
-        isBanned: false,
-        planTier: "free",
-        monthlyOrderLimit: PLANS.free.monthlyOrderLimit,
-        agencyBrandName: "",
-        planStartedAt: null,
-        planExpiresAt: null,
-        hasUsedFirstMonthPromo: false,
-        createdAt: user.created_at,
-      };
-      profileCache = { value: fallback, fetchedAt: Date.now() };
-      return fallback;
+      // Confirm with Supabase Auth server whether this account was deleted by Admin
+      const {
+        data: { user: liveUser },
+        error: liveAuthErr,
+      } = await supabase.auth.getUser();
+
+      if (liveAuthErr || !liveUser) {
+        await signOutUser({ broadcast: true });
+        if (typeof window !== "undefined") {
+          const curPath = window.location.pathname || "/";
+          if (curPath !== "/login") {
+            window.location.replace("/login?reason=account_removed");
+          }
+        }
+        return null;
+      }
+
+      // Authenticated user exists in Auth but profile row is missing (deleted or unprovisioned)
+      if (!profErr) {
+        await signOutUser({ broadcast: true });
+        if (typeof window !== "undefined") {
+          const curPath = window.location.pathname || "/";
+          if (curPath !== "/login") {
+            window.location.replace("/login?reason=account_removed");
+          }
+        }
+        return null;
+      }
+
+      // Transient network/RLS error — avoid crashing UI, do not fabricate elevated access
+      return profileCache?.value ?? null;
+    }
+
+    if (data.is_banned) {
+      if (
+        typeof window !== "undefined" &&
+        !window.location.pathname.startsWith("/banned")
+      ) {
+        window.location.replace("/banned");
+      }
     }
 
     const evalCloud = evaluatePlanExpiry({
@@ -666,8 +780,11 @@ export async function getCurrentProfile(opts?: {
       id: data.id,
       email: data.email,
       fullName: data.full_name ?? data.email.split("@")[0],
-      avatarUrl:
-        (data.avatar_url as string | null | undefined) ?? oauthAvatar,
+      avatarUrl: resolveEffectiveAvatarUrl({
+        profileAvatarUrl: data.avatar_url as string | null | undefined,
+        oauthAvatarUrl: oauthAvatar,
+        avatarRemovedFlag,
+      }),
       phone: (data.phone as string | null | undefined) ?? "",
       shopeeUrl: (data.shopee_url as string | null | undefined) ?? "",
       tiktokUrl: (data.tiktok_url as string | null | undefined) ?? "",

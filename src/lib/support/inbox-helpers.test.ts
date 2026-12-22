@@ -228,4 +228,52 @@ describe("inbox-helpers", () => {
       inProgress: 0,
     });
   });
+
+  it("respects DB-persisted userSeenReplyAt & adminSeenAt even after localStorage is wiped on logout/login", () => {
+    // Empty localStorage (simulates fresh session after signOutUser() wiped all soisan_* keys)
+    const seenInDbReply = makeReport({
+      id: "rep-db-1",
+      status: "resolved",
+      adminReply: "Đã kiểm tra xong cho bạn.",
+      repliedAt: "2026-12-22T10:00:00.000Z",
+      userSeenReplyAt: "2026-12-22T10:05:00.000Z",
+    });
+    expect(countUnreadUserReplies("u1", [seenInDbReply])).toBe(0);
+
+    // If Admin later sends a newer reply (repliedAt > userSeenReplyAt), badge reappears!
+    const newerReplyAfterSeen = makeReport({
+      ...seenInDbReply,
+      adminReply: "Cập nhật thêm bước xử lý mới.",
+      repliedAt: "2026-12-22T12:00:00.000Z",
+    });
+    expect(countUnreadUserReplies("u1", [newerReplyAfterSeen])).toBe(1);
+
+    // Admin seen state stored in DB `adminSeenAt` stays 0 unread even with empty localStorage
+    const adminReports = [
+      makeReport({
+        id: "open-seen-db",
+        status: "open",
+        adminSeenAt: "2026-12-22T10:01:00.000Z",
+      }),
+      makeReport({
+        id: "open-unread-db",
+        status: "open",
+        adminSeenAt: null,
+      }),
+    ];
+    expect(computeAdminInboxCounts(adminReports, new Set())).toEqual({
+      totalOpen: 2,
+      unreadOpen: 1,
+      inProgress: 0,
+    });
+    expect(
+      resolveAdminBadgeCountsFromStats("admin-fresh-login", {
+        openReportIds: ["open-seen-db", "open-unread-db"],
+        unreadOpenReportIds: ["open-unread-db"],
+        openReportsCount: 2,
+        unreadOpenReportsCount: 1,
+        inProgressReportsCount: 0,
+      })
+    ).toEqual({ unreadOpen: 1, inProgress: 0 });
+  });
 });

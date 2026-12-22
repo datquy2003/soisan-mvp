@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
 import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
+import {
+  readUserInboxSeenMeta,
+  resolveEffectiveSeenTimestamp,
+} from "@/lib/support/server-read-state";
 import type { SupportReportRecord } from "@/lib/db/types";
 
 export async function GET() {
   const guard = await requireSuperadmin();
   if (!guard.ok) return guard.response;
 
-  const { admin } = guard;
+  const { admin, currentUserId } = guard;
 
   const reportsRes = await admin
     .from("support_reports")
@@ -61,10 +65,19 @@ export async function GET() {
     }
   }
 
-  const reports: SupportReportRecord[] = (reportsRes.data ?? []).map((row) => {
-    const contact = contactById.get(row.user_id);
+  const rawRows = (reportsRes.data ?? []) as Array<Record<string, unknown>>;
+  const hasNativeAdminSeenCol =
+    rawRows.length === 0 ||
+    Object.prototype.hasOwnProperty.call(rawRows[0], "admin_seen_at");
+  const fallbackMeta = !hasNativeAdminSeenCol
+    ? await readUserInboxSeenMeta(admin, currentUserId)
+    : {};
+
+  const reports: SupportReportRecord[] = rawRows.map((row) => {
+    const id = String(row.id);
+    const contact = contactById.get(String(row.user_id));
     return {
-      id: String(row.id),
+      id,
       userId: String(row.user_id),
       userEmail: String(row.user_email ?? ""),
       userName: String(row.user_name ?? ""),
@@ -79,6 +92,10 @@ export async function GET() {
       status: (row.status as SupportReportRecord["status"]) ?? "open",
       adminReply: (row.admin_reply as string | null) ?? null,
       repliedAt: (row.replied_at as string | null) ?? null,
+      adminSeenAt: resolveEffectiveSeenTimestamp(
+        row.admin_seen_at,
+        fallbackMeta.adminReportsSeen?.[id]
+      ),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at ?? row.created_at),
     };

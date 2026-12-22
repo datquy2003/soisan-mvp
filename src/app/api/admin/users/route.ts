@@ -8,6 +8,11 @@ import {
   fetchAllSupabasePages,
   type RawAdminProfileRow,
 } from "@/lib/db/pagination-helpers";
+import {
+  isMissingSeenColumnsError,
+  readUserInboxSeenMeta,
+  resolveEffectiveSeenTimestamp,
+} from "@/lib/support/server-read-state";
 
 export async function GET() {
   const guard = await requireSuperadmin();
@@ -27,7 +32,7 @@ export async function GET() {
       admin
         .from("profiles")
         .select(
-          "id, email, full_name, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
+          "id, email, full_name, phone, shopee_url, tiktok_url, role, is_banned, plan_tier, monthly_order_limit, agency_brand_name, plan_started_at, plan_expires_at, has_used_first_month_promo, created_at"
         )
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
@@ -62,15 +67,48 @@ export async function GET() {
     fetchAllAuthUsers((page, perPage) =>
       admin.auth.admin.listUsers({ page, perPage })
     ),
-    fetchAllSupabasePages<{ id: string; status: string }>((from, to) =>
+    fetchAllSupabasePages<{
+      id: string;
+      status: string;
+      admin_seen_at?: string | null;
+    }>((from, to) =>
       admin
         .from("support_reports")
-        .select("id, status")
+        .select("id, status, admin_seen_at")
         .in("status", ["open", "in_progress"])
         .order("id", { ascending: true })
         .range(from, to)
     ),
   ]);
+
+  let activeReportsData: Array<{
+    id: string;
+    status: string;
+    admin_seen_at?: string | null;
+  }> = openReportsRes.error ? [] : openReportsRes.data;
+
+  if (openReportsRes.error && isMissingSeenColumnsError(openReportsRes.error)) {
+    const [fallbackReportsRes, fallbackMeta] = await Promise.all([
+      fetchAllSupabasePages<{ id: string; status: string }>((from, to) =>
+        admin
+          .from("support_reports")
+          .select("id, status")
+          .in("status", ["open", "in_progress"])
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
+      readUserInboxSeenMeta(admin, currentUserId),
+    ]);
+    activeReportsData = (fallbackReportsRes.error ? [] : fallbackReportsRes.data).map(
+      (r) => ({
+        ...r,
+        admin_seen_at: resolveEffectiveSeenTimestamp(
+          null,
+          fallbackMeta.adminReportsSeen?.[String(r.id)]
+        ),
+      })
+    );
+  }
 
   if (profilesRes.error) {
     console.error("[api/admin/users GET] query error:", profilesRes.error.message);
@@ -87,7 +125,7 @@ export async function GET() {
     sessions: sessionsRes.error ? [] : sessionsRes.data,
     subscriptions: subsRes.error ? [] : subsRes.data,
     authUsers: authUsersRes.error ? [] : authUsersRes.users,
-    activeReports: openReportsRes.error ? [] : openReportsRes.data,
+    activeReports: activeReportsData,
     currentUserId,
     now,
   });

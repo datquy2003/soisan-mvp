@@ -1,4 +1,5 @@
 import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
+import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
 import type { PlanTier } from "@/lib/db/types";
 
 export const DEFAULT_POSTGREST_PAGE_SIZE = 1000;
@@ -121,6 +122,9 @@ export interface RawAdminProfileRow {
   id: string;
   email: string;
   full_name: string | null;
+  phone?: string | null;
+  shopee_url?: string | null;
+  tiktok_url?: string | null;
   role: string | null;
   is_banned: boolean | null;
   plan_tier: string | null;
@@ -145,6 +149,9 @@ export interface AggregatedAdminUser {
   id: string;
   email: string;
   fullName: string;
+  phone: string;
+  shopeeUrl: string;
+  tiktokUrl: string;
   role: "user" | "superadmin";
   isBanned: boolean;
   isEmailVerified: boolean;
@@ -172,8 +179,10 @@ export interface AggregatedAdminOverview {
     bannedUsers: number;
     unverifiedUsers: number;
     openReportsCount: number;
+    unreadOpenReportsCount: number;
     inProgressReportsCount: number;
     openReportIds: string[];
+    unreadOpenReportIds: string[];
     totalSessions: number;
     totalGmv: number;
     totalLeakCaught: number;
@@ -195,7 +204,11 @@ export function aggregateAdminOverview(params: {
   }>;
   subscriptions: Array<{ amount_vnd: number | string | null }>;
   authUsers: RawAuthUserLike[];
-  activeReports: Array<{ id: string | number; status: string }>;
+  activeReports: Array<{
+    id: string | number;
+    status: string;
+    admin_seen_at?: string | null;
+  }>;
   currentUserId: string;
   now?: Date;
 }): AggregatedAdminOverview {
@@ -271,6 +284,9 @@ export function aggregateAdminOverview(params: {
       id: p.id,
       email: p.email,
       fullName: p.full_name ?? p.email.split("@")[0],
+      phone: (p.phone ?? "").trim(),
+      shopeeUrl: toSafeExternalHttpUrl(p.shopee_url ?? ""),
+      tiktokUrl: toSafeExternalHttpUrl(p.tiktok_url ?? ""),
       role,
       isBanned,
       isEmailVerified,
@@ -301,10 +317,15 @@ export function aggregateAdminOverview(params: {
   }
 
   const openReportIds: string[] = [];
+  const unreadOpenReportIds: string[] = [];
   let inProgressReportsCount = 0;
   for (const row of params.activeReports) {
     if (row.status === "open") {
-      openReportIds.push(String(row.id));
+      const id = String(row.id);
+      openReportIds.push(id);
+      if (!row.admin_seen_at) {
+        unreadOpenReportIds.push(id);
+      }
     } else if (row.status === "in_progress") {
       inProgressReportsCount += 1;
     }
@@ -320,8 +341,10 @@ export function aggregateAdminOverview(params: {
       bannedUsers,
       unverifiedUsers,
       openReportsCount: openReportIds.length,
+      unreadOpenReportsCount: unreadOpenReportIds.length,
       inProgressReportsCount,
       openReportIds,
+      unreadOpenReportIds,
       totalSessions: params.sessions.length,
       totalGmv,
       totalLeakCaught,

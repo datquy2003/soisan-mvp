@@ -50,6 +50,8 @@ export interface SupportReportRecord {
   status: SupportReportStatus;
   adminReply: string | null;
   repliedAt: string | null;
+  adminSeenAt?: string | null;
+  userSeenReplyAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

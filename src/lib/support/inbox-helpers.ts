@@ -13,6 +13,12 @@ export interface SupportBadgeEventDetail {
   userUnreadReplies?: number;
 }
 
+export interface UnreadSupportSummary {
+  userUnreadReplies: number;
+  adminUnreadOpen: number;
+  adminInProgress: number;
+}
+
 export interface AdminQuickReplyTemplate {
   id: string;
   label: string;
@@ -61,8 +67,50 @@ export interface AdminInboxCounts {
   inProgress: number;
 }
 
+/**
+ * Pure check for whether an Admin report is still unread.
+ * Authoritative DB `adminSeenAt` takes precedence; local `seenOpenIds` acts as
+ * instant optimistic fallback before DB refresh completes.
+ */
+export function isAdminReportUnread(
+  report: Pick<SupportReportRecord, "id" | "status" | "adminSeenAt">,
+  seenOpenIds?: ReadonlySet<string>
+): boolean {
+  if (report.status !== "open") return false;
+  if (report.adminSeenAt) return false;
+  if (seenOpenIds && seenOpenIds.has(report.id)) return false;
+  return true;
+}
+
+/**
+ * Pure check for whether a User report has an unread Admin reply.
+ * Compares DB `userSeenReplyAt` against `repliedAt` (or `updatedAt`),
+ * with local `seenReplyKeys` as optimistic cache.
+ */
+export function isUserReplyUnread(
+  report: Pick<
+    SupportReportRecord,
+    "id" | "adminReply" | "repliedAt" | "updatedAt" | "userSeenReplyAt"
+  >,
+  seenReplyKeys?: ReadonlySet<string>
+): boolean {
+  if (!report.adminReply || !report.adminReply.trim()) return false;
+  const replyStamp = report.repliedAt ?? report.updatedAt;
+  if (report.userSeenReplyAt) {
+    const seenMs = Date.parse(report.userSeenReplyAt);
+    const replyMs = Date.parse(replyStamp);
+    if (Number.isFinite(seenMs) && (!Number.isFinite(replyMs) || seenMs >= replyMs)) {
+      return false;
+    }
+  }
+  if (seenReplyKeys && seenReplyKeys.has(buildUserReplySeenKey(report))) {
+    return false;
+  }
+  return true;
+}
+
 export function computeAdminInboxCounts(
-  reports: Pick<SupportReportRecord, "id" | "status">[],
+  reports: Pick<SupportReportRecord, "id" | "status" | "adminSeenAt">[],
   seenOpenIds: ReadonlySet<string>
 ): AdminInboxCounts {
   let totalOpen = 0;
@@ -72,7 +120,7 @@ export function computeAdminInboxCounts(
   for (const r of reports) {
     if (r.status === "open") {
       totalOpen += 1;
-      if (!seenOpenIds.has(r.id)) {
+      if (isAdminReportUnread(r, seenOpenIds)) {
         unreadOpen += 1;
       }
     } else if (r.status === "in_progress") {
@@ -94,8 +142,8 @@ export function sortAdminReports(
   seenOpenIds: ReadonlySet<string> = new Set()
 ): SupportReportRecord[] {
   return [...reports].sort((a, b) => {
-    const aUnread = a.status === "open" && !seenOpenIds.has(a.id) ? 0 : 1;
-    const bUnread = b.status === "open" && !seenOpenIds.has(b.id) ? 0 : 1;
+    const aUnread = isAdminReportUnread(a, seenOpenIds) ? 0 : 1;
+    const bUnread = isAdminReportUnread(b, seenOpenIds) ? 0 : 1;
     if (aUnread !== bUnread) return aUnread - bUnread;
 
     const statusDiff =
@@ -171,12 +219,28 @@ export function resolveAdminBadgeCountsFromStats(
   adminUserId: string | null | undefined,
   stats?: {
     openReportIds?: string[];
+    unreadOpenReportIds?: string[];
     openReportsCount?: number;
+    unreadOpenReportsCount?: number;
     inProgressReportsCount?: number;
   } | null
 ): { unreadOpen: number; inProgress: number } {
   if (!stats) return { unreadOpen: 0, inProgress: 0 };
   const inProgress = stats.inProgressReportsCount ?? 0;
+
+  if (Array.isArray(stats.unreadOpenReportIds)) {
+    const uid = adminUserId && adminUserId.trim() ? adminUserId : "admin";
+    return {
+      unreadOpen: countUnreadAdminReportIds(uid, stats.unreadOpenReportIds),
+      inProgress,
+    };
+  }
+  if (typeof stats.unreadOpenReportsCount === "number") {
+    return {
+      unreadOpen: stats.unreadOpenReportsCount,
+      inProgress,
+    };
+  }
   if (Array.isArray(stats.openReportIds)) {
     const uid = adminUserId && adminUserId.trim() ? adminUserId : "admin";
     return {
@@ -216,15 +280,14 @@ export function countUnreadUserReplies(
   userId: string,
   reports: Pick<
     SupportReportRecord,
-    "id" | "adminReply" | "repliedAt" | "updatedAt"
+    "id" | "adminReply" | "repliedAt" | "updatedAt" | "userSeenReplyAt"
   >[]
 ): number {
   if (!userId || reports.length === 0) return 0;
   const seen = getSeenUserReplyKeys(userId);
   let unread = 0;
   for (const report of reports) {
-    if (!report.adminReply || !report.adminReply.trim()) continue;
-    if (!seen.has(buildUserReplySeenKey(report))) {
+    if (isUserReplyUnread(report, seen)) {
       unread += 1;
     }
   }

@@ -23,10 +23,12 @@ import type { SupportReportRecord, UserProfile } from "@/lib/db/types";
 import {
   fetchMySupportReports,
   invalidateMyReportsCache,
+  markMySupportRepliesSeenInDb,
   peekCachedMyReports,
 } from "@/lib/db/audit-service";
 import {
   countUnreadUserReplies,
+  isUserReplyUnread,
   markUserRepliesSeen,
 } from "@/lib/support/inbox-helpers";
 import { formatExactDateTimeVn } from "@/lib/payments/vietqr";
@@ -99,7 +101,20 @@ export function IssueReportModal({
     if (!open || activeTab !== "mine" || !profile?.id || myReports.length === 0) {
       return;
     }
+    const hasRepliedUnread = myReports.some((r) => isUserReplyUnread(r));
     markUserRepliesSeen(profile.id, myReports);
+    if (hasRepliedUnread) {
+      void markMySupportRepliesSeenInDb().then(() => {
+        const nowIso = new Date().toISOString();
+        setMyReports((prev) =>
+          prev.map((r) =>
+            r.adminReply?.trim()
+              ? { ...r, userSeenReplyAt: nowIso }
+              : r
+          )
+        );
+      });
+    }
   }, [open, activeTab, profile?.id, myReports]);
 
   useEffect(() => {

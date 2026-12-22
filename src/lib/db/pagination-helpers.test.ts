@@ -258,4 +258,54 @@ describe("PostgREST & Admin multi-page pagination helpers", () => {
     expect(res.summary.flaggedOrdersCount).toBeGreaterThan(0);
     expect(elapsedMs).toBeLessThan(2000);
   });
+
+  it("maps user contact info (phone, safe Shopee/TikTok links) and tracks DB-seen admin reports", () => {
+    const overview = aggregateAdminOverview({
+      profiles: [
+        {
+          id: "u-contact",
+          email: "shop@soisan.io.vn",
+          full_name: "Shop Liên Hệ",
+          phone: "0912345678",
+          shopee_url: "https://shopee.vn/myshop",
+          tiktok_url: "javascript:alert(1)",
+          role: "user",
+          is_banned: false,
+          plan_tier: "pro",
+          monthly_order_limit: null,
+          agency_brand_name: "",
+          plan_started_at: "2026-12-01T00:00:00Z",
+          plan_expires_at: "2027-01-01T00:00:00Z",
+          has_used_first_month_promo: true,
+          created_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+      shops: [],
+      sessions: [],
+      subscriptions: [],
+      authUsers: [
+        {
+          id: "u-contact",
+          email_confirmed_at: "2026-12-01T00:00:00Z",
+          app_metadata: { providers: ["email"] },
+        },
+      ],
+      activeReports: [
+        { id: "rep-seen", status: "open", admin_seen_at: "2026-12-20T00:00:00Z" },
+        { id: "rep-unread", status: "open", admin_seen_at: null },
+        { id: "rep-prog", status: "in_progress", admin_seen_at: "2026-12-20T00:00:00Z" },
+      ],
+      currentUserId: "admin-1",
+      now: new Date("2026-12-20T00:00:00Z"),
+    });
+
+    expect(overview.users[0].phone).toBe("0912345678");
+    expect(overview.users[0].shopeeUrl).toBe("https://shopee.vn/myshop");
+    // Unsafe javascript: URL MUST be stripped to ""
+    expect(overview.users[0].tiktokUrl).toBe("");
+    expect(overview.stats.openReportsCount).toBe(2);
+    expect(overview.stats.unreadOpenReportsCount).toBe(1);
+    expect(overview.stats.unreadOpenReportIds).toEqual(["rep-unread"]);
+    expect(overview.stats.inProgressReportsCount).toBe(1);
+  });
 });
