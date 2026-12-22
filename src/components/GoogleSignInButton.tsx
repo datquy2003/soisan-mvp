@@ -156,9 +156,9 @@ export interface GoogleSignInButtonProps {
  * Authenticates directly on the site's custom domain (soisan.io.vn) without
  * redirecting users through <project-ref>.supabase.co.
  *
- * Pre-renders both Light ("outline") and Dark ("filled_black") button variants
- * after a single initialize() call and switches visibility with CSS so toggling
- * Dark Mode never tears down live Google iframes mid-message.
+ * Mounts a single stable visible Google iframe (never display:none, never torn down
+ * on Light/Dark theme toggles or Login/Signup tab switches) so Google's internal
+ * credential_button_library runs with 0 console/runtime errors across all viewports.
  */
 export function GoogleSignInButton({
   mode,
@@ -174,8 +174,7 @@ export function GoogleSignInButton({
   );
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const lightMountRef = useRef<HTMLDivElement | null>(null);
-  const darkMountRef = useRef<HTMLDivElement | null>(null);
+  const gsiMountRef = useRef<HTMLDivElement | null>(null);
   const onCredentialRef = useRef(onCredential);
   onCredentialRef.current = onCredential;
 
@@ -183,24 +182,8 @@ export function GoogleSignInButton({
     () => (clientId ? "idle" : "fallback")
   );
   const [containerWidth, setContainerWidth] = useState<number | null>(null);
-  const [isDark, setIsDark] = useState<boolean>(false);
 
-  // Track dark mode changes on <html class="dark">
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const syncTheme = () => {
-      setIsDark(document.documentElement.classList.contains("dark"));
-    };
-    syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-    return () => observer.disconnect();
-  }, []);
-
-  // Measure container width and only update on meaningful layout bucket changes (>= 24px)
+  // Measure container width once and only update on significant layout changes (>= 24px)
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
@@ -236,8 +219,9 @@ export function GoogleSignInButton({
     };
   }, [clientId, disabled]);
 
-  // Initialize GIS with a fresh SHA-256 nonce and render both Light & Dark buttons once per config.
-  // Deliberately omits `isDark` so Dark Mode toggling only swaps CSS visibility (0 iframe teardown errors).
+  // Initialize GIS with a fresh SHA-256 nonce and render one visible button.
+  // Deliberately independent of theme and login/signup tab switches so live Google iframes
+  // are never ripped out of the DOM mid-lifecycle.
   useEffect(() => {
     if (
       gsiState !== "ready" ||
@@ -247,22 +231,21 @@ export function GoogleSignInButton({
     ) {
       return;
     }
+    const mountEl = gsiMountRef.current;
     const gsi = window.google?.accounts?.id;
-    if (!gsi) return;
+    if (!mountEl || !gsi) return;
 
     let cancelled = false;
 
     void createGoogleNoncePair()
       .then(({ rawNonce, hashedNonce }) => {
-        if (cancelled || !lightMountRef.current || !darkMountRef.current) {
-          return;
-        }
+        if (cancelled || !gsiMountRef.current) return;
 
         gsi.initialize({
           client_id: clientId,
           nonce: hashedNonce,
           ux_mode: "popup",
-          context: mode === "signup" ? "signup" : "signin",
+          context: "use",
           auto_select: false,
           cancel_on_tap_outside: true,
           itp_support: true,
@@ -273,16 +256,10 @@ export function GoogleSignInButton({
           },
         });
 
-        lightMountRef.current.replaceChildren();
-        darkMountRef.current.replaceChildren();
-
+        gsiMountRef.current.replaceChildren();
         gsi.renderButton(
-          lightMountRef.current,
-          buildGsiRenderOptions(containerWidth, mode, false)
-        );
-        gsi.renderButton(
-          darkMountRef.current,
-          buildGsiRenderOptions(containerWidth, mode, true)
+          gsiMountRef.current,
+          buildGsiRenderOptions(containerWidth)
         );
       })
       .catch(() => {
@@ -294,7 +271,7 @@ export function GoogleSignInButton({
     return () => {
       cancelled = true;
     };
-  }, [gsiState, clientId, disabled, mode, containerWidth, resetNonceKey]);
+  }, [gsiState, clientId, disabled, containerWidth, resetNonceKey]);
 
   // Fallback native button (when NEXT_PUBLIC_GOOGLE_CLIENT_ID is unset or GIS script blocked)
   if (!clientId || gsiState === "fallback") {
@@ -329,7 +306,7 @@ export function GoogleSignInButton({
       }`}
     >
       <div
-        className={`flex min-h-[44px] w-full items-center justify-center ${
+        className={`flex min-h-[44px] w-full flex-col items-center justify-center ${
           loading || disabled ? "pointer-events-none opacity-55" : ""
         }`}
       >
@@ -341,22 +318,8 @@ export function GoogleSignInButton({
         )}
 
         <div
-          ref={lightMountRef}
-          aria-hidden={isDark}
-          className={
-            gsiState === "ready" && !isDark
-              ? "flex w-full items-center justify-center"
-              : "hidden"
-          }
-        />
-        <div
-          ref={darkMountRef}
-          aria-hidden={!isDark}
-          className={
-            gsiState === "ready" && isDark
-              ? "flex w-full items-center justify-center"
-              : "hidden"
-          }
+          ref={gsiMountRef}
+          className="flex w-full items-center justify-center"
         />
       </div>
 

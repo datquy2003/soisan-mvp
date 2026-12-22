@@ -10,9 +10,9 @@ export interface GoogleNoncePair {
 
 export interface GsiButtonRenderOptions {
   type: "standard";
-  theme: "outline" | "filled_black";
+  theme: "outline";
   size: "large" | "medium";
-  text: "signin" | "signup_with" | "continue_with";
+  text: "signin" | "continue_with";
   shape: "rectangular";
   logo_alignment: "center";
   width: number;
@@ -47,26 +47,23 @@ export function computeGsiButtonWidth(containerWidth: number): number {
 }
 
 /**
- * Builds responsive, theme-aware Google Identity Services renderButton options.
- * On narrow mobile containers (< 340px), uses the compact medium "signin" label
- * so Vietnamese button text + Google G icon never clip in Light or Dark Mode.
+ * Builds responsive Google Identity Services renderButton options.
+ * - Uses the universal high-contrast "outline" theme so the Google button renders
+ *   cleanly on both Light and Dark surfaces without dark-iframe corner artifacts
+ *   or teardown errors when toggling themes.
+ * - On narrow mobile containers (< 340px), uses the compact medium "signin" label
+ *   so Vietnamese button text + Google G icon never clip.
  */
 export function buildGsiRenderOptions(
-  containerWidth: number,
-  mode: "login" | "signup",
-  isDark: boolean
+  containerWidth: number
 ): GsiButtonRenderOptions {
   const isCompact = !Number.isFinite(containerWidth) || containerWidth < 340;
   const width = computeGsiButtonWidth(containerWidth);
   return {
     type: "standard",
-    theme: isDark ? "filled_black" : "outline",
+    theme: "outline",
     size: isCompact ? "medium" : "large",
-    text: isCompact
-      ? "signin"
-      : mode === "signup"
-        ? "signup_with"
-        : "continue_with",
+    text: isCompact ? "signin" : "continue_with",
     shape: "rectangular",
     logo_alignment: "center",
     width,

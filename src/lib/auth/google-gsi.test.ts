@@ -42,17 +42,17 @@ describe("google-gsi helpers", () => {
   });
 
   it("uses compact medium signin button on narrow mobile screens (<340px) and large buttons on wide screens", () => {
-    const s22Dark = buildGsiRenderOptions(280, "login", true);
-    expect(s22Dark.size).toBe("medium");
-    expect(s22Dark.text).toBe("signin");
-    expect(s22Dark.theme).toBe("filled_black");
-    expect(s22Dark.width).toBe(260);
+    const s22 = buildGsiRenderOptions(280);
+    expect(s22.size).toBe("medium");
+    expect(s22.text).toBe("signin");
+    expect(s22.theme).toBe("outline");
+    expect(s22.width).toBe(260);
 
-    const desktopLight = buildGsiRenderOptions(360, "signup", false);
-    expect(desktopLight.size).toBe("large");
-    expect(desktopLight.text).toBe("signup_with");
-    expect(desktopLight.theme).toBe("outline");
-    expect(desktopLight.width).toBe(340);
+    const desktop = buildGsiRenderOptions(360);
+    expect(desktop.size).toBe("large");
+    expect(desktop.text).toBe("continue_with");
+    expect(desktop.theme).toBe("outline");
+    expect(desktop.width).toBe(340);
   });
 
   it("generates cryptographically random SHA-256 hex nonce pairs matching Supabase signInWithIdToken", async () => {
