@@ -6,6 +6,10 @@ import { PLANS } from "@/lib/payments/vietqr";
  * Curated Vietnamese e-commerce seller search terms covering brand variations,
  * platform reconciliation queries, and accounting workflows.
  */
+export const SOCIAL_SAME_AS_URLS: string[] = [
+  "https://www.facebook.com/soisan.io.vn",
+];
+
 export const SEO_KEYWORDS: string[] = [
   "SoiSàn",
   "Soi Sàn",
@@ -169,6 +173,7 @@ export function buildStructuredDataJsonLd(siteUrl: string) {
         alternateName: ["Soi Sàn", "SoiSan", "Soi San"],
         url: cleanSiteUrl,
         email: SUPPORT_EMAIL,
+        sameAs: SOCIAL_SAME_AS_URLS,
         logo: {
           "@type": "ImageObject",
           url: `${cleanSiteUrl}/soisan-logo.png`,

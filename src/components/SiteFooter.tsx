@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { Mail, ShieldCheck, BookOpen, Crown } from "lucide-react";
+import { Mail, ShieldCheck, BookOpen, Crown, Globe } from "lucide-react";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
+import { SOCIAL_SAME_AS_URLS } from "@/lib/seo/metadata";
 
 export function SiteFooter() {
   return (
@@ -42,6 +43,15 @@ export function SiteFooter() {
             <ShieldCheck className="h-3.5 w-3.5" />
             Chính sách bảo mật
           </Link>
+          <a
+            href={SOCIAL_SAME_AS_URLS[0]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+          >
+            <Globe className="h-3.5 w-3.5" />
+            Fanpage Facebook
+          </a>
           <a
             href={SUPPORT_MAILTO}
             className="inline-flex items-center gap-1.5 font-bold text-indigo-700 transition hover:text-indigo-800 hover:underline"
