@@ -19,6 +19,7 @@ import {
   type StoredGoogleOidcState,
   validateGoogleOidcCallback,
 } from "@/lib/auth/google-gsi";
+import { resolveSafePostLoginRedirect } from "@/lib/payments/pricing-intent";
 import { AppHeader } from "@/components/AppHeader";
 
 function readAndConsumeStoredOidcState(): StoredGoogleOidcState | null {
@@ -37,6 +38,7 @@ function readAndConsumeStoredOidcState(): StoredGoogleOidcState | null {
         state: parsed.state,
         rawNonce: parsed.rawNonce,
         createdAt: parsed.createdAt,
+        next: typeof parsed.next === "string" ? parsed.next : undefined,
       };
     }
     return null;
@@ -119,7 +121,7 @@ export default function GoogleOidcCallbackPage() {
 
         markCurrentTabAuthenticated();
         broadcastAuthSignedIn();
-        router.replace("/dashboard");
+        router.replace(resolveSafePostLoginRedirect(stored?.next));
         router.refresh();
       } catch (err) {
         if (active) {

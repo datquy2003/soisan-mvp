@@ -34,6 +34,7 @@ import {
   GOOGLE_OIDC_STORAGE_KEY,
   resolveGoogleClientId,
 } from "@/lib/auth/google-gsi";
+import { resolveSafePostLoginRedirect } from "@/lib/payments/pricing-intent";
 import type { AuthFlashPayload } from "@/lib/security/auth-gates";
 import { AppHeader } from "@/components/AppHeader";
 import {
@@ -72,6 +73,7 @@ export function LoginPageClient({
   const router = useRouter();
   const supabaseConfigured = isSupabaseConfigured();
   const [mode, setMode] = useState<AuthMode>("login");
+  const [postLoginNext, setPostLoginNext] = useState<string>("/dashboard");
   const [email, setEmail] = useState(() => initialFlash?.email ?? "");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -118,6 +120,18 @@ export function LoginPageClient({
     const errCode = params.get("error");
     const reason = params.get("reason");
     const prefillEmail = params.get("email");
+    const requestedMode = params.get("mode");
+    const rawNext = params.get("next");
+
+    if (requestedMode === "signup") {
+      setMode("signup");
+    } else if (requestedMode === "login") {
+      setMode("login");
+    }
+
+    if (rawNext) {
+      setPostLoginNext(resolveSafePostLoginRedirect(rawNext));
+    }
 
     if (prefillEmail && prefillEmail.includes("@")) {
       setEmail(prefillEmail.trim());
@@ -185,6 +199,7 @@ export function LoginPageClient({
             state,
             rawNonce,
             createdAt: Date.now(),
+            next: postLoginNext,
           })
         );
         const authUrl = buildGoogleOidcAuthorizeUrl({
@@ -200,7 +215,7 @@ export function LoginPageClient({
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(postLoginNext)}`,
           queryParams: {
             prompt: "select_account",
           },
@@ -340,7 +355,7 @@ export function LoginPageClient({
         // Stamp this tab AND notify any other open /login tab to redirect immediately
         markCurrentTabAuthenticated();
         broadcastAuthSignedIn();
-        router.replace("/dashboard");
+        router.replace(postLoginNext);
         router.refresh();
       } else if (mode === "signup") {
         const existingStatus = await checkAccountAuthStatus(trimmedEmail);
@@ -460,6 +475,15 @@ export function LoginPageClient({
                 : "Lưu bảng giá vốn SKU, quản lý nhiều gian hàng và theo dõi lịch sử đối soát."}
             </p>
           </div>
+
+          {postLoginNext.startsWith("/pricing") && mode !== "forgot" && (
+            <div className="mb-4 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-[11px] font-medium text-indigo-800">
+              <Info className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+              <span>
+                Hoàn tất {mode === "signup" ? "đăng ký & đăng nhập" : "đăng nhập"} xong, hệ thống sẽ tự đưa bạn quay lại trang <strong>Gói cước</strong> để thanh toán.
+              </span>
+            </div>
+          )}
 
           {sessionNotice && (
             <div className="mb-5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">

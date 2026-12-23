@@ -15,6 +15,8 @@ import {
   Sparkles,
   Clock,
   Gift,
+  LogIn,
+  UserPlus,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import {
@@ -52,6 +54,10 @@ import {
   PLANS,
   resolveInitialPricingHydration,
 } from "@/lib/payments/vietqr";
+import {
+  buildLoginHrefForPricingIntent,
+  parsePricingIntentFromSearch,
+} from "@/lib/payments/pricing-intent";
 import { formatVnd } from "@/lib/reconcile/engine";
 
 export function PricingPageClient({
@@ -88,6 +94,14 @@ export function PricingPageClient({
     bonusDaysAdded: number;
   } | null>(null);
   const [creatingPlan, setCreatingPlan] = useState<PaidPlanCode | null>(null);
+  const [guestAuthPrompt, setGuestAuthPrompt] = useState<{
+    planCode: PaidPlanCode;
+    months: BillingCycleMonths;
+    finalTotalVnd: number;
+    originalTotalVnd: number;
+    discountPct: number;
+    isFirstMonthPromo: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [activated, setActivated] = useState(false);
@@ -150,18 +164,30 @@ export function PricingPageClient({
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, [refreshState]);
 
-  // Allow dismissing VietQR modal via Escape key
+  // Restore selected billing cycle if user returned to `/pricing?plan=...&months=...` after logging in
   useEffect(() => {
-    if (!activeCheckout) return;
+    const intent = parsePricingIntentFromSearch(window.location.search);
+    if (intent.months) {
+      setSelectedMonths(intent.months);
+    }
+    if (intent.plan || intent.months) {
+      window.history.replaceState(null, "", "/pricing");
+    }
+  }, []);
+
+  // Allow dismissing VietQR or Guest Login modal via Escape key
+  useEffect(() => {
+    if (!activeCheckout && !guestAuthPrompt) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setActiveCheckout(null);
         setCheckoutStaleReason(null);
+        setGuestAuthPrompt(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeCheckout]);
+  }, [activeCheckout, guestAuthPrompt]);
 
   // Poll Supabase subscription status every 3.5s while QR modal is open
   useEffect(() => {
@@ -187,6 +213,26 @@ export function PricingPageClient({
     setError(null);
     setActivated(false);
     setCheckoutStaleReason(null);
+
+    // Guests: show a friendly Login / Sign-up prompt immediately (0 redundant 401 API calls!)
+    if (mode === "supabase" && !profile) {
+      const guestQuote = calculateCyclePrice(
+        planCode,
+        selectedMonths,
+        eligibleFirstMonthPromo,
+        null
+      );
+      setGuestAuthPrompt({
+        planCode,
+        months: selectedMonths,
+        finalTotalVnd: guestQuote.finalTotalVnd,
+        originalTotalVnd: guestQuote.originalTotalVnd,
+        discountPct: guestQuote.discountPct,
+        isFirstMonthPromo: guestQuote.isFirstMonthPromo,
+      });
+      return;
+    }
+
     setCreatingPlan(planCode);
     try {
       const sub = await createPendingSubscription(planCode, selectedMonths);
@@ -672,6 +718,124 @@ export function PricingPageClient({
           </span>
         </div>
       </main>
+
+      {/* Guest Login / Sign-Up Prompt Modal */}
+      {guestAuthPrompt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guest-pricing-auth-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setGuestAuthPrompt(null);
+            }
+          }}
+        >
+          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setGuestAuthPrompt(null)}
+              aria-label="Đóng hộp thoại"
+              className="absolute right-4 top-4 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-xs">
+                <Crown className="h-6 w-6 text-amber-400" />
+              </div>
+              <h2
+                id="guest-pricing-auth-title"
+                className="text-lg font-extrabold text-slate-900"
+              >
+                Đăng nhập để mua gói {PLANS[guestAuthPrompt.planCode].name}
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                Bạn cần tài khoản SoiSàn để hệ thống tự động kích hoạt gói ngay
+                sau khi chuyển khoản VietQR và lưu lịch sử đối soát của shop.
+              </p>
+            </div>
+
+            {/* Selected Plan Summary Box */}
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-500">Gói đã chọn:</span>
+                <span className="font-extrabold text-slate-900">
+                  {PLANS[guestAuthPrompt.planCode].name} ({guestAuthPrompt.months}{" "}
+                  tháng)
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-500">
+                  Số tiền dự kiến:
+                </span>
+                <div className="flex items-center gap-1.5 tabular-nums">
+                  {guestAuthPrompt.discountPct > 0 && (
+                    <span className="text-[11px] text-slate-400 line-through">
+                      {formatVnd(guestAuthPrompt.originalTotalVnd)}
+                    </span>
+                  )}
+                  <span className="text-sm font-black text-slate-900">
+                    {formatVnd(guestAuthPrompt.finalTotalVnd)}
+                  </span>
+                </div>
+              </div>
+              {guestAuthPrompt.discountPct > 0 && (
+                <div className="mt-2 flex justify-end">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white ${
+                      guestAuthPrompt.isFirstMonthPromo
+                        ? "bg-rose-600"
+                        : "bg-emerald-600"
+                    }`}
+                  >
+                    <Sparkles className="h-2.5 w-2.5" />
+                    {guestAuthPrompt.isFirstMonthPromo
+                      ? `Ưu đãi -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% tháng đầu cho tài khoản mới`
+                      : `Tiết kiệm ${guestAuthPrompt.discountPct}% gói ${guestAuthPrompt.months} tháng`}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              <Link
+                href={buildLoginHrefForPricingIntent(
+                  "login",
+                  guestAuthPrompt.planCode,
+                  guestAuthPrompt.months
+                )}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                <LogIn className="h-4 w-4" />
+                Đăng nhập để mua gói
+              </Link>
+
+              <Link
+                href={buildLoginHrefForPricingIntent(
+                  "signup",
+                  guestAuthPrompt.planCode,
+                  guestAuthPrompt.months
+                )}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50"
+              >
+                <UserPlus className="h-4 w-4 text-indigo-600" />
+                Chưa có tài khoản? Đăng ký miễn phí
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setGuestAuthPrompt(null)}
+                className="mt-0.5 text-center text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+              >
+                Để sau, tiếp tục xem bảng giá
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* VietQR Checkout Modal */}
       {activeCheckout && (

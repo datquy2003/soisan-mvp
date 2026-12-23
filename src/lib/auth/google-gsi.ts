@@ -16,6 +16,7 @@ export interface StoredGoogleOidcState {
   state: string;
   rawNonce: string;
   createdAt: number;
+  next?: string;
 }
 
 export interface ParsedGoogleOidcHash {
