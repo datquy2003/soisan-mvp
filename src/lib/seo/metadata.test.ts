@@ -67,6 +67,9 @@ describe("SEO metadata & JSON-LD", () => {
     expect(ld["@graph"][1].sameAs).toContain(
       "https://www.facebook.com/soisan.io.vn"
     );
+    expect(ld["@graph"][1].sameAs).toContain(
+      "https://www.tiktok.com/@soisan.io.vn"
+    );
     expect(ld["@graph"][2]["@type"]).toBe("SoftwareApplication");
     expect(ld["@graph"][3]["@type"]).toBe("FAQPage");
     expect(ld["@graph"][3].mainEntity).toHaveLength(HOME_SEO_FAQS.length);

@@ -1,8 +1,18 @@
 import React from "react";
 import Link from "next/link";
-import { Mail, ShieldCheck, BookOpen, Crown, Globe } from "lucide-react";
+import {
+  Mail,
+  ShieldCheck,
+  BookOpen,
+  Crown,
+  Globe,
+  Clapperboard,
+} from "lucide-react";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
-import { SOCIAL_SAME_AS_URLS } from "@/lib/seo/metadata";
+import {
+  FACEBOOK_FANPAGE_URL,
+  TIKTOK_CHANNEL_URL,
+} from "@/lib/seo/metadata";
 
 export function SiteFooter() {
   return (
@@ -44,13 +54,22 @@ export function SiteFooter() {
             Chính sách bảo mật
           </Link>
           <a
-            href={SOCIAL_SAME_AS_URLS[0]}
+            href={FACEBOOK_FANPAGE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
           >
             <Globe className="h-3.5 w-3.5" />
-            Fanpage Facebook
+            Facebook
+          </a>
+          <a
+            href={TIKTOK_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+          >
+            <Clapperboard className="h-3.5 w-3.5" />
+            TikTok
           </a>
           <a
             href={SUPPORT_MAILTO}

@@ -6,8 +6,12 @@ import { PLANS } from "@/lib/payments/vietqr";
  * Curated Vietnamese e-commerce seller search terms covering brand variations,
  * platform reconciliation queries, and accounting workflows.
  */
+export const FACEBOOK_FANPAGE_URL = "https://www.facebook.com/soisan.io.vn";
+export const TIKTOK_CHANNEL_URL = "https://www.tiktok.com/@soisan.io.vn";
+
 export const SOCIAL_SAME_AS_URLS: string[] = [
-  "https://www.facebook.com/soisan.io.vn",
+  FACEBOOK_FANPAGE_URL,
+  TIKTOK_CHANNEL_URL,
 ];
 
 export const SEO_KEYWORDS: string[] = [
