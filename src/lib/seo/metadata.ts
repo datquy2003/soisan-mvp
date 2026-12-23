@@ -8,9 +8,14 @@ import { PLANS } from "@/lib/payments/vietqr";
  */
 export const SEO_KEYWORDS: string[] = [
   "SoiSàn",
+  "Soi Sàn",
   "soi sàn",
+  "soi san",
+  "SoiSan",
   "soisan",
   "soisan.io.vn",
+  "soi san shopee",
+  "soi san tiktok",
   "đối soát excel",
   "đối soát shopee",
   "đối soát tiktok shop",
@@ -32,28 +37,74 @@ export const SEO_KEYWORDS: string[] = [
   "kế toán sàn thương mại điện tử",
 ];
 
+export interface HomeSeoFaqItem {
+  question: string;
+  answer: string;
+}
+
+/**
+ * Single source of truth shared by both the visible homepage FAQ accordion
+ * and the schema.org FAQPage JSON-LD so Googlebot indexes identical Q&A content.
+ */
+export const HOME_SEO_FAQS: HomeSeoFaqItem[] = [
+  {
+    question: "SoiSàn (Soi Sàn) là gì và hỗ trợ những sàn nào?",
+    answer:
+      "SoiSàn (Soi Sàn — soisan.io.vn) là công cụ đối soát file Excel/CSV quyết toán doanh thu cho nhà bán hàng và kế toán trên Shopee Việt Nam và TikTok Shop VN. Chỉ trong 30 giây, hệ thống tự động tách phí sàn, thuế khấu trừ hộ, bắt lỗi thất thoát và tính lãi/lỗ ròng theo từng mã SKU.",
+  },
+  {
+    question: "SoiSàn bắt được những lỗi thất thoát nào từ sàn?",
+    answer:
+      "SoiSàn tự động quét 7 luật Cờ Đỏ gồm đơn âm tiền về ví, đơn hoàn hàng bị trừ sót phí sàn, lệch công thức sàn trả thiếu [17]-[18], lệch cước vận chuyển, đơn bán lỗ sau giá vốn, phí sàn + Affiliate vượt ngưỡng, và đối chiếu chéo file Đơn hàng để bắt đơn đã giao >15 ngày bị giam tiền chưa về ví.",
+  },
+  {
+    question: "Thả file Excel doanh thu lên SoiSàn có an toàn và bị lộ dữ liệu không?",
+    answer:
+      "Hoàn toàn an toàn. SoiSàn xử lý đọc và phân tích file Excel/CSV 100% cục bộ trực tiếp trên trình duyệt máy bạn, không yêu cầu kết nối API tài khoản Seller Center và không tải file Excel gốc lên máy chủ.",
+  },
+  {
+    question: "Chi phí sử dụng SoiSàn (Soi Sàn) như thế nào?",
+    answer: `Bạn có thể dùng gói Miễn phí trọn đời (tối đa 50 đơn/lần, đủ 5 Tab báo cáo và bắt đơn giam tiền >15 ngày). Gói Chủ Shop (Pro) giá gốc ${PLANS.pro.priceVnd.toLocaleString("vi-VN")}đ/tháng (giảm 40% tháng đầu chỉ 47.000đ) và gói Kế toán / Agency giá gốc ${PLANS.agency.priceVnd.toLocaleString("vi-VN")}đ/tháng (giảm 40% tháng đầu chỉ 119.000đ).`,
+  },
+];
+
+/**
+ * Prevents search engines from indexing auth, dashboard, admin, or ephemeral gate pages
+ * and avoids inheriting the homepage canonical URL.
+ */
+export function buildNoIndexMetadata(title: string): Metadata {
+  return {
+    title,
+    robots: {
+      index: false,
+      follow: false,
+      googleBot: {
+        index: false,
+        follow: false,
+      },
+    },
+  };
+}
+
 export function buildRootMetadata(siteUrl: string): Metadata {
   const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
   const defaultTitle =
-    "SoiSàn — Đối soát Excel doanh thu Shopee & TikTok Shop trong 30 giây";
+    "SoiSàn (Soi Sàn) — Đối soát Excel Shopee & TikTok Shop trong 30 giây";
   const defaultDescription =
-    "SoiSàn (soisan.io.vn) là công cụ đối soát Excel doanh thu Shopee & TikTok Shop miễn phí trên trình duyệt: phát hiện đơn bán lỗ, đơn hoàn sót phí, lệch cước vận chuyển, đơn giam tiền >15 ngày, tính lãi lỗ theo SKU và xuất bảng kê thuế chuẩn kế toán.";
+    "SoiSàn (Soi Sàn — soisan.io.vn) là công cụ đối soát Excel doanh thu Shopee & TikTok Shop miễn phí trên trình duyệt: bắt 7 lỗi Cờ Đỏ, đơn hoàn sót phí, lệch cước ship, đơn giam tiền >15 ngày, tính giá hòa vốn SKU và xuất Excel 4 Sheet kế toán.";
 
   return {
     metadataBase: new URL(cleanSiteUrl),
-    applicationName: "SoiSàn",
+    applicationName: "SoiSàn (Soi Sàn)",
     title: {
       default: defaultTitle,
-      template: "%s — SoiSàn",
+      template: "%s — SoiSàn (Soi Sàn)",
     },
     description: defaultDescription,
     keywords: SEO_KEYWORDS,
-    authors: [{ name: "SoiSàn", url: cleanSiteUrl }],
+    authors: [{ name: "SoiSàn (Soi Sàn)", url: cleanSiteUrl }],
     creator: "SoiSàn",
     publisher: "SoiSàn",
-    alternates: {
-      canonical: "/",
-    },
     robots: {
       index: true,
       follow: true,
@@ -69,15 +120,15 @@ export function buildRootMetadata(siteUrl: string): Metadata {
       type: "website",
       locale: "vi_VN",
       url: cleanSiteUrl,
-      siteName: "SoiSàn",
+      siteName: "SoiSàn (Soi Sàn)",
       title: defaultTitle,
       description: defaultDescription,
       images: [
         {
-          url: "/soisan-logo.png",
-          width: 512,
-          height: 512,
-          alt: "SoiSàn — Đối soát Excel doanh thu Shopee & TikTok Shop",
+          url: "/og-banner.jpg",
+          width: 1200,
+          height: 630,
+          alt: "SoiSàn (Soi Sàn) — Đối soát Excel doanh thu Shopee & TikTok Shop trong 30 giây",
         },
       ],
     },
@@ -85,14 +136,14 @@ export function buildRootMetadata(siteUrl: string): Metadata {
       card: "summary_large_image",
       title: defaultTitle,
       description: defaultDescription,
-      images: ["/soisan-logo.png"],
+      images: ["/og-banner.jpg"],
     },
   };
 }
 
 /**
- * Builds schema.org JSON-LD graph (WebSite + Organization + SoftwareApplication)
- * so Google Search accurately indexes brand aliases ("SoiSàn", "Soi Sàn", "SoiSan")
+ * Builds schema.org JSON-LD graph (WebSite + Organization + SoftwareApplication + FAQPage)
+ * so Google Search accurately indexes brand aliases ("SoiSàn", "Soi Sàn", "SoiSan", "Soi San")
  * and e-commerce reconciliation capabilities.
  */
 export function buildStructuredDataJsonLd(siteUrl: string) {
@@ -105,17 +156,17 @@ export function buildStructuredDataJsonLd(siteUrl: string) {
         "@type": "WebSite",
         "@id": `${cleanSiteUrl}/#website`,
         url: cleanSiteUrl,
-        name: "SoiSàn",
-        alternateName: ["Soi Sàn", "SoiSan", "soisan.io.vn"],
+        name: "SoiSàn (Soi Sàn)",
+        alternateName: ["SoiSàn", "Soi Sàn", "SoiSan", "Soi San", "soisan.io.vn"],
         inLanguage: "vi-VN",
         description:
-          "Công cụ đối soát Excel doanh thu Shopee và TikTok Shop giúp chủ shop phát hiện thất thoát phí sàn, đơn lỗ, đơn hoàn sót phí và tổng hợp thuế.",
+          "SoiSàn (Soi Sàn) — Công cụ đối soát Excel doanh thu Shopee và TikTok Shop giúp chủ shop phát hiện thất thoát phí sàn, đơn lỗ, đơn hoàn sót phí và tổng hợp thuế.",
       },
       {
         "@type": "Organization",
         "@id": `${cleanSiteUrl}/#organization`,
         name: "SoiSàn",
-        alternateName: ["Soi Sàn", "SoiSan"],
+        alternateName: ["Soi Sàn", "SoiSan", "Soi San"],
         url: cleanSiteUrl,
         email: SUPPORT_EMAIL,
         logo: {
@@ -126,14 +177,14 @@ export function buildStructuredDataJsonLd(siteUrl: string) {
       {
         "@type": "SoftwareApplication",
         "@id": `${cleanSiteUrl}/#software`,
-        name: "SoiSàn — Đối soát Excel doanh thu Shopee & TikTok Shop",
-        alternateName: ["Soi Sàn", "SoiSan"],
+        name: "SoiSàn (Soi Sàn) — Đối soát Excel doanh thu Shopee & TikTok Shop",
+        alternateName: ["SoiSàn", "Soi Sàn", "SoiSan", "Soi San"],
         url: cleanSiteUrl,
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
         inLanguage: "vi-VN",
         description:
-          "Phần mềm đối soát Excel quyết toán doanh thu Shopee và TikTok Shop ngay trên trình duyệt: 7 luật Cờ Đỏ phát hiện thất thoát, kiểm tra đơn giam tiền >15 ngày, tính lãi lỗ & giá hòa vốn SKU, xuất Excel 4 Sheet kế toán.",
+          "Phần mềm SoiSàn (Soi Sàn) đối soát Excel quyết toán doanh thu Shopee và TikTok Shop ngay trên trình duyệt: 7 luật Cờ Đỏ phát hiện thất thoát, kiểm tra đơn giam tiền >15 ngày, tính lãi lỗ & giá hòa vốn SKU, xuất Excel 4 Sheet kế toán.",
         featureList: [
           "Đối soát Excel doanh thu Shopee & TikTok Shop 100% trên trình duyệt",
           "7 luật Cờ Đỏ phát hiện đơn lỗ, lệch tiền sàn trả, đơn hoàn sót phí và lệch cước ship",
@@ -168,6 +219,18 @@ export function buildStructuredDataJsonLd(siteUrl: string) {
         publisher: {
           "@id": `${cleanSiteUrl}/#organization`,
         },
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${cleanSiteUrl}/#faq`,
+        mainEntity: HOME_SEO_FAQS.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

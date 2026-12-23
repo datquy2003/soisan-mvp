@@ -7,7 +7,7 @@ import { PricingPageClient } from "./PricingPageClient";
 export const metadata: Metadata = {
   title: "Bảng giá Gói Pro & Agency — Đối soát doanh thu Shopee & TikTok Shop",
   description:
-    "Bảng giá phần mềm đối soát Excel Shopee & TikTok Shop SoiSàn: Miễn phí 50 đơn/lần, Gói Pro 79.000đ/tháng và Gói Agency 199.000đ/tháng (giảm 40% tháng đầu).",
+    "Bảng giá phần mềm đối soát Excel Shopee & TikTok Shop SoiSàn (Soi Sàn — soisan.io.vn): Miễn phí 50 đơn/lần, Gói Pro 79.000đ/tháng (tháng đầu 47.000đ) và Gói Agency 199.000đ/tháng (tháng đầu 119.000đ).",
   alternates: {
     canonical: "/pricing",
   },

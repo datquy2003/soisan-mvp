@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { buildNoIndexMetadata } from "@/lib/seo/metadata";
 import {
   AUTH_FLASH_COOKIE,
   type AuthFlashPayload,
@@ -13,6 +15,7 @@ import {
 import { LoginPageClient } from "./LoginPageClient";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = buildNoIndexMetadata("Đăng nhập");
 
 /**
  * Server Component wrapper for `/login`:

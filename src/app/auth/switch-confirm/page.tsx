@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { buildNoIndexMetadata } from "@/lib/seo/metadata";
 import {
   getAuthGateSecret,
   PENDING_RECOVERY_COOKIE,
@@ -12,6 +14,7 @@ import {
 import { SwitchConfirmClient } from "./SwitchConfirmClient";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = buildNoIndexMetadata("Xác nhận chuyển phiên");
 
 /**
  * Item 12B Server Component Guard (`/auth/switch-confirm`):

@@ -7,7 +7,7 @@ import { getSiteUrl, SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
 export const metadata = {
   title: "Chính sách Bảo mật",
   description:
-    "Chính sách bảo mật dữ liệu và quyền riêng tư của công cụ đối soát Excel doanh thu Shopee & TikTok Shop SoiSàn (soisan.io.vn).",
+    "Chính sách bảo mật dữ liệu và quyền riêng tư của công cụ đối soát Excel doanh thu Shopee & TikTok Shop SoiSàn (Soi Sàn — soisan.io.vn).",
   alternates: {
     canonical: "/privacy",
   },

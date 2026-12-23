@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Mail, ShieldCheck, BookOpen } from "lucide-react";
+import { Mail, ShieldCheck, BookOpen, Crown } from "lucide-react";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/site-config";
 
 export function SiteFooter() {
@@ -8,7 +8,9 @@ export function SiteFooter() {
     <footer className="border-t border-slate-200 bg-white">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-600 sm:flex-row sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
-          <span className="font-extrabold text-slate-900">SoiSàn</span>
+          <span className="font-extrabold text-slate-900">
+            SoiSàn (Soi Sàn)
+          </span>
           <span aria-hidden="true" className="text-slate-300">
             •
           </span>
@@ -19,6 +21,13 @@ export function SiteFooter() {
           aria-label="Liên kết chân trang"
           className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2"
         >
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+          >
+            <Crown className="h-3.5 w-3.5" />
+            Bảng giá
+          </Link>
           <Link
             href="/guide"
             className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"

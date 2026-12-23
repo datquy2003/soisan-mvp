@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { buildNoIndexMetadata } from "@/lib/seo/metadata";
 import {
   getAuthGateSecret,
   GOOGLE_OIDC_GATE_COOKIE,
@@ -14,6 +16,7 @@ import {
 import { GoogleCallbackClient } from "./GoogleCallbackClient";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = buildNoIndexMetadata("Xác thực Google");
 
 /**
  * Layer-2 hard Server Component guard for `/auth/google-callback`:

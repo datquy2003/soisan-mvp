@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { buildNoIndexMetadata } from "@/lib/seo/metadata";
 import {
   AUTH_NOTICE_GATE_COOKIE,
   type AuthNoticeGatePayload,
@@ -12,6 +14,7 @@ import {
 import { AuthNoticeClient } from "./AuthNoticeClient";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = buildNoIndexMetadata("Thông báo xác thực");
 
 /**
  * Item 12A Server Component Guard (`/auth/notice`):
