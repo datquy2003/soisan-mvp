@@ -20,7 +20,6 @@ import {
   Info,
 } from "lucide-react";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
-import { HOME_SEO_FAQS } from "@/lib/seo/metadata";
 import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
@@ -595,45 +594,6 @@ export function UploadPanel({
           </div>
         ))}
       </div>
-
-      {/* Compact Crawlable FAQ Accordion (mirrors FAQPage JSON-LD without adding upload clutter) */}
-      <section
-        aria-label="Câu hỏi thường gặp về SoiSàn (Soi Sàn)"
-        className="mt-8 rounded-2xl border border-slate-200/80 bg-white/80 p-4 sm:p-5"
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-            Câu hỏi nhanh về SoiSàn (Soi Sàn)
-          </h2>
-          <div className="flex items-center gap-3 text-[11px] font-semibold">
-            <Link
-              href="/guide"
-              className="text-slate-600 underline decoration-slate-300 underline-offset-4 hover:text-slate-900"
-            >
-              Xem hướng dẫn chi tiết
-            </Link>
-            <Link
-              href="/pricing"
-              className="text-indigo-700 underline decoration-indigo-200 underline-offset-4 hover:text-indigo-900"
-            >
-              Xem bảng giá Pro &amp; Agency
-            </Link>
-          </div>
-        </div>
-        <div className="divide-y divide-slate-100">
-          {HOME_SEO_FAQS.map((faq) => (
-            <details key={faq.question} className="group py-2.5 first:pt-0 last:pb-0">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-bold text-slate-800 hover:text-slate-950">
-                <span>{faq.question}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-              </summary>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
-                {faq.answer}
-              </p>
-            </details>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

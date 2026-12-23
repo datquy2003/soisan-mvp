@@ -45,37 +45,6 @@ export const SEO_KEYWORDS: string[] = [
   "kế toán sàn thương mại điện tử",
 ];
 
-export interface HomeSeoFaqItem {
-  question: string;
-  answer: string;
-}
-
-/**
- * Single source of truth shared by both the visible homepage FAQ accordion
- * and the schema.org FAQPage JSON-LD so Googlebot indexes identical Q&A content.
- */
-export const HOME_SEO_FAQS: HomeSeoFaqItem[] = [
-  {
-    question: "SoiSàn (Soi Sàn) là gì và hỗ trợ những sàn nào?",
-    answer:
-      "SoiSàn (Soi Sàn — soisan.io.vn) là công cụ đối soát file Excel/CSV quyết toán doanh thu cho nhà bán hàng và kế toán trên Shopee Việt Nam và TikTok Shop VN. Chỉ trong 30 giây, hệ thống tự động tách phí sàn, thuế khấu trừ hộ, bắt lỗi thất thoát và tính lãi/lỗ ròng theo từng mã SKU.",
-  },
-  {
-    question: "SoiSàn bắt được những lỗi thất thoát nào từ sàn?",
-    answer:
-      "SoiSàn tự động quét 7 luật Cờ Đỏ gồm đơn âm tiền về ví, đơn hoàn hàng bị trừ sót phí sàn, lệch công thức sàn trả thiếu [17]-[18], lệch cước vận chuyển, đơn bán lỗ sau giá vốn, phí sàn + Affiliate vượt ngưỡng, và đối chiếu chéo file Đơn hàng để bắt đơn đã giao >15 ngày bị giam tiền chưa về ví.",
-  },
-  {
-    question: "Thả file Excel doanh thu lên SoiSàn có an toàn và bị lộ dữ liệu không?",
-    answer:
-      "Hoàn toàn an toàn. SoiSàn xử lý đọc và phân tích file Excel/CSV 100% cục bộ trực tiếp trên trình duyệt máy bạn, không yêu cầu kết nối API tài khoản Seller Center và không tải file Excel gốc lên máy chủ.",
-  },
-  {
-    question: "Chi phí sử dụng SoiSàn (Soi Sàn) như thế nào?",
-    answer: `Bạn có thể dùng gói Miễn phí trọn đời (tối đa 50 đơn/lần, đủ 5 Tab báo cáo và bắt đơn giam tiền >15 ngày). Gói Chủ Shop (Pro) giá gốc ${PLANS.pro.priceVnd.toLocaleString("vi-VN")}đ/tháng (giảm 40% tháng đầu chỉ 47.000đ) và gói Kế toán / Agency giá gốc ${PLANS.agency.priceVnd.toLocaleString("vi-VN")}đ/tháng (giảm 40% tháng đầu chỉ 119.000đ).`,
-  },
-];
-
 /**
  * Prevents search engines from indexing auth, dashboard, admin, or ephemeral gate pages
  * and avoids inheriting the homepage canonical URL.
@@ -150,7 +119,7 @@ export function buildRootMetadata(siteUrl: string): Metadata {
 }
 
 /**
- * Builds schema.org JSON-LD graph (WebSite + Organization + SoftwareApplication + FAQPage)
+ * Builds schema.org JSON-LD graph (WebSite + Organization + SoftwareApplication)
  * so Google Search accurately indexes brand aliases ("SoiSàn", "Soi Sàn", "SoiSan", "Soi San")
  * and e-commerce reconciliation capabilities.
  */
@@ -228,18 +197,6 @@ export function buildStructuredDataJsonLd(siteUrl: string) {
         publisher: {
           "@id": `${cleanSiteUrl}/#organization`,
         },
-      },
-      {
-        "@type": "FAQPage",
-        "@id": `${cleanSiteUrl}/#faq`,
-        mainEntity: HOME_SEO_FAQS.map((item) => ({
-          "@type": "Question",
-          name: item.question,
-          acceptedAnswer: {
-            "@type": "Answer",
-            text: item.answer,
-          },
-        })),
       },
     ],
   };

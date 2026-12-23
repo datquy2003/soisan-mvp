@@ -3,7 +3,6 @@ import {
   buildNoIndexMetadata,
   buildRootMetadata,
   buildStructuredDataJsonLd,
-  HOME_SEO_FAQS,
   SEO_KEYWORDS,
   serializeJsonLdSafe,
   SOCIAL_SAME_AS_URLS,
@@ -56,9 +55,9 @@ describe("SEO metadata & JSON-LD", () => {
     });
   });
 
-  it("builds WebSite, Organization, SoftwareApplication, and FAQPage JSON-LD safely escaped", () => {
+  it("builds WebSite, Organization, and SoftwareApplication JSON-LD safely escaped", () => {
     const ld = buildStructuredDataJsonLd("https://soisan.io.vn");
-    expect(ld["@graph"]).toHaveLength(4);
+    expect(ld["@graph"]).toHaveLength(3);
     expect(ld["@graph"][0]["@type"]).toBe("WebSite");
     expect(ld["@graph"][0].alternateName).toContain("Soi Sàn");
     expect(ld["@graph"][0].alternateName).toContain("Soi San");
@@ -71,8 +70,6 @@ describe("SEO metadata & JSON-LD", () => {
       "https://www.tiktok.com/@soisan.io.vn"
     );
     expect(ld["@graph"][2]["@type"]).toBe("SoftwareApplication");
-    expect(ld["@graph"][3]["@type"]).toBe("FAQPage");
-    expect(ld["@graph"][3].mainEntity).toHaveLength(HOME_SEO_FAQS.length);
 
     const escaped = serializeJsonLdSafe({ test: "</script><img &>" });
     expect(escaped).not.toContain("<");
