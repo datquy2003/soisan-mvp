@@ -17,6 +17,7 @@ import {
   Plus,
   BookOpen,
   ChevronDown,
+  Info,
 } from "lucide-react";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { HOME_SEO_FAQS } from "@/lib/seo/metadata";
@@ -68,6 +69,7 @@ export function UploadPanel({
   >(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showOrderExtra, setShowOrderExtra] = useState(false);
+  const [showUploadTips, setShowUploadTips] = useState(false);
 
   // Pre-warm Excel sample generator so mobile Safari preserves the tap gesture on download
   useEffect(() => {
@@ -445,6 +447,85 @@ export function UploadPanel({
             )}
           </div>
         )}
+
+        {/* Compact Collapsible Upload Notes (Style 1: 1-line collapsed by default) */}
+        <div className="mt-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+          <button
+            type="button"
+            onClick={() => setShowUploadTips((v) => !v)}
+            aria-expanded={showUploadTips}
+            className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-700 hover:text-slate-950"
+          >
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span className="truncate sm:whitespace-normal">
+                Lưu ý khi tải file lên để soi chuẩn nhất
+              </span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-slate-400">
+              <span className="hidden sm:inline">4 mẹo nhanh</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                  showUploadTips ? "rotate-180" : ""
+                }`}
+              />
+            </span>
+          </button>
+
+          {showUploadTips && (
+            <div className="mt-2.5 space-y-2 border-t border-slate-200/80 pt-2.5 text-[11px] leading-relaxed text-slate-600">
+              <ul className="space-y-1.5">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Chọn đúng File Quyết toán / Doanh thu:</strong>{" "}
+                    tải ở mục <em>Tài chính → Doanh thu</em> (Shopee) hoặc{" "}
+                    <em>Finance → Settlements</em> (TikTok). Không thả nhầm File
+                    Đơn hàng vào ô chính (File Đơn hàng chỉ kẹp ở mục tùy chọn
+                    ngay phía trên để soi đơn giam &gt;15 ngày).
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Giữ nguyên file gốc từ sàn:</strong>{" "}
+                    hỗ trợ trực tiếp <strong>.xlsx, .xls, .csv</strong> (kể cả
+                    file nhiều sheet, tối đa 25 MB / 100.000 dòng). Không cần
+                    xóa cột hay định dạng lại — nếu sàn đổi tên cột, web tự mở
+                    bảng <em>Sửa cột</em> trực quan.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Mẹo nhiều file &amp; tự nạp Giá vốn:</strong>{" "}
+                    chọn đúng <em>Gian hàng</em> ở trên trước khi thả file để tự
+                    nạp bảng giá vốn SKU cũ. Gói Pro/Agency có thể kéo thả nhiều
+                    file cùng lúc để <strong>Gộp tối đa 12 file</strong> (tự lọc
+                    trùng đơn) hoặc <strong>Chạy hàng loạt 5–15 shop</strong>.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Bảo mật &amp; hạn mức:</strong>{" "}
+                    file được đọc <strong>100% cục bộ trên trình duyệt</strong>,
+                    không lưu file gốc lên server. Bản Miễn phí soi trước tối đa{" "}
+                    <strong>50 đơn/lần</strong> (Pro/Agency không giới hạn đơn).
+                  </span>
+                </li>
+              </ul>
+              <div className="pt-0.5 text-right">
+                <Link
+                  href="/guide"
+                  className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+                >
+                  Xem hướng dẫn chi tiết cách xuất file từ Shopee &amp; TikTok →
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Lightweight Inline Demo Bar */}
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
