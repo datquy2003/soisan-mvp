@@ -1,11 +1,16 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { extractAuthProviders } from "@/lib/auth/account-status";
+import {
+  buildPasswordEnabledAppMetadata,
+  extractAuthProviders,
+} from "@/lib/auth/account-status";
+import { toSessionCookieOptions } from "@/lib/auth/session-cookies";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
@@ -90,6 +95,7 @@ export async function POST(request: Request) {
     identities: authUser.identities,
     appMetadataProviders: authUser.app_metadata?.providers,
     appMetadataProvider: authUser.app_metadata?.provider,
+    appMetadataHasPassword: authUser.app_metadata?.has_password,
   });
   const hasExistingPassword = providers.includes("email");
 
@@ -138,24 +144,34 @@ export async function POST(request: Request) {
     }
   }
 
-  // Update (or attach initial password for Google-only accounts) via current authenticated client
-  const { error: updateErr } = await supabase.auth.updateUser({
-    password: newPassword,
-  });
+  const nextAppMetadata = buildPasswordEnabledAppMetadata(
+    authUser.app_metadata as Record<string, unknown> | undefined,
+    providers
+  );
+  const nextProviders = Array.isArray(nextAppMetadata.providers)
+    ? (nextAppMetadata.providers as string[])
+    : [...new Set([...providers, "email"])];
 
-  if (updateErr) {
-    if (admin) {
-      const { error: adminErr } = await admin.auth.admin.updateUserById(
-        user.id,
-        { password: newPassword }
+  // Update password AND stamp tamper-proof `app_metadata.has_password = true` + `"email"` provider
+  // so Google-created accounts permanently show "Đổi mật khẩu" across tab switches, reloads & re-logins.
+  let usedAdminUpdate = false;
+  if (admin) {
+    usedAdminUpdate = true;
+    const { error: adminErr } = await admin.auth.admin.updateUserById(user.id, {
+      password: newPassword,
+      app_metadata: nextAppMetadata,
+    });
+    if (adminErr) {
+      return NextResponse.json(
+        { ok: false, error: adminErr.message },
+        { status: 400 }
       );
-      if (adminErr) {
-        return NextResponse.json(
-          { ok: false, error: adminErr.message },
-          { status: 400 }
-        );
-      }
-    } else {
+    }
+  } else {
+    const { error: updateErr } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (updateErr) {
       return NextResponse.json(
         { ok: false, error: updateErr.message },
         { status: 400 }
@@ -163,11 +179,80 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({
+  // CRITICAL: Supabase GoTrue revokes existing sessions/refresh tokens whenever `admin.updateUserById`
+  // changes a password. Immediately re-authenticate with the new password and attach fresh `sb-*`
+  // session cookies to this response so the active browser session NEVER disconnects or logs out!
+  const isSecure =
+    request.nextUrl.protocol === "https:" ||
+    process.env.NODE_ENV === "production";
+  const pendingCookies = new Map<
+    string,
+    { value: string; options?: Record<string, unknown> }
+  >();
+
+  if (usedAdminUpdate) {
+    const sessionIssuer = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet) {
+            for (const c of cookiesToSet) {
+              pendingCookies.set(c.name, {
+                value: c.value,
+                options: c.options as Record<string, unknown> | undefined,
+              });
+            }
+          },
+        },
+      }
+    );
+
+    let reSignInRes = await sessionIssuer.auth.signInWithPassword({
+      email: user.email,
+      password: newPassword,
+    });
+    if (reSignInRes.error) {
+      await new Promise((r) => setTimeout(r, 200));
+      reSignInRes = await sessionIssuer.auth.signInWithPassword({
+        email: user.email,
+        password: newPassword,
+      });
+    }
+    if (reSignInRes.error) {
+      console.error(
+        "[api/profile/password] session re-issue warning:",
+        reSignInRes.error.message
+      );
+    }
+  }
+
+  const res = NextResponse.json({
     ok: true,
     mode: hasExistingPassword ? "changed" : "created",
     message: hasExistingPassword
       ? "Đã đổi mật khẩu thành công!"
       : "Đã tạo mật khẩu riêng thành công! Từ giờ bạn có thể đăng nhập bằng cả Google lẫn Email & Mật khẩu.",
+    authMeta: {
+      isEmailVerified: Boolean(authUser.email_confirmed_at),
+      providers: nextProviders,
+      hasPassword: true,
+    },
   });
+
+  for (const [name, entry] of pendingCookies.entries()) {
+    res.cookies.set(
+      name,
+      entry.value,
+      toSessionCookieOptions(entry.value, {
+        ...(entry.options ?? {}),
+        secure: isSecure,
+      })
+    );
+  }
+
+  return res;
 }

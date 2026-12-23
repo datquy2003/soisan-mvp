@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildPasswordEnabledAppMetadata,
   classifyAccountAuthState,
   extractAuthProviders,
   getAccountGuidance,
@@ -13,6 +14,58 @@ describe("extractAuthProviders", () => {
       appMetadataProvider: "email",
     });
     expect(providers.sort()).toEqual(["email", "google"]);
+  });
+
+  it("recognizes Google-created accounts that later attached a password via app_metadata.has_password", () => {
+    const providers = extractAuthProviders({
+      identities: [{ provider: "google" }],
+      appMetadataProviders: ["google"],
+      appMetadataProvider: "google",
+      appMetadataHasPassword: true,
+    });
+    expect(providers.sort()).toEqual(["email", "google"]);
+    expect(
+      classifyAccountAuthState({
+        exists: true,
+        emailConfirmedAt: "2026-12-01T00:00:00Z",
+        providers,
+      })
+    ).toBe("exists_linked_both");
+  });
+
+  it("ignores non-boolean or false app_metadata.has_password values", () => {
+    for (const val of [false, null, undefined, "true", 1]) {
+      const providers = extractAuthProviders({
+        identities: [{ provider: "google" }],
+        appMetadataProviders: ["google"],
+        appMetadataHasPassword: val,
+      });
+      expect(providers).toEqual(["google"]);
+    }
+  });
+});
+
+describe("buildPasswordEnabledAppMetadata", () => {
+  it("preserves existing metadata & google provider while stamping email + has_password=true", () => {
+    const next = buildPasswordEnabledAppMetadata(
+      { provider: "google", providers: ["google"], custom_flag: "keep" },
+      ["google"]
+    );
+    expect(next).toEqual({
+      provider: "google",
+      providers: ["google", "email"],
+      custom_flag: "keep",
+      has_password: true,
+    });
+  });
+
+  it("does not duplicate email provider when already present", () => {
+    const next = buildPasswordEnabledAppMetadata(
+      { provider: "email", providers: ["email", "google"] },
+      ["email", "google"]
+    );
+    expect(next.providers).toEqual(["email", "google"]);
+    expect(next.has_password).toBe(true);
   });
 });
 

@@ -35,7 +35,10 @@ import {
   peekCachedProfile,
   peekCachedProfileDetails,
   setCachedProfile,
+  setCachedProfileAuthMeta,
 } from "@/lib/db/audit-service";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { markCurrentTabAuthenticated } from "@/lib/auth/session-lifecycle";
 import {
   isUserReplyUnread,
   markUserRepliesSeen,
@@ -368,17 +371,28 @@ export default function ProfilePage() {
         ok?: boolean;
         message?: string;
         error?: string;
+        authMeta?: AuthMeta;
       };
       if (!res.ok || !data.ok) {
         throw new Error(data.error ?? "Không thể cập nhật mật khẩu.");
       }
-      setAuthMeta((prev) => ({
-        ...prev,
+      const nextAuthMeta: AuthMeta = data.authMeta ?? {
+        ...authMeta,
         hasPassword: true,
-        providers: prev.providers.includes("email")
-          ? prev.providers
-          : [...prev.providers, "email"],
-      }));
+        providers: authMeta.providers.includes("email")
+          ? authMeta.providers
+          : [...authMeta.providers, "email"],
+      };
+      setAuthMeta(nextAuthMeta);
+      setCachedProfileAuthMeta(nextAuthMeta);
+      markCurrentTabAuthenticated();
+
+      // Immediately sync browser Supabase SDK with the freshly re-issued session cookies
+      const sbBrowser = getSupabaseBrowserClient();
+      if (sbBrowser) {
+        await sbBrowser.auth.getSession().catch(() => undefined);
+      }
+
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");

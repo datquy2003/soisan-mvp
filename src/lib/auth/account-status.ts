@@ -22,6 +22,7 @@ export function extractAuthProviders(input: {
   identities?: Array<{ provider?: string | null }> | null;
   appMetadataProviders?: unknown;
   appMetadataProvider?: unknown;
+  appMetadataHasPassword?: unknown;
 }): string[] {
   const set = new Set<string>();
 
@@ -48,7 +49,36 @@ export function extractAuthProviders(input: {
     set.add(input.appMetadataProvider.trim().toLowerCase());
   }
 
+  // Tamper-proof server-only marker set in app_metadata when a Google-only account
+  // attaches a password via /api/profile/password or /api/auth/complete-password-reset
+  if (input.appMetadataHasPassword === true) {
+    set.add("email");
+  }
+
   return [...set];
+}
+
+/**
+ * Builds tamper-proof `app_metadata` preserving existing fields/providers while
+ * marking the account as having an active email+password credential.
+ */
+export function buildPasswordEnabledAppMetadata(
+  existingAppMetadata: Record<string, unknown> | null | undefined,
+  existingProviders: string[]
+): Record<string, unknown> {
+  const merged = new Set<string>();
+  for (const p of existingProviders) {
+    if (typeof p === "string" && p.trim()) {
+      merged.add(p.trim().toLowerCase());
+    }
+  }
+  merged.add("email");
+
+  return {
+    ...(existingAppMetadata ?? {}),
+    providers: [...merged],
+    has_password: true,
+  };
 }
 
 export function classifyAccountAuthState(input: {

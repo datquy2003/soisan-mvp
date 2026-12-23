@@ -99,6 +99,7 @@ export async function POST(request: Request) {
     identities: authUser?.identities,
     appMetadataProviders: authUser?.app_metadata?.providers,
     appMetadataProvider: authUser?.app_metadata?.provider,
+    appMetadataHasPassword: authUser?.app_metadata?.has_password,
   });
 
   const status = classifyAccountAuthState({

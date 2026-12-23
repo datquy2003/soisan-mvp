@@ -247,6 +247,17 @@ export function peekCachedProfileDetails(): ProfilePageSnapshot | null {
   return profileDetailsCache?.value ?? null;
 }
 
+export function setCachedProfileAuthMeta(
+  nextAuthMeta: ProfilePageSnapshot["authMeta"]
+): void {
+  if (profileDetailsCache?.value) {
+    profileDetailsCache = {
+      value: { ...profileDetailsCache.value, authMeta: nextAuthMeta },
+      fetchedAt: Date.now(),
+    };
+  }
+}
+
 export async function fetchProfilePageData(opts?: {
   forceRefresh?: boolean;
 }): Promise<ProfilePageSnapshot | null> {

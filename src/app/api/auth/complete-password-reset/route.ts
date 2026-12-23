@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  buildPasswordEnabledAppMetadata,
+  extractAuthProviders,
+} from "@/lib/auth/account-status";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import {
   AUTH_FLASH_COOKIE,
@@ -166,8 +170,19 @@ export async function POST(request: NextRequest) {
     return res;
   }
 
+  const existingProviders = extractAuthProviders({
+    identities: authLookup.user.identities,
+    appMetadataProviders: authLookup.user.app_metadata?.providers,
+    appMetadataProvider: authLookup.user.app_metadata?.provider,
+    appMetadataHasPassword: authLookup.user.app_metadata?.has_password,
+  });
+
   const { error: updateErr } = await admin.auth.admin.updateUserById(gate.uid, {
     password,
+    app_metadata: buildPasswordEnabledAppMetadata(
+      authLookup.user.app_metadata as Record<string, unknown> | undefined,
+      existingProviders
+    ),
   });
 
   if (updateErr) {

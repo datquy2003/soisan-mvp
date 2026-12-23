@@ -64,6 +64,7 @@ export async function GET() {
     identities: authUser.identities,
     appMetadataProviders: authUser.app_metadata?.providers,
     appMetadataProvider: authUser.app_metadata?.provider,
+    appMetadataHasPassword: authUser.app_metadata?.has_password,
   });
 
   const evalCloud = evaluatePlanExpiry({
