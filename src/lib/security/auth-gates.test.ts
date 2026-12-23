@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   AUTH_FLASH_COOKIE,
   AUTH_NOTICE_GATE_COOKIE,
+  BANNED_GATE_COOKIE,
   compactHttpsAvatarForHeader,
+  GOOGLE_OIDC_GATE_COOKIE,
   HEADER_SNAPSHOT_COOKIE,
   isAuthBannedError,
   LINK_EXPIRED_GATE_COOKIE,
@@ -86,7 +88,7 @@ describe("auth-gates HMAC tokens", () => {
     ).toBeNull();
   });
 
-  it("supports all 6 cookie scopes cleanly", async () => {
+  it("supports all 8 cookie scopes cleanly", async () => {
     const scopes = [
       HEADER_SNAPSHOT_COOKIE,
       PW_RESET_GATE_COOKIE,
@@ -94,6 +96,8 @@ describe("auth-gates HMAC tokens", () => {
       AUTH_NOTICE_GATE_COOKIE,
       PENDING_RECOVERY_COOKIE,
       AUTH_FLASH_COOKIE,
+      BANNED_GATE_COOKIE,
+      GOOGLE_OIDC_GATE_COOKIE,
     ];
     for (const scope of scopes) {
       const tok = await signGateToken({
@@ -317,5 +321,75 @@ describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
         hasBannedGate: true,
       })
     ).toEqual({ action: "allow" });
+  });
+
+  it("hard-protects /auth/google-callback across all 5 auth states", () => {
+    // Direct Guest visit without server-signed OIDC gate -> /login
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/auth/google-callback",
+        authState: "guest",
+        ...noGates,
+      })
+    ).toEqual({ action: "redirect", redirectTo: "/login" });
+
+    // Legitimate Google OIDC return for Guest carrying valid gate cookie -> allow
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/auth/google-callback",
+        authState: "guest",
+        ...noGates,
+        hasGoogleOidcGate: true,
+      })
+    ).toEqual({ action: "allow" });
+
+    // Logged-in User & Superadmin are ALWAYS redirected to /dashboard (even with stale gate cookie)
+    for (const authState of ["active_user", "active_superadmin"] as const) {
+      for (const hasGoogleOidcGate of [false, true]) {
+        expect(
+          evaluateMiddlewareRoutePolicy({
+            pathname: "/auth/google-callback",
+            authState,
+            ...noGates,
+            hasGoogleOidcGate,
+          })
+        ).toEqual({ action: "redirect", redirectTo: "/dashboard" });
+      }
+    }
+
+    // Banned accounts are ALWAYS locked to /banned
+    for (const hasGoogleOidcGate of [false, true]) {
+      expect(
+        evaluateMiddlewareRoutePolicy({
+          pathname: "/auth/google-callback",
+          authState: "banned",
+          ...noGates,
+          hasGoogleOidcGate,
+        })
+      ).toEqual({ action: "redirect", redirectTo: "/banned" });
+    }
+
+    // Deleted/invalid session cookies are wiped; allowed only when completing fresh Google OIDC login
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/auth/google-callback",
+        authState: "deleted_or_invalid",
+        ...noGates,
+        hasGoogleOidcGate: false,
+      })
+    ).toEqual({
+      action: "redirect",
+      redirectTo: "/login",
+      clearAuthCookies: true,
+    });
+
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/auth/google-callback",
+        authState: "deleted_or_invalid",
+        ...noGates,
+        hasGoogleOidcGate: true,
+      })
+    ).toEqual({ action: "allow", clearAuthCookies: true });
   });
 });

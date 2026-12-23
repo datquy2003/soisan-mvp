@@ -70,6 +70,8 @@ interface AppHeaderProps {
   onHomeClick?: () => void;
   /** Return false to cancel navigation (e.g. show unsaved session prompt) */
   onBeforeNavigate?: (href: string) => boolean;
+  /** Disables all interactive controls (logo, nav tabs, theme toggle, login/profile menu) during auth sync */
+  locked?: boolean;
 }
 
 interface HeaderDisplayProfile {
@@ -126,6 +128,7 @@ export function AppHeader({
   rightSlot,
   onHomeClick,
   onBeforeNavigate,
+  locked = false,
 }: AppHeaderProps) {
   const pathname = usePathname();
   const initialHeader = useInitialHeaderSnapshot();
@@ -213,10 +216,10 @@ export function AppHeader({
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, []);
 
-  // Close profile dropdown on outside click, Escape, or route change
+  // Close profile dropdown on outside click, Escape, route change, or header lock
   useEffect(() => {
     setMenuOpen(false);
-  }, [pathname]);
+  }, [pathname, locked]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -288,7 +291,7 @@ export function AppHeader({
   // Smart on-intent prefetch (hover / focus / touch only) so tab switches stay ~0ms
   // without hammering Supabase on initial page load
   const handlePrefetchHref = (href: string) => {
-    if (mode !== "supabase" || !displayProfile) return;
+    if (locked || mode !== "supabase" || !displayProfile) return;
     if (href === "/pricing" && !peekCachedBillingContext()) {
       void fetchBillingPricingContext().catch(() => undefined);
     } else if (href === "/dashboard") {
@@ -317,6 +320,10 @@ export function AppHeader({
     href: string,
     afterClick?: () => void
   ) => {
+    if (locked) {
+      e.preventDefault();
+      return;
+    }
     if (
       e.defaultPrevented ||
       e.button !== 0 ||
@@ -385,11 +392,20 @@ export function AppHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <header
+        inert={locked || undefined}
+        aria-disabled={locked || undefined}
+        data-header-locked={locked ? "true" : undefined}
+        className={`sticky top-0 z-30 border-b border-slate-200 bg-white transition-opacity ${
+          locked ? "pointer-events-none select-none opacity-60" : ""
+        }`}
+      >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-6">
             <Link
               href="/"
+              tabIndex={locked ? -1 : undefined}
+              aria-disabled={locked || undefined}
               data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
               onClick={(e) => handleNavLinkClick(e, "/")}
               className="flex items-center gap-2.5 text-left"
@@ -423,6 +439,8 @@ export function AppHeader({
                   <Link
                     key={item.href}
                     href={item.href}
+                    tabIndex={locked ? -1 : undefined}
+                    aria-disabled={locked || undefined}
                     data-header-nav-guarded={
                       onBeforeNavigate ? "true" : undefined
                     }
@@ -456,15 +474,20 @@ export function AppHeader({
               </span>
             )}
 
-            <ThemeToggleButton />
+            <ThemeToggleButton disabled={locked} />
 
             {displayProfile ? (
               <div ref={menuContainerRef} className="relative">
                 <button
                   type="button"
+                  disabled={locked}
+                  tabIndex={locked ? -1 : undefined}
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
-                  onClick={() => setMenuOpen((prev) => !prev)}
+                  onClick={() => {
+                    if (locked) return;
+                    setMenuOpen((prev) => !prev);
+                  }}
                   className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2.5 transition ${
                     menuOpen
                       ? "border-slate-400 bg-slate-100 shadow-2xs"
@@ -706,6 +729,8 @@ export function AppHeader({
             ) : (
               <Link
                 href="/login"
+                tabIndex={locked ? -1 : undefined}
+                aria-disabled={locked || undefined}
                 data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
                 onClick={(e) => handleNavLinkClick(e, "/login")}
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 sm:h-9"
@@ -729,6 +754,8 @@ export function AppHeader({
               <Link
                 key={item.href}
                 href={item.href}
+                tabIndex={locked ? -1 : undefined}
+                aria-disabled={locked || undefined}
                 data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
                 onClick={(e) => handleNavLinkClick(e, item.href)}
                 onTouchStart={() => handlePrefetchHref(item.href)}

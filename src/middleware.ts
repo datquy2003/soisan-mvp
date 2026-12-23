@@ -13,6 +13,7 @@ import {
   buildGateCookieOptions,
   compactHttpsAvatarForHeader,
   getAuthGateSecret,
+  GOOGLE_OIDC_GATE_COOKIE,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
@@ -93,6 +94,7 @@ export async function middleware(request: NextRequest) {
     authNoticeGate,
     pendingRecoveryGate,
     bannedGate,
+    googleOidcGate,
   ] = await Promise.all([
     verifyGateToken({
       scope: PW_RESET_GATE_COOKIE,
@@ -124,6 +126,12 @@ export async function middleware(request: NextRequest) {
       secret,
       nowMs,
     }),
+    verifyGateToken({
+      scope: GOOGLE_OIDC_GATE_COOKIE,
+      token: request.cookies.get(GOOGLE_OIDC_GATE_COOKIE)?.value,
+      secret,
+      nowMs,
+    }),
   ]);
 
   const hasSbCookie = hasSupabaseTokenCookie(request);
@@ -138,6 +146,7 @@ export async function middleware(request: NextRequest) {
       hasAuthNoticeGate: Boolean(authNoticeGate),
       hasPendingRecoveryGate: Boolean(pendingRecoveryGate),
       hasBannedGate: Boolean(bannedGate),
+      hasGoogleOidcGate: Boolean(googleOidcGate),
     });
 
     if (decision.action === "redirect" && decision.redirectTo) {
@@ -262,12 +271,23 @@ export async function middleware(request: NextRequest) {
     hasAuthNoticeGate: Boolean(authNoticeGate),
     hasPendingRecoveryGate: Boolean(pendingRecoveryGate),
     hasBannedGate: Boolean(bannedGate),
+    hasGoogleOidcGate: Boolean(googleOidcGate),
   });
 
   if (decision.action === "redirect" && decision.redirectTo) {
     const redirectRes = NextResponse.redirect(
       new URL(decision.redirectTo, request.url)
     );
+    if (
+      (authState === "active_user" || authState === "active_superadmin") &&
+      request.cookies.has(GOOGLE_OIDC_GATE_COOKIE)
+    ) {
+      redirectRes.cookies.set(
+        GOOGLE_OIDC_GATE_COOKIE,
+        "",
+        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+      );
+    }
     if (decision.clearAuthCookies) {
       clearAllAuthCookies(request, redirectRes, isSecure);
     } else if (authState === "banned") {
@@ -323,6 +343,13 @@ export async function middleware(request: NextRequest) {
     if (request.cookies.has(BANNED_GATE_COOKIE)) {
       supabaseResponse.cookies.set(
         BANNED_GATE_COOKIE,
+        "",
+        buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
+      );
+    }
+    if (request.cookies.has(GOOGLE_OIDC_GATE_COOKIE)) {
+      supabaseResponse.cookies.set(
+        GOOGLE_OIDC_GATE_COOKIE,
         "",
         buildGateCookieOptions({ isSecure, maxAgeSeconds: 0 })
       );

@@ -41,6 +41,7 @@ import {
 } from "@/lib/payments/pricing-intent";
 import type { AuthFlashPayload } from "@/lib/security/auth-gates";
 import { AppHeader } from "@/components/AppHeader";
+import { AuthSyncLockOverlay } from "@/components/AuthSyncLockOverlay";
 import {
   GoogleLogoSvg,
   GoogleSignInButton,
@@ -82,9 +83,11 @@ export function LoginPageClient({
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const googleClientId = resolveGoogleClientId(
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
   );
+  const isSyncBusy = loading || googleLoading || redirecting;
   const [resendingEmail, setResendingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestedAction, setSuggestedAction] =
@@ -117,6 +120,18 @@ export function LoginPageClient({
       }).catch(() => undefined);
     }
   }, [initialFlash]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setLoading(false);
+        setGoogleLoading(false);
+        setRedirecting(false);
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -199,10 +214,19 @@ export function LoginPageClient({
       invalidateAllClientCaches();
 
       if (googleClientId) {
-        const [{ rawNonce, hashedNonce }, state] = await Promise.all([
+        const [{ rawNonce, hashedNonce }, state, gateRes] = await Promise.all([
           createGoogleNoncePair(),
           Promise.resolve(generateRawNonce(24)),
+          fetch("/api/auth/google-oidc-start", {
+            method: "POST",
+            cache: "no-store",
+          }),
         ]);
+        if (!gateRes.ok) {
+          throw new Error(
+            "Không thể khởi tạo phiên bảo mật đăng nhập Google. Vui lòng thử lại."
+          );
+        }
         const effectiveNext = resolveSafePostLoginRedirect(
           new URLSearchParams(window.location.search).get("next") ||
             postLoginNext
@@ -369,12 +393,13 @@ export function LoginPageClient({
           }
         }
 
-        // Stamp this tab, notify OTHER open /login tabs, and navigate directly
-        // via full location replace (avoids router.refresh() colliding with /login middleware!)
+        // Stamp this tab, notify OTHER open /login tabs, keep UI locked while navigating,
+        // and navigate directly via full location replace (avoids router.refresh() colliding with /login middleware!)
         const targetNext = resolveSafePostLoginRedirect(
           new URLSearchParams(window.location.search).get("next") ||
             postLoginNext
         );
+        setRedirecting(true);
         clearPendingSignupPricingNext();
         markCurrentTabAuthenticated();
         broadcastAuthSignedIn(targetNext);
@@ -470,7 +495,17 @@ export function LoginPageClient({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <AppHeader />
+      <AppHeader locked={isSyncBusy} />
+      <AuthSyncLockOverlay
+        active={isSyncBusy}
+        variant={redirecting || googleLoading ? "modal" : "shield"}
+        title={
+          googleLoading
+            ? "Đang chuyển sang đăng nhập Google..."
+            : "Đang đồng bộ tài khoản..."
+        }
+        description="Vui lòng chờ giây lát và không đóng hay chuyển trang trong lúc SoiSàn xác thực phiên của bạn."
+      />
       <main className="mx-auto max-w-md px-3 py-10 sm:px-4 sm:py-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
           <div className="mb-6 text-center">
@@ -542,8 +577,9 @@ export function LoginPageClient({
             <div className="mb-5 flex rounded-xl border border-slate-200 bg-slate-50 p-1">
               <button
                 type="button"
+                disabled={isSyncBusy}
                 onClick={() => switchMode("login")}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
+                className={`flex-1 rounded-lg py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                   mode === "login"
                     ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
@@ -553,8 +589,9 @@ export function LoginPageClient({
               </button>
               <button
                 type="button"
+                disabled={isSyncBusy}
                 onClick={() => switchMode("signup")}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
+                className={`flex-1 rounded-lg py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                   mode === "signup"
                     ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
@@ -566,8 +603,9 @@ export function LoginPageClient({
           ) : (
             <button
               type="button"
+              disabled={isSyncBusy}
               onClick={() => switchMode("login")}
-              className="mb-4 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              className="mb-4 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Quay lại đăng nhập
@@ -578,7 +616,7 @@ export function LoginPageClient({
             <div className="mb-5">
               <GoogleSignInButton
                 mode={mode}
-                disabled={loading || !supabaseConfigured}
+                disabled={isSyncBusy || !supabaseConfigured}
                 loading={googleLoading}
                 onClick={handleGoogleSignIn}
               />
@@ -602,10 +640,11 @@ export function LoginPageClient({
                 <input
                   type="text"
                   required
+                  disabled={isSyncBusy}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="VD: Nguyễn Minh Anh"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
             )}
@@ -619,10 +658,11 @@ export function LoginPageClient({
                 <input
                   type="email"
                   required
+                  disabled={isSyncBusy}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="shop@domain.vn"
-                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
             </div>
@@ -636,8 +676,9 @@ export function LoginPageClient({
                   {mode === "login" && (
                     <button
                       type="button"
+                      disabled={isSyncBusy}
                       onClick={() => switchMode("forgot")}
-                      className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+                      className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Quên mật khẩu?
                     </button>
@@ -649,10 +690,11 @@ export function LoginPageClient({
                     type="password"
                     required
                     minLength={6}
+                    disabled={isSyncBusy}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Tối thiểu 6 ký tự"
-                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                   />
                 </div>
               </div>
@@ -744,10 +786,10 @@ export function LoginPageClient({
 
             <button
               type="submit"
-              disabled={loading || googleLoading || !supabaseConfigured}
+              disabled={isSyncBusy || !supabaseConfigured}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading
+              {loading || redirecting
                 ? "Đang xử lý..."
                 : mode === "login"
                   ? "Đăng nhập"

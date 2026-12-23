@@ -8,6 +8,7 @@ import type { PlanTier, UserRole } from "@/lib/db/types";
  * 4) Verified-While-Signed-In Notice Gate (`soisan_auth_notice_gate`)
  * 5) Cross-Account Recovery Switch Gate (`soisan_pending_recovery`)
  * 6) Server-Verified Login Flash Banner (`soisan_auth_flash`)
+ * 7) Google OIDC Callback Gate (`soisan_google_oidc_gate`)
  *
  * Uses ONLY Web Crypto API (`crypto.subtle`) — safe in Next.js Edge Middleware.
  */
@@ -19,6 +20,7 @@ export const AUTH_NOTICE_GATE_COOKIE = "soisan_auth_notice_gate";
 export const PENDING_RECOVERY_COOKIE = "soisan_pending_recovery";
 export const AUTH_FLASH_COOKIE = "soisan_auth_flash";
 export const BANNED_GATE_COOKIE = "soisan_banned_gate";
+export const GOOGLE_OIDC_GATE_COOKIE = "soisan_google_oidc_gate";
 
 export const HEADER_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 export const PW_RESET_GATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -27,6 +29,7 @@ export const AUTH_NOTICE_GATE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 export const PENDING_RECOVERY_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const AUTH_FLASH_TTL_MS = 90 * 1000; // 90 seconds
 export const BANNED_GATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+export const GOOGLE_OIDC_GATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const MAX_FUTURE_SKEW_MS = 5_000;
 
@@ -66,6 +69,10 @@ export interface PendingRecoveryPayload {
 export interface AuthFlashPayload {
   kind: "email_verified" | "password_reset_ok" | "account_removed";
   email?: string;
+}
+
+export interface GoogleOidcGatePayload {
+  jti: string;
 }
 
 export type VerifiedGateEnvelope<T> = T & { iat: number; exp: number };

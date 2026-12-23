@@ -5,6 +5,7 @@ import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
 import {
   AUTH_NOTICE_GATE_COOKIE,
   BANNED_GATE_COOKIE,
+  GOOGLE_OIDC_GATE_COOKIE,
   HEADER_SNAPSHOT_COOKIE,
   PENDING_RECOVERY_COOKIE,
 } from "@/lib/security/auth-gates";
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
   res.cookies.set(AUTH_NOTICE_GATE_COOKIE, "", { ...expiredOpts, httpOnly: true });
   res.cookies.set(PENDING_RECOVERY_COOKIE, "", { ...expiredOpts, httpOnly: true });
   res.cookies.set(BANNED_GATE_COOKIE, "", { ...expiredOpts, httpOnly: true });
+  res.cookies.set(GOOGLE_OIDC_GATE_COOKIE, "", { ...expiredOpts, httpOnly: true });
   res.cookies.set(FRESH_AUTH_COOKIE_NAME, "", expiredOpts);
 
   // Explicitly wipe any Supabase auth cookies (including chunked sb-*-auth-token.0/.1)

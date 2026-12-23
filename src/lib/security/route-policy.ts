@@ -19,6 +19,7 @@ export interface RoutePolicyInput {
   hasAuthNoticeGate: boolean;
   hasPendingRecoveryGate: boolean;
   hasBannedGate?: boolean;
+  hasGoogleOidcGate?: boolean;
 }
 
 export interface RoutePolicyDecision {
@@ -55,6 +56,7 @@ export function evaluateMiddlewareRoutePolicy(
     hasAuthNoticeGate,
     hasPendingRecoveryGate,
     hasBannedGate = false,
+    hasGoogleOidcGate = false,
   } = input;
   const pathname = (input.pathname.split("?")[0] || "/").trim();
 
@@ -74,6 +76,9 @@ export function evaluateMiddlewareRoutePolicy(
   const isSwitchConfirm =
     pathname === "/auth/switch-confirm" ||
     pathname.startsWith("/auth/switch-confirm/");
+  const isGoogleCallback =
+    pathname === "/auth/google-callback" ||
+    pathname.startsWith("/auth/google-callback/");
   const isDashboard =
     pathname === "/dashboard" || pathname.startsWith("/dashboard/");
 
@@ -81,6 +86,15 @@ export function evaluateMiddlewareRoutePolicy(
   if (authState === "deleted_or_invalid") {
     if (isResetPassword) {
       return hasPwResetGate
+        ? { action: "allow", clearAuthCookies: true }
+        : {
+            action: "redirect",
+            redirectTo: "/login",
+            clearAuthCookies: true,
+          };
+    }
+    if (isGoogleCallback) {
+      return hasGoogleOidcGate
         ? { action: "allow", clearAuthCookies: true }
         : {
             action: "redirect",
@@ -131,6 +145,11 @@ export function evaluateMiddlewareRoutePolicy(
     if (isAuthNotice || isSwitchConfirm) {
       return { action: "redirect", redirectTo: "/login" };
     }
+    if (isGoogleCallback) {
+      return hasGoogleOidcGate
+        ? { action: "allow" }
+        : { action: "redirect", redirectTo: "/login" };
+    }
     if (isResetPassword) {
       return hasPwResetGate
         ? { action: "allow" }
@@ -148,7 +167,7 @@ export function evaluateMiddlewareRoutePolicy(
   if (isAdmin && authState !== "active_superadmin") {
     return { action: "redirect", redirectTo: "/dashboard" };
   }
-  if (isBanned || isLogin || isResetPassword) {
+  if (isBanned || isLogin || isResetPassword || isGoogleCallback) {
     return { action: "redirect", redirectTo: "/dashboard" };
   }
   if (isLinkExpired) {
