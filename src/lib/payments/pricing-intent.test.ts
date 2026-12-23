@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildLoginHrefForPricingIntent,
   buildPricingReturnPath,
+  clearPendingSignupPricingNext,
   parsePricingIntentFromSearch,
+  readPendingSignupPricingNext,
   resolveSafePostLoginRedirect,
+  savePendingSignupPricingNext,
 } from "./pricing-intent";
 
 describe("pricing-intent helpers", () => {
@@ -59,5 +62,41 @@ describe("pricing-intent helpers", () => {
     expect(resolveSafePostLoginRedirect("/reset-password")).toBe("/dashboard");
     expect(resolveSafePostLoginRedirect("/link-expired")).toBe("/dashboard");
     expect(resolveSafePostLoginRedirect(null)).toBe("/dashboard");
+  });
+
+  it("persists and expires pending signup pricing return path safely", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+
+    const now = 1_766_000_000_000;
+    // Non-pricing paths are ignored
+    savePendingSignupPricingNext("/dashboard", now);
+    expect(readPendingSignupPricingNext(now + 1000)).toBeNull();
+
+    // Valid pricing path is stored & readable within 30 minutes
+    savePendingSignupPricingNext("/pricing?plan=agency&months=6", now);
+    expect(readPendingSignupPricingNext(now + 5 * 60_000)).toBe(
+      "/pricing?plan=agency&months=6"
+    );
+
+    // Expires cleanly after 30 minutes
+    expect(readPendingSignupPricingNext(now + 31 * 60_000)).toBeNull();
+
+    // Clear removes it immediately
+    savePendingSignupPricingNext("/pricing?plan=pro&months=3", now);
+    clearPendingSignupPricingNext();
+    expect(readPendingSignupPricingNext(now + 1000)).toBeNull();
+
+    vi.unstubAllGlobals();
   });
 });

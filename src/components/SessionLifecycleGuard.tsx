@@ -17,6 +17,7 @@ import {
   invalidateAllClientCaches,
   signOutUser,
 } from "@/lib/db/audit-service";
+import { resolveSafePostLoginRedirect } from "@/lib/payments/pricing-intent";
 
 const LIVE_STATUS_CHECK_MIN_INTERVAL_MS = 2_500;
 
@@ -43,7 +44,7 @@ export function SessionLifecycleGuard() {
         invalidateAllClientCaches();
         window.location.replace("/?signedOut=1");
       },
-      () => {
+      (remoteRedirectTo) => {
         // Another tab just signed in: stamp this tab and leave /login cleanly
         if (hasSupabaseAuthSessionCookie(document.cookie ?? "")) {
           markCurrentTabAuthenticated();
@@ -51,7 +52,8 @@ export function SessionLifecycleGuard() {
         invalidateAllClientCaches();
         const cur = window.location.pathname || "/";
         if (cur === "/login" || cur === "/auth/google-callback") {
-          window.location.replace("/dashboard");
+          const target = resolveSafePostLoginRedirect(remoteRedirectTo);
+          window.location.replace(target);
         }
       }
     );
@@ -150,7 +152,10 @@ export function SessionLifecycleGuard() {
           invalidateAllClientCaches();
           window.location.replace("/banned");
         } else if (data.status === "active" && curPath === "/login") {
-          window.location.replace("/dashboard");
+          const rawNext = new URLSearchParams(window.location.search).get(
+            "next"
+          );
+          window.location.replace(resolveSafePostLoginRedirect(rawNext));
         }
       } catch {
         // Ignore transient offline hiccups

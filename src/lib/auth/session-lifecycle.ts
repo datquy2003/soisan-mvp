@@ -225,26 +225,36 @@ export function peekTabSessionResolution(): TabSessionResolution | null {
   return lastResolvedState;
 }
 
+// Unique per-tab runtime ID so BroadcastChannel events never echo back into the originating tab
+const TAB_INSTANCE_ID =
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `tab_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
 export function broadcastForceSignOut(): void {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
     return;
   }
   try {
     const ch = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
-    ch.postMessage({ type: "FORCE_SIGNOUT" });
+    ch.postMessage({ type: "FORCE_SIGNOUT", senderTabId: TAB_INSTANCE_ID });
     ch.close();
   } catch {
     // Ignore BroadcastChannel errors
   }
 }
 
-export function broadcastAuthSignedIn(): void {
+export function broadcastAuthSignedIn(redirectTo?: string): void {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
     return;
   }
   try {
     const ch = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
-    ch.postMessage({ type: "AUTH_SIGNED_IN" });
+    ch.postMessage({
+      type: "AUTH_SIGNED_IN",
+      senderTabId: TAB_INSTANCE_ID,
+      redirectTo,
+    });
     ch.close();
   } catch {
     // Ignore BroadcastChannel errors
@@ -380,7 +390,7 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
  */
 export function attachTabLifecycleListeners(
   onRemoteForceSignOut: () => void,
-  onRemoteSignedIn?: () => void
+  onRemoteSignedIn?: (redirectTo?: string) => void
 ): () => void {
   if (typeof window === "undefined") return () => undefined;
 
@@ -395,7 +405,18 @@ export function attachTabLifecycleListeners(
     try {
       ch = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
       ch.onmessage = (event: MessageEvent) => {
-        const msg = event.data as { type?: string; nonce?: string } | undefined;
+        const msg = event.data as
+          | {
+              type?: string;
+              nonce?: string;
+              senderTabId?: string;
+              redirectTo?: string;
+            }
+          | undefined;
+        // Ignore messages originated by THIS same browser tab (prevents self-hijacking redirects!)
+        if (msg?.senderTabId && msg.senderTabId === TAB_INSTANCE_ID) {
+          return;
+        }
         if (
           msg?.type === "PING_ACTIVE_TAB" &&
           msg.nonce &&
@@ -407,7 +428,7 @@ export function attachTabLifecycleListeners(
           clearTabSessionMarkers();
           onRemoteForceSignOut();
         } else if (msg?.type === "AUTH_SIGNED_IN") {
-          onRemoteSignedIn?.();
+          onRemoteSignedIn?.(msg.redirectTo);
         }
       };
     } catch {

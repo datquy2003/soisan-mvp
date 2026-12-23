@@ -80,3 +80,62 @@ export function resolveSafePostLoginRedirect(
   }
   return sanitized;
 }
+
+export const PENDING_SIGNUP_PRICING_NEXT_KEY = "soisan_pending_pricing_next_v1";
+const PENDING_SIGNUP_PRICING_TTL_MS = 30 * 60 * 1000; // 30 minutes (matches email verify window)
+
+/**
+ * Persists a guest's pricing destination across the Email Sign-Up -> Gmail Verify -> Login loop.
+ * Only saves `/pricing...` paths; expires cleanly after 30 minutes.
+ */
+export function savePendingSignupPricingNext(
+  nextPath: string,
+  nowMs: number = Date.now()
+): void {
+  if (typeof window === "undefined") return;
+  const safe = resolveSafePostLoginRedirect(nextPath);
+  if (!safe.startsWith("/pricing")) return;
+  try {
+    window.localStorage.setItem(
+      PENDING_SIGNUP_PRICING_NEXT_KEY,
+      JSON.stringify({ next: safe, exp: nowMs + PENDING_SIGNUP_PRICING_TTL_MS })
+    );
+  } catch {
+    // Ignore storage quota / private-mode restrictions
+  }
+}
+
+/**
+ * Reads (without necessarily losing on re-render) a pending pricing destination saved during signup.
+ */
+export function readPendingSignupPricingNext(
+  nowMs: number = Date.now()
+): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(PENDING_SIGNUP_PRICING_NEXT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { next?: unknown; exp?: unknown };
+    if (
+      typeof parsed?.next !== "string" ||
+      typeof parsed?.exp !== "number" ||
+      nowMs >= parsed.exp
+    ) {
+      window.localStorage.removeItem(PENDING_SIGNUP_PRICING_NEXT_KEY);
+      return null;
+    }
+    const safe = resolveSafePostLoginRedirect(parsed.next);
+    return safe.startsWith("/pricing") ? safe : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingSignupPricingNext(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(PENDING_SIGNUP_PRICING_NEXT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}

@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
+  attachTabLifecycleListeners,
+  broadcastAuthSignedIn,
   evaluateTabSessionState,
   hasFreshAuthHandoffCookie,
   hasSupabaseAuthSessionCookie,
@@ -161,5 +163,59 @@ describe("evaluateTabSessionState", () => {
     expect(isProtectedRoutePath("/guide")).toBe(false);
     expect(isProtectedRoutePath("/login")).toBe(false);
     expect(isProtectedRoutePath("/privacy")).toBe(false);
+  });
+
+  it("ignores same-tab AUTH_SIGNED_IN broadcast echo while notifying remote tabs with redirectTo", () => {
+    const channels: Array<{
+      onmessage: ((ev: MessageEvent) => void) | null;
+      postMessage: (data: unknown) => void;
+      close: () => void;
+    }> = [];
+
+    class MockBroadcastChannel {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      constructor() {
+        channels.push(this);
+      }
+      postMessage(data: unknown) {
+        for (const ch of channels) {
+          if (ch !== this && ch.onmessage) {
+            ch.onmessage({ data } as MessageEvent);
+          }
+        }
+      }
+      close() {
+        const idx = channels.indexOf(this);
+        if (idx >= 0) channels.splice(idx, 1);
+      }
+    }
+
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+    vi.stubGlobal("BroadcastChannel", MockBroadcastChannel);
+
+    const onSignOut = vi.fn();
+    const onSignedIn = vi.fn();
+    const detach = attachTabLifecycleListeners(onSignOut, onSignedIn);
+
+    // Same-tab broadcast MUST be ignored so originating tab keeps its /pricing redirect!
+    broadcastAuthSignedIn("/pricing?plan=pro&months=3");
+    expect(onSignedIn).not.toHaveBeenCalled();
+
+    // Message from a DIFFERENT tab MUST trigger onSignedIn with redirectTo
+    const remoteCh = new MockBroadcastChannel();
+    remoteCh.postMessage({
+      type: "AUTH_SIGNED_IN",
+      senderTabId: "different-remote-tab-id",
+      redirectTo: "/pricing?plan=pro&months=3",
+    });
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+    expect(onSignedIn).toHaveBeenCalledWith("/pricing?plan=pro&months=3");
+
+    remoteCh.close();
+    detach();
+    vi.unstubAllGlobals();
   });
 });

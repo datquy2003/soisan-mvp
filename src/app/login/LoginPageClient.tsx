@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Mail,
   Lock,
@@ -34,7 +33,12 @@ import {
   GOOGLE_OIDC_STORAGE_KEY,
   resolveGoogleClientId,
 } from "@/lib/auth/google-gsi";
-import { resolveSafePostLoginRedirect } from "@/lib/payments/pricing-intent";
+import {
+  clearPendingSignupPricingNext,
+  readPendingSignupPricingNext,
+  resolveSafePostLoginRedirect,
+  savePendingSignupPricingNext,
+} from "@/lib/payments/pricing-intent";
 import type { AuthFlashPayload } from "@/lib/security/auth-gates";
 import { AppHeader } from "@/components/AppHeader";
 import {
@@ -70,7 +74,6 @@ export function LoginPageClient({
 }: {
   initialFlash?: AuthFlashPayload | null;
 }) {
-  const router = useRouter();
   const supabaseConfigured = isSupabaseConfigured();
   const [mode, setMode] = useState<AuthMode>("login");
   const [postLoginNext, setPostLoginNext] = useState<string>("/dashboard");
@@ -131,6 +134,13 @@ export function LoginPageClient({
 
     if (rawNext) {
       setPostLoginNext(resolveSafePostLoginRedirect(rawNext));
+    } else if (initialFlash?.kind === "email_verified") {
+      // If user signed up from the Pricing modal, verified via Gmail, and returned to /login,
+      // preserve their return-to-pricing destination automatically!
+      const pendingPricingNext = readPendingSignupPricingNext();
+      if (pendingPricingNext) {
+        setPostLoginNext(pendingPricingNext);
+      }
     }
 
     if (prefillEmail && prefillEmail.includes("@")) {
@@ -193,13 +203,17 @@ export function LoginPageClient({
           createGoogleNoncePair(),
           Promise.resolve(generateRawNonce(24)),
         ]);
+        const effectiveNext = resolveSafePostLoginRedirect(
+          new URLSearchParams(window.location.search).get("next") ||
+            postLoginNext
+        );
         window.sessionStorage.setItem(
           GOOGLE_OIDC_STORAGE_KEY,
           JSON.stringify({
             state,
             rawNonce,
             createdAt: Date.now(),
-            next: postLoginNext,
+            next: effectiveNext,
           })
         );
         const authUrl = buildGoogleOidcAuthorizeUrl({
@@ -212,10 +226,13 @@ export function LoginPageClient({
         return;
       }
 
+      const fallbackNext = resolveSafePostLoginRedirect(
+        new URLSearchParams(window.location.search).get("next") || postLoginNext
+      );
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(postLoginNext)}`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(fallbackNext)}`,
           queryParams: {
             prompt: "select_account",
           },
@@ -352,11 +369,16 @@ export function LoginPageClient({
           }
         }
 
-        // Stamp this tab AND notify any other open /login tab to redirect immediately
+        // Stamp this tab, notify OTHER open /login tabs, and navigate directly
+        // via full location replace (avoids router.refresh() colliding with /login middleware!)
+        const targetNext = resolveSafePostLoginRedirect(
+          new URLSearchParams(window.location.search).get("next") ||
+            postLoginNext
+        );
+        clearPendingSignupPricingNext();
         markCurrentTabAuthenticated();
-        broadcastAuthSignedIn();
-        router.replace(postLoginNext);
-        router.refresh();
+        broadcastAuthSignedIn(targetNext);
+        window.location.replace(targetNext);
       } else if (mode === "signup") {
         const existingStatus = await checkAccountAuthStatus(trimmedEmail);
         if (existingStatus && existingStatus !== "not_found") {
@@ -407,6 +429,10 @@ export function LoginPageClient({
           throw new Error(
             "Email này đã tồn tại trên hệ thống SoiSàn (đã đăng ký bằng Email hoặc đăng nhập Google trước đó). Vui lòng chuyển sang tab Đăng nhập."
           );
+        }
+
+        if (postLoginNext.startsWith("/pricing")) {
+          savePendingSignupPricingNext(postLoginNext);
         }
 
         setMessage(
