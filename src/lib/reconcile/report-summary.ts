@@ -43,8 +43,6 @@ export function buildZaloSummaryText(input: BuildZaloSummaryInput): string {
       ? ((feeTotalWithAff / summary.totalGmv) * 100).toFixed(1)
       : "0.0";
   const netMarginPct = (summary.netMargin * 100).toFixed(1);
-  const totalLeakWithOverdue =
-    summary.potentialLeakAmount + (unsettledResult?.overdueHeldAmount ?? 0);
 
   const lines: string[] = [
     `📊 BÁO CÁO ĐỐI SOÁT SOISÀN — ${title.trim() || "Phiên đối soát"}`,
@@ -54,7 +52,7 @@ export function buildZaloSummaryText(input: BuildZaloSummaryInput): string {
     `• Thực nhận về ví: ${formatVnd(summary.totalNetPayout)} (${payoutPct}% GMV)`,
     `• Phí sàn + Affiliate: ${formatVnd(feeTotalWithAff)} (${feePct}% GMV)`,
     `• Lợi nhuận ròng: ${formatVnd(summary.totalNetProfit)} (Biên ròng ${netMarginPct}%)`,
-    `• Cảnh báo cờ đỏ: ${summary.flaggedOrdersCount} đơn — Thất thoát ước tính ${formatVnd(totalLeakWithOverdue)}`,
+    `• Cảnh báo cờ đỏ: ${summary.flaggedOrdersCount} đơn — Thất thoát ước tính ${formatVnd(summary.potentialLeakAmount)}`,
   ];
 
   if (unsettledResult && unsettledResult.overdueHeldCount > 0) {

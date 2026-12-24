@@ -24,6 +24,7 @@ import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
 interface AccountantLedgerTabProps {
   platform: Platform;
   orders: ReconciledOrder[];
+  adSpend?: number;
   canExportExcel?: boolean;
   whiteLabelBrand?: string;
   onSelectOrder?: (order: ReconciledOrder) => void;
@@ -325,6 +326,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
 export function AccountantLedgerTab({
   platform,
   orders,
+  adSpend = 0,
   canExportExcel = true,
   whiteLabelBrand,
   onSelectOrder,
@@ -698,7 +700,7 @@ export function AccountantLedgerTab({
     code: "[20]",
     label: "Lợi nhuận",
     formula:
-      "[20] = [18] Tiền sàn trả − [15] Giá vốn. Dòng dưới là % Biên lợi nhuận = [20] ÷ [16] Tiền hàng.",
+      "[20] = [18] Tiền sàn trả − [15] Giá vốn (lợi nhuận theo từng đơn, chưa trừ chi phí Ads toàn kỳ). Dòng dưới là % Biên lợi nhuận = [20] ÷ [16] Tiền hàng.",
     getValue: (o) => o.netProfit,
   };
 
@@ -799,7 +801,7 @@ export function AccountantLedgerTab({
 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">
-            Lợi nhuận ròng [20] &amp; Biên lãi
+            Lợi nhuận theo đơn [20] &amp; Biên lãi
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span
@@ -821,6 +823,29 @@ export function AccountantLedgerTab({
               </span>
             )}
           </div>
+          {adSpend > 0 && (
+            <div className="mt-1 text-[10px] font-medium text-slate-500 tabular-nums">
+              {filter === "all" && !deferredSearchQuery.trim() ? (
+                <>
+                  Sau Ads (−{formatVnd(adSpend)}):{" "}
+                  <strong
+                    className={
+                      totals.netProfit - adSpend < 0
+                        ? "text-rose-600"
+                        : "text-emerald-700"
+                    }
+                  >
+                    {formatVnd(totals.netProfit - adSpend)}
+                  </strong>
+                  {totals.gmv > 0
+                    ? ` (${formatPctVi((totals.netProfit - adSpend) / totals.gmv)})`
+                    : ""}
+                </>
+              ) : (
+                <>Chưa trừ chi phí Ads toàn kỳ ({formatVnd(adSpend)})</>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

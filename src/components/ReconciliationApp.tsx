@@ -1579,6 +1579,7 @@ export function ReconciliationApp() {
             <AccountantLedgerTab
               platform={selectedPlatform}
               orders={result.orders}
+              adSpend={result.summary.adSpend}
               canExportExcel={canAccessPlanFeature(
                 profile?.planTier,
                 profile?.role,

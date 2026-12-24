@@ -559,6 +559,7 @@ export default function SavedAuditDetailPage() {
               <AccountantLedgerTab
                 platform={session.platform}
                 orders={result.orders}
+                adSpend={result.summary.adSpend}
                 canExportExcel={canAccessPlanFeature(
                   profile?.planTier,
                   profile?.role,

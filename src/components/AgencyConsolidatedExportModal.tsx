@@ -14,6 +14,7 @@ import {
 import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
+  countDistinctAssignedShops,
   extractAvailableExportMonths,
   filterAgencyExportSessions,
   getSessionMonthKey,
@@ -117,19 +118,20 @@ export function AgencyConsolidatedExportModal({
   );
 
   const summaryStats = useMemo(() => {
-    const distinctShops = new Set(
-      finalSessions.map((s) => s.shopId ?? `UNASSIGNED_${s.platform}`)
-    );
+    const shopCount = countDistinctAssignedShops(finalSessions);
+    let unassignedSessionCount = 0;
     let totalOrders = 0;
     let totalGmv = 0;
     let totalProfit = 0;
     for (const s of finalSessions) {
+      if (!s.shopId) unassignedSessionCount += 1;
       totalOrders += s.totalOrders;
       totalGmv += s.totalGmv;
       totalProfit += s.totalNetProfit;
     }
     return {
-      shopCount: distinctShops.size,
+      shopCount,
+      unassignedSessionCount,
       totalOrders,
       totalGmv,
       totalProfit,
@@ -215,6 +217,11 @@ export function AgencyConsolidatedExportModal({
 
   if (!open || typeof document === "undefined") return null;
 
+  const selectedRealShopCount = shops.filter((s) =>
+    selectedShopKeys.has(s.id)
+  ).length;
+  const isUnassignedSelected =
+    hasUnassigned && selectedShopKeys.has(UNASSIGNED_SHOP_KEY);
   const allShopsSelected =
     allShopKeys.length > 0 && selectedShopKeys.size === allShopKeys.length;
   const allMatchingChecked =
@@ -272,8 +279,18 @@ export function AgencyConsolidatedExportModal({
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
                 <Store className="h-3.5 w-3.5 text-slate-500" />
-                1. Chọn gian hàng muốn gộp ({selectedShopKeys.size}/
-                {allShopKeys.length})
+                {shops.length > 0 ? (
+                  <>
+                    1. Chọn gian hàng muốn gộp ({selectedRealShopCount}/
+                    {shops.length}
+                    {isUnassignedSelected ? " + Chưa gắn shop" : ""})
+                  </>
+                ) : (
+                  <>
+                    1. Chọn nhóm kỳ muốn gộp (
+                    {isUnassignedSelected ? "Chưa gắn shop" : "0 đã chọn"})
+                  </>
+                )}
               </span>
               <div className="flex items-center gap-2 text-[11px]">
                 <button
@@ -554,7 +571,17 @@ export function AgencyConsolidatedExportModal({
               •{" "}
               <strong className="text-slate-900">
                 {summaryStats.shopCount} gian hàng
-              </strong>{" "}
+              </strong>
+              {summaryStats.unassignedSessionCount > 0 && (
+                <span className="text-slate-500">
+                  {" "}
+                  (
+                  {summaryStats.shopCount > 0
+                    ? `+ ${summaryStats.unassignedSessionCount} kỳ chưa gắn shop`
+                    : `${summaryStats.unassignedSessionCount} kỳ chưa gắn shop`}
+                  )
+                </span>
+              )}{" "}
               •{" "}
               <strong className="text-slate-900">
                 {summaryStats.totalOrders.toLocaleString("vi-VN")} đơn

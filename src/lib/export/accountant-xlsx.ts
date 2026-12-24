@@ -227,6 +227,20 @@ export function downloadAccountantExcel(
 
 export const UNASSIGNED_SHOP_KEY = "__UNASSIGNED__";
 
+/**
+ * Counts only real assigned shops (`shopId` non-null) across sessions so
+ * unassigned sessions ("Chưa gắn shop") are never miscounted as actual shops.
+ */
+export function countDistinctAssignedShops(
+  sessions: readonly AuditSessionRecord[]
+): number {
+  const ids = new Set<string>();
+  for (const s of sessions) {
+    if (s.shopId) ids.add(s.shopId);
+  }
+  return ids.size;
+}
+
 export interface ConsolidatedAgencyExportOptions {
   /** Optional custom client / scope label printed in Sheet 1 and embedded into filename */
   reportScopeLabel?: string;
@@ -311,12 +325,9 @@ export function buildConsolidatedAgencyWorkbook(
   const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
   const overallMargin = totalGmv > 0 ? (totalProfit / totalGmv) * 100 : 0;
 
-  // Count ONLY shops included in this export so client-scoped exports never leak total agency shop count!
-  const includedShopKeys = new Set(
-    sessions.map((s) => s.shopId ?? `UNASSIGNED_${s.platform}`)
-  );
+  // Count ONLY real assigned shops included in this export (never count unassigned sessions as a shop!)
   const includedShopCount =
-    sessions.length > 0 ? includedShopKeys.size : shops.length;
+    sessions.length > 0 ? countDistinctAssignedShops(sessions) : shops.length;
 
   // Sheet 1: Tổng hợp toàn hệ thống / Phạm vi đã chọn
   const summaryRows: (string | number)[][] = [
