@@ -332,7 +332,7 @@ export function UploadPanel({
             <Upload className="h-6 w-6" />
           </div>
           <p className="text-sm font-bold text-slate-900 sm:text-base">
-            Kéo thả {canMultiFile ? "1 hoặc nhiều " : ""}file Báo cáo Doanh thu / Quyết toán (.xlsx, .csv) vào đây
+            Kéo thả {canMultiFile ? "1 hoặc nhiều " : ""}file Báo cáo Doanh thu / Quyết toán (.xlsx, .xls, .csv) vào đây
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {selectedPlatform === "shopee"

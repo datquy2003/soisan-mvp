@@ -140,7 +140,7 @@ export const QUICK_STEPS: QuickStepItem[] = [
     title: "Chọn Gian hàng & Thả file Quyết toán",
     summary:
       "Chọn đúng shop ở đầu trang (để tự nạp giá vốn cũ), rồi kéo thả 1 hoặc nhiều file Quyết toán / Doanh thu (.xlsx, .xls, .csv) xuất từ Shopee hoặc TikTok Shop.",
-    tip: "Chưa có file thật? Bấm nút 'Demo Shopee' hoặc 'Demo TikTok' ngay ở trang chủ để xem thử đủ 5 Tab trong 3 giây.",
+    tip: "Chưa có file thật? Bấm nút 'Demo Shopee' hoặc 'Demo TikTok Shop' ngay ở trang chủ để xem thử đủ 5 Tab trong 3 giây.",
   },
   {
     id: "step-2",
@@ -178,9 +178,9 @@ export const MULTI_FILE_MODES: MultiFileModeItem[] = [
     id: "batch",
     badge: "Nhiều Gian hàng",
     title: "Chạy hàng loạt nhiều shop (Batch)",
-    limitText: `Pro: ${PLANS.pro.maxBatchFiles} file • Agency: ${PLANS.agency.maxBatchFiles} file / lượt`,
+    limitText: `Pro: ${PLANS.pro.maxBatchFiles} shop • Agency: ${PLANS.agency.maxBatchFiles} shop / lượt`,
     whenToUse:
-      "Khi chủ shop nhiều gian hàng hoặc kế toán cần chạy 1 lượt báo cáo cho 5–15 shop Shopee & TikTok cùng lúc.",
+      `Khi chủ shop nhiều gian hàng hoặc kế toán cần chạy 1 lượt báo cáo cho ${PLANS.pro.maxBatchFiles}–${PLANS.agency.maxBatchFiles} shop Shopee & TikTok cùng lúc.`,
     highlights: [
       "Tự động nhận diện từng file thuộc Shopee hay TikTok Shop.",
       "Tự động gợi ý gắn đúng Gian hàng nếu tên file trùng tên shop đã lưu.",
@@ -302,7 +302,7 @@ export const REPORT_TABS_GUIDE: ReportTabGuideItem[] = [
       "Gói Agency tự động in tên thương hiệu / đại lý thuế của bạn (White-label) lên đầu báo cáo gửi khách.",
     ],
     quickTip:
-      "Gói Free xem đầy đủ 5 Tab với tối đa 50 đơn/lần; nâng cấp Pro hoặc Agency để mở khóa không giới hạn đơn & tải Excel 4 Sheet.",
+      `Gói Free xem đầy đủ 5 Tab với tối đa ${PLANS.free.monthlyOrderLimit} đơn/lần; nâng cấp Pro hoặc Agency để mở khóa không giới hạn đơn & tải Excel 4 Sheet.`,
   },
 ];
 
@@ -410,7 +410,7 @@ export const PRO_AGENCY_TOOLS: ProAgencyToolItem[] = [
     summary:
       "Lọc nhanh gian hàng theo Shopee / TikTok, phân trang gọn 6 shop/trang, cho phép sửa tên & đổi sàn trực tiếp, đổi tên phiên đối soát inline, tìm kiếm & xóa hàng loạt.",
     howToUse:
-      "Vào 'Lịch sử & Shop' để quản lý toàn bộ shop (Pro tối đa 5 shop • Agency tối đa 15 shop).",
+      `Vào 'Lịch sử & Shop' để quản lý toàn bộ shop (Pro tối đa ${PLANS.pro.maxShops} shop • Agency tối đa ${PLANS.agency.maxShops} shop).`,
     href: "/dashboard",
     ctaLabel: "Quản lý Gian hàng",
   },

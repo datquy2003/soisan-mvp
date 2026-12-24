@@ -58,6 +58,24 @@ export function SkuTab({
     [skuSummaries]
   );
 
+  const defaultShopFeeBreakdown = useMemo(() => {
+    let gmv = 0;
+    let fees = 0;
+    let tax = 0;
+    for (const s of skuSummaries) {
+      if (s.totalGmv > 0) {
+        gmv += s.totalGmv;
+        fees += s.totalFees;
+        tax += s.totalTaxWithheld;
+      }
+    }
+    if (gmv <= 0) return null;
+    return {
+      feeOnlyPct: Number(((fees / gmv) * 100).toFixed(1)),
+      taxOnlyPct: Number(((tax / gmv) * 100).toFixed(1)),
+    };
+  }, [skuSummaries]);
+
   // Break-even & Target Margin SKU Pricing Simulator state
   const [showPricingCalc, setShowPricingCalc] = useState(false);
   const [cogsUploadError, setCogsUploadError] = useState<string | null>(null);
@@ -65,6 +83,8 @@ export function SkuTab({
   const [simSelectedSku, setSimSelectedSku] = useState<{
     skuCode: string;
     productName: string;
+    feeOnlyPct: number | null;
+    taxOnlyPct: number | null;
   } | null>(null);
   const [simCogs, setSimCogs] = useState<number>(80_000);
   const [simFixedFee, setSimFixedFee] = useState<number>(3_000);
@@ -104,9 +124,16 @@ export function SkuTab({
 
   const handleLoadSkuIntoCalc = (sku: SkuSummary) => {
     const preset = extractSkuPricingPreset(sku, defaultShopFeePct);
+    const hasGmv = sku.totalGmv > 0;
     setSimSelectedSku({
       skuCode: preset.skuCode,
       productName: preset.productName,
+      feeOnlyPct: hasGmv
+        ? Number(((sku.totalFees / sku.totalGmv) * 100).toFixed(1))
+        : null,
+      taxOnlyPct: hasGmv
+        ? Number(((sku.totalTaxWithheld / sku.totalGmv) * 100).toFixed(1))
+        : null,
     });
     setSimCogs(preset.cogsUnit);
     setSimFeePct(preset.platformFeeAndTaxPct);
@@ -406,6 +433,19 @@ export function SkuTab({
                 }
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
               />
+              {simSelectedSku &&
+              simSelectedSku.feeOnlyPct !== null &&
+              simSelectedSku.taxOnlyPct !== null ? (
+                <span className="block text-[10px] font-medium text-slate-500 tabular-nums">
+                  Gồm Phí+Aff {simSelectedSku.feeOnlyPct}% + Thuế sàn{" "}
+                  {simSelectedSku.taxOnlyPct}%
+                </span>
+              ) : defaultShopFeeBreakdown ? (
+                <span className="block text-[10px] font-medium text-slate-500 tabular-nums">
+                  TB file: Phí+Aff {defaultShopFeeBreakdown.feeOnlyPct}% + Thuế{" "}
+                  {defaultShopFeeBreakdown.taxOnlyPct}%
+                </span>
+              ) : null}
             </label>
 
             <label className="space-y-1 text-xs">
@@ -637,7 +677,12 @@ export function SkuTab({
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Mã SKU / Tên sản phẩm</th>
-                <th className="px-4 py-3 text-right">SL Bán / Hoàn</th>
+                <th
+                  className="px-4 py-3 text-right"
+                  title="Số lượng SP giao thành công (chỉ tính giá vốn cho đơn thành công; đơn hoàn = 0₫ giá vốn) / Số đơn hoàn"
+                >
+                  SL Thành công / Hoàn
+                </th>
                 <th className="px-4 py-3 text-right">Tổng GMV</th>
                 <th className="px-4 py-3 text-right">Phí + Aff</th>
                 <th className="px-4 py-3 text-right">Thực nhận</th>
