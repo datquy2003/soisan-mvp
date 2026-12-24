@@ -31,6 +31,8 @@ export interface UserProfile {
   planStartedAt: string | null;
   planExpiresAt: string | null;
   hasUsedFirstMonthPromo: boolean;
+  /** True if the user has an email/password credential; false for Google-only accounts */
+  hasPassword?: boolean;
   createdAt: string;
 }
 

@@ -939,17 +939,23 @@ export default function ProfilePage() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              <button
-                type="button"
-                disabled={sendingResetLink}
-                onClick={() => void handleSendResetEmailFromProfile()}
-                className="text-xs font-semibold text-indigo-600 hover:underline disabled:opacity-50"
-              >
-                {sendingResetLink
-                  ? "Đang gửi email khôi phục..."
-                  : "Quên mật khẩu hiện tại? Gửi link về Gmail"}
-              </button>
+            <div
+              className={`flex flex-wrap items-center gap-2 pt-2 ${
+                authMeta.hasPassword ? "justify-between" : "justify-end"
+              }`}
+            >
+              {authMeta.hasPassword && (
+                <button
+                  type="button"
+                  disabled={sendingResetLink}
+                  onClick={() => void handleSendResetEmailFromProfile()}
+                  className="text-xs font-semibold text-indigo-600 hover:underline disabled:opacity-50"
+                >
+                  {sendingResetLink
+                    ? "Đang gửi email khôi phục..."
+                    : "Quên mật khẩu hiện tại? Gửi link về Gmail"}
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={savingPassword}

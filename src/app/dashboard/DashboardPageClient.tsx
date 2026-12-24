@@ -32,6 +32,8 @@ import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { PaginationBar } from "@/components/PaginationBar";
 import {
   createShop,
+  ShopActionError,
+  type ShopErrorCode,
   deleteAuditSession,
   deleteAuditSessions,
   deleteShop,
@@ -106,6 +108,7 @@ export function DashboardPageClient({
   const [newShopPlatform, setNewShopPlatform] = useState<Platform>("shopee");
   const [creatingShop, setCreatingShop] = useState(false);
   const [shopError, setShopError] = useState<string | null>(null);
+  const [shopErrorCode, setShopErrorCode] = useState<ShopErrorCode | null>(null);
   const [newlyCreatedShop, setNewlyCreatedShop] = useState<ShopRecord | null>(
     null
   );
@@ -268,6 +271,7 @@ export function DashboardPageClient({
   const handleCreateShop = async (e: React.FormEvent) => {
     e.preventDefault();
     setShopError(null);
+    setShopErrorCode(null);
     setCreatingShop(true);
     try {
       const created = await createShop(newShopName, newShopPlatform);
@@ -287,6 +291,9 @@ export function DashboardPageClient({
     } catch (err) {
       setShopError(
         err instanceof Error ? err.message : "Không thể tạo gian hàng."
+      );
+      setShopErrorCode(
+        err instanceof ShopActionError ? err.code : "UNKNOWN"
       );
     } finally {
       setCreatingShop(false);
@@ -945,11 +952,20 @@ export function DashboardPageClient({
           {shopError && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
               <span>{shopError}</span>
-              {tier !== "agency" && profile?.role !== "superadmin" && (
+              {shopErrorCode === "UNAUTHENTICATED" ? (
+                <Link
+                  href="/login?next=%2Fdashboard"
+                  className="font-bold underline"
+                >
+                  Đăng nhập ngay →
+                </Link>
+              ) : shopErrorCode === "PLAN_LIMIT_REACHED" &&
+                tier !== "agency" &&
+                profile?.role !== "superadmin" ? (
                 <Link href="/pricing" className="font-bold underline">
                   Xem bảng giá nâng cấp →
                 </Link>
-              )}
+              ) : null}
             </div>
           )}
 

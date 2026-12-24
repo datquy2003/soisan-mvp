@@ -282,3 +282,91 @@ export function validateSupportReportInput(input: {
     },
   };
 }
+
+export const AUTH_FULL_NAME_MIN = 2;
+export const AUTH_FULL_NAME_MAX = 80;
+export const AUTH_PASSWORD_MIN = 6;
+export const AUTH_PASSWORD_MAX = 128;
+
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * Pure Vietnamese form validator for /login (login, signup, forgot-password) so
+ * validation messages stay 100% localized instead of relying on browser-locale HTML5 tooltips.
+ */
+export function validateAuthFormInput(input: {
+  mode: "login" | "signup" | "forgot";
+  fullName?: string;
+  email: string;
+  password?: string;
+}):
+  | {
+      ok: true;
+      data: { fullName: string; email: string; password: string };
+    }
+  | { ok: false; error: string } {
+  const trimmedName = (input.fullName ?? "").trim();
+  const trimmedEmail = input.email.trim();
+  const rawPassword = input.password ?? "";
+
+  if (input.mode === "signup") {
+    if (!trimmedName) {
+      return {
+        ok: false,
+        error: "Vui lòng nhập Tên chủ shop / Kế toán.",
+      };
+    }
+    if (
+      trimmedName.length < AUTH_FULL_NAME_MIN ||
+      trimmedName.length > AUTH_FULL_NAME_MAX
+    ) {
+      return {
+        ok: false,
+        error: `Tên chủ shop / Kế toán cần từ ${AUTH_FULL_NAME_MIN} đến ${AUTH_FULL_NAME_MAX} ký tự.`,
+      };
+    }
+  }
+
+  if (!trimmedEmail) {
+    return {
+      ok: false,
+      error: "Vui lòng nhập địa chỉ email.",
+    };
+  }
+  if (trimmedEmail.length > 254 || !SIMPLE_EMAIL_REGEX.test(trimmedEmail)) {
+    return {
+      ok: false,
+      error: "Địa chỉ email không đúng định dạng (VD: ten@gmail.com).",
+    };
+  }
+
+  if (input.mode !== "forgot") {
+    if (!rawPassword) {
+      return {
+        ok: false,
+        error: "Vui lòng nhập mật khẩu.",
+      };
+    }
+    if (rawPassword.length < AUTH_PASSWORD_MIN) {
+      return {
+        ok: false,
+        error: `Mật khẩu cần tối thiểu ${AUTH_PASSWORD_MIN} ký tự.`,
+      };
+    }
+    if (rawPassword.length > AUTH_PASSWORD_MAX) {
+      return {
+        ok: false,
+        error: `Mật khẩu tối đa ${AUTH_PASSWORD_MAX} ký tự.`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      fullName: trimmedName,
+      email: trimmedEmail,
+      password: rawPassword,
+    },
+  };
+}

@@ -6,6 +6,7 @@ import {
   ensureActiveTabSession,
   FRESH_AUTH_COOKIE_NAME,
 } from "@/lib/auth/session-lifecycle";
+import { extractAuthProviders } from "@/lib/auth/account-status";
 import type {
   AuditSessionRecord,
   BillingCycleMonths,
@@ -247,6 +248,21 @@ export function peekCachedProfileDetails(): ProfilePageSnapshot | null {
   return profileDetailsCache?.value ?? null;
 }
 
+export type ShopErrorCode =
+  | "UNAUTHENTICATED"
+  | "PLAN_LIMIT_REACHED"
+  | "VALIDATION"
+  | "UNKNOWN";
+
+export class ShopActionError extends Error {
+  readonly code: ShopErrorCode;
+  constructor(code: ShopErrorCode, message: string) {
+    super(message);
+    this.name = "ShopActionError";
+    this.code = code;
+  }
+}
+
 export function setCachedProfileAuthMeta(
   nextAuthMeta: ProfilePageSnapshot["authMeta"]
 ): void {
@@ -255,6 +271,23 @@ export function setCachedProfileAuthMeta(
       value: { ...profileDetailsCache.value, authMeta: nextAuthMeta },
       fetchedAt: Date.now(),
     };
+  }
+  if (profileCache?.value) {
+    const updatedProfile: UserProfile = {
+      ...profileCache.value,
+      hasPassword: nextAuthMeta.hasPassword,
+    };
+    profileCache = {
+      value: updatedProfile,
+      fetchedAt: Date.now(),
+    };
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<UserProfile>("soisan-profile-updated", {
+          detail: updatedProfile,
+        })
+      );
+    }
   }
 }
 
@@ -821,6 +854,12 @@ export async function getCurrentProfile(opts?: {
           ? null
           : (data.plan_expires_at ?? null),
       hasUsedFirstMonthPromo: Boolean(data.has_used_first_month_promo),
+      hasPassword: extractAuthProviders({
+        identities: user.identities,
+        appMetadataProviders: user.app_metadata?.providers,
+        appMetadataProvider: user.app_metadata?.provider,
+        appMetadataHasPassword: user.app_metadata?.has_password,
+      }).includes("email"),
       createdAt: data.created_at,
     };
 
@@ -986,7 +1025,22 @@ export async function createShop(
 ): Promise<ShopRecord> {
   const validated = validateShopInput(name, platform);
   if (!validated.ok) {
-    throw new Error(validated.error);
+    throw new ShopActionError("VALIDATION", validated.error);
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  let authUserId: string | null = null;
+  if (supabase) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.user) {
+      throw new ShopActionError(
+        "UNAUTHENTICATED",
+        "Bạn cần đăng nhập để tạo Shop."
+      );
+    }
+    authUserId = session.user.id;
   }
 
   // Enforce maxShops tier quota (Free: 1, Pro: 5, Agency: 15)
@@ -999,11 +1053,13 @@ export async function createShop(
     profile?.role === "superadmin" ? 999 : PLANS[tier].maxShops;
 
   if (existingShops.length >= maxShops) {
-    throw new Error(getShopQuotaExceededMessage(tier, maxShops));
+    throw new ShopActionError(
+      "PLAN_LIMIT_REACHED",
+      getShopQuotaExceededMessage(tier, maxShops)
+    );
   }
 
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
+  if (!supabase || !authUserId) {
     const shops = readLocalShops();
     const created: ShopRecord = {
       id: randomId(),
@@ -1019,16 +1075,10 @@ export async function createShop(
     return created;
   }
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const user = session?.user;
-  if (!user) throw new Error("Bạn cần đăng nhập để tạo Shop.");
-
   const { data, error } = await supabase
     .from("shops")
     .insert({
-      user_id: user.id,
+      user_id: authUserId,
       name: validated.name,
       platform: validated.platform,
       custom_column_map: {},

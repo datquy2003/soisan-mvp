@@ -40,6 +40,13 @@ import {
   savePendingSignupPricingNext,
 } from "@/lib/payments/pricing-intent";
 import type { AuthFlashPayload } from "@/lib/security/auth-gates";
+import {
+  AUTH_FULL_NAME_MAX,
+  AUTH_FULL_NAME_MIN,
+  AUTH_PASSWORD_MAX,
+  AUTH_PASSWORD_MIN,
+  validateAuthFormInput,
+} from "@/lib/profile/validation";
 import { AppHeader } from "@/components/AppHeader";
 import { AuthSyncLockOverlay } from "@/components/AuthSyncLockOverlay";
 import {
@@ -190,11 +197,23 @@ export function LoginPageClient({
     }
   }, []);
 
-  const switchMode = (next: AuthMode) => {
+  const switchMode = (
+    next: AuthMode,
+    opts?: { preserveEmail?: boolean }
+  ) => {
     setMode(next);
+    setPassword("");
+    if (next !== "signup") {
+      setFullName("");
+    }
+    if (!opts?.preserveEmail) {
+      setEmail("");
+      setFullName("");
+    }
     setError(null);
     setSuggestedAction("none");
     setMessage(null);
+    setSessionNotice(null);
   };
 
   const handleGoogleSignIn = async () => {
@@ -337,7 +356,19 @@ export function LoginPageClient({
       return;
     }
 
-    const trimmedEmail = email.trim();
+    const validation = validateAuthFormInput({
+      mode,
+      fullName,
+      email,
+      password,
+    });
+    if (!validation.ok) {
+      setError(validation.error);
+      return;
+    }
+
+    const trimmedEmail = validation.data.email;
+    const validatedFullName = validation.data.fullName;
     setLoading(true);
     try {
       if (mode === "login") {
@@ -420,7 +451,7 @@ export function LoginPageClient({
             password,
             options: {
               data: {
-                full_name: fullName.trim() || trimmedEmail.split("@")[0],
+                full_name: validatedFullName || trimmedEmail.split("@")[0],
               },
               emailRedirectTo: `${window.location.origin}/auth/callback?intent=signup`,
             },
@@ -604,7 +635,7 @@ export function LoginPageClient({
             <button
               type="button"
               disabled={isSyncBusy}
-              onClick={() => switchMode("login")}
+              onClick={() => switchMode("login", { preserveEmail: true })}
               className="mb-4 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -631,7 +662,11 @@ export function LoginPageClient({
             </div>
           )}
 
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          <form
+            noValidate
+            onSubmit={(e) => void handleSubmit(e)}
+            className="space-y-4"
+          >
             {mode === "signup" && (
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -640,6 +675,8 @@ export function LoginPageClient({
                 <input
                   type="text"
                   required
+                  minLength={AUTH_FULL_NAME_MIN}
+                  maxLength={AUTH_FULL_NAME_MAX}
                   disabled={isSyncBusy}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -658,6 +695,7 @@ export function LoginPageClient({
                 <input
                   type="email"
                   required
+                  maxLength={254}
                   disabled={isSyncBusy}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -677,7 +715,9 @@ export function LoginPageClient({
                     <button
                       type="button"
                       disabled={isSyncBusy}
-                      onClick={() => switchMode("forgot")}
+                      onClick={() =>
+                        switchMode("forgot", { preserveEmail: true })
+                      }
                       className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Quên mật khẩu?
@@ -689,7 +729,8 @@ export function LoginPageClient({
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={AUTH_PASSWORD_MIN}
+                    maxLength={AUTH_PASSWORD_MAX}
                     disabled={isSyncBusy}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -719,7 +760,9 @@ export function LoginPageClient({
                     </button>
                     <button
                       type="button"
-                      onClick={() => switchMode("forgot")}
+                      onClick={() =>
+                        switchMode("forgot", { preserveEmail: true })
+                      }
                       className="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2.5 py-1.5 text-[11px] font-bold text-rose-800 hover:bg-rose-200"
                     >
                       Đặt mật khẩu riêng
@@ -731,7 +774,9 @@ export function LoginPageClient({
                   <div className="flex flex-wrap gap-2 pl-6">
                     <button
                       type="button"
-                      onClick={() => switchMode("login")}
+                      onClick={() =>
+                        switchMode("login", { preserveEmail: true })
+                      }
                       className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
                     >
                       Chuyển sang Đăng nhập
@@ -739,7 +784,9 @@ export function LoginPageClient({
                     </button>
                     <button
                       type="button"
-                      onClick={() => switchMode("forgot")}
+                      onClick={() =>
+                        switchMode("forgot", { preserveEmail: true })
+                      }
                       className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
                     >
                       Quên mật khẩu?
@@ -767,7 +814,9 @@ export function LoginPageClient({
                   <div className="pl-6">
                     <button
                       type="button"
-                      onClick={() => switchMode("forgot")}
+                      onClick={() =>
+                        switchMode("forgot", { preserveEmail: true })
+                      }
                       className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50"
                     >
                       Đặt lại mật khẩu ngay

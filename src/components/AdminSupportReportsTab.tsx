@@ -615,47 +615,65 @@ export function AdminSupportReportsTab({
                     className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                   />
 
-                  <div className="flex flex-wrap items-center gap-2 self-end">
-                    <select
-                      value={draftStatuses[r.id] ?? r.status}
-                      onChange={(e) =>
-                        setDraftStatuses((prev) => ({
-                          ...prev,
-                          [r.id]: e.target.value as SupportReportStatus,
-                        }))
-                      }
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-slate-900 focus:outline-none"
-                    >
-                      <option value="open">Mới tiếp nhận</option>
-                      <option value="in_progress">Đang xử lý</option>
-                      <option value="resolved">Đã giải quyết</option>
-                      <option value="closed">Đã đóng</option>
-                    </select>
+                  {(() => {
+                    const trimmedDraftReply = (draftReplies[r.id] ?? "").trim();
+                    const savedReply = (r.adminReply ?? "").trim();
+                    const hasNewReply = trimmedDraftReply !== savedReply;
+                    const draftStatus = draftStatuses[r.id] ?? r.status;
+                    const hasAnyChange = hasNewReply || draftStatus !== r.status;
+                    const isAlreadyResolvedNoNewReply =
+                      r.status === "resolved" && !hasNewReply;
+                    return (
+                      <div className="flex flex-wrap items-center gap-2 self-end">
+                        <select
+                          value={draftStatus}
+                          onChange={(e) =>
+                            setDraftStatuses((prev) => ({
+                              ...prev,
+                              [r.id]: e.target.value as SupportReportStatus,
+                            }))
+                          }
+                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-slate-900 focus:outline-none"
+                        >
+                          <option value="open">Mới tiếp nhận</option>
+                          <option value="in_progress">Đang xử lý</option>
+                          <option value="resolved">Đã giải quyết</option>
+                          <option value="closed">Đã đóng</option>
+                        </select>
 
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => void handleSaveReport(r.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      {isSaving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Send className="h-3.5 w-3.5" />
-                      )}
-                      {isSaving ? "Đang lưu..." : "Lưu phản hồi"}
-                    </button>
+                        <button
+                          type="button"
+                          disabled={isSaving || !hasAnyChange}
+                          onClick={() => void handleSaveReport(r.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isSaving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" />
+                          )}
+                          {isSaving ? "Đang lưu..." : "Lưu phản hồi"}
+                        </button>
 
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => void handleSaveReport(r.id, "resolved")}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Gửi &amp; Đã giải quyết
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          disabled={isSaving || isAlreadyResolvedNoNewReply}
+                          title={
+                            isAlreadyResolvedNoNewReply
+                              ? "Báo cáo đã được giải quyết. Nhập phản hồi mới nếu muốn gửi bổ sung."
+                              : undefined
+                          }
+                          onClick={() => void handleSaveReport(r.id, "resolved")}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {isAlreadyResolvedNoNewReply
+                            ? "Đã giải quyết"
+                            : "Gửi & Đã giải quyết"}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             );
