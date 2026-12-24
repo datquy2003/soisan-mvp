@@ -420,6 +420,10 @@ export function peekCachedMyReports(): SupportReportRecord[] | null {
   return myReportsCache?.value ?? null;
 }
 
+export function setCachedMyReports(list: SupportReportRecord[]): void {
+  myReportsCache = { value: list, fetchedAt: Date.now() };
+}
+
 export function invalidateMyReportsCache(): void {
   myReportsCache = null;
 }

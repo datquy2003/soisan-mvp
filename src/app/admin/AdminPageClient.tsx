@@ -662,6 +662,26 @@ export function AdminPageClient() {
                                 role: u.role,
                                 planExpiresAt: u.planExpiresAt,
                               });
+                              // Superadmin is exempt from auto-downgrade in evaluatePlanExpiry (msRemaining = null),
+                              // so compute display countdown separately whenever a superadmin also has a plan expiry date.
+                              const superadminExpiryMs =
+                                u.role === "superadmin" &&
+                                u.planTier !== "free" &&
+                                u.planExpiresAt
+                                  ? new Date(u.planExpiresAt).getTime() -
+                                    Date.now()
+                                  : null;
+                              const displayMsRemaining =
+                                evalPlan.msRemaining !== null
+                                  ? evalPlan.msRemaining
+                                  : superadminExpiryMs !== null &&
+                                      !Number.isNaN(superadminExpiryMs)
+                                    ? superadminExpiryMs
+                                    : null;
+                              const displayIsExpired =
+                                evalPlan.isExpired ||
+                                (displayMsRemaining !== null &&
+                                  displayMsRemaining <= 0);
                               const tierBadgeCls =
                                 u.planTier === "agency"
                                   ? "bg-purple-100 text-purple-800 border-purple-200"
@@ -678,19 +698,28 @@ export function AdminPageClient() {
                                       {u.planTier !== "free" &&
                                         ` • ${cycleInfo.label}`}
                                     </span>
-                                    {evalPlan.msRemaining !== null && (
+                                    {displayMsRemaining !== null && (
                                       <span
+                                        title={
+                                          u.role === "superadmin"
+                                            ? "Tài khoản Superadmin vẫn giữ toàn quyền kể cả khi gói hết hạn"
+                                            : undefined
+                                        }
                                         className={`text-[10px] font-bold ${
-                                          evalPlan.isExpired
-                                            ? "text-rose-600"
+                                          displayIsExpired
+                                            ? u.role === "superadmin"
+                                              ? "text-purple-700"
+                                              : "text-rose-600"
                                             : evalPlan.shouldShow24hWarning
                                               ? "text-amber-700"
                                               : "text-emerald-700"
                                         }`}
                                       >
-                                        {evalPlan.isExpired
-                                          ? "Đã hết hạn"
-                                          : `Còn ${formatRemainingDurationVn(evalPlan.msRemaining)}`}
+                                        {displayIsExpired
+                                          ? u.role === "superadmin"
+                                            ? "Hết hạn gói (Miễn hạ)"
+                                            : "Đã hết hạn"
+                                          : `Còn ${formatRemainingDurationVn(displayMsRemaining)}`}
                                       </span>
                                     )}
                                   </div>

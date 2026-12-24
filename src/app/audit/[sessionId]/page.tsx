@@ -430,58 +430,99 @@ export default function SavedAuditDetailPage() {
 
             {/* Clean 5-Tab Nav (Synced with Home Reconciliation) */}
             <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200">
-              {[
-                {
-                  id: "cashflow" as const,
-                  label: "1. Tổng quan",
-                  icon: BarChart3,
-                },
-                {
-                  id: "skus" as const,
-                  label: "2. Giá vốn SKU",
-                  icon: Package,
-                },
-                {
-                  id: "flags" as const,
-                  label: "3. Cờ Đỏ & Ticket",
-                  icon: AlertOctagon,
-                  badge: flagsBadge,
-                },
-                {
-                  id: "ledger" as const,
-                  label: "4. Sổ chi tiết đơn",
-                  icon: TableProperties,
-                  badge: result.summary.payoutMismatchCount,
-                },
-                {
-                  id: "tax" as const,
-                  label: "5. Thuế & Xuất Excel",
-                  icon: FileSpreadsheet,
-                },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => startTransition(() => setActiveTab(tab.id))}
-                    className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
-                      active
-                        ? "border-slate-900 text-slate-900"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{tab.label}</span>
-                    {typeof tab.badge === "number" && tab.badge > 0 && (
-                      <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
-                        {tab.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+              {(() => {
+                const losingSkuCount = result.skuSummaries.filter(
+                  (s) => s.isLosingMoney
+                ).length;
+                const missingCogsCount = result.summary.missingCogsSkuCount;
+                return [
+                  {
+                    id: "cashflow" as const,
+                    label: "1. Tổng quan",
+                    icon: BarChart3,
+                  },
+                  {
+                    id: "skus" as const,
+                    label: "2. Giá vốn SKU",
+                    icon: Package,
+                    extraBadges: [
+                      ...(missingCogsCount > 0
+                        ? [
+                            {
+                              text: `${missingCogsCount} thiếu`,
+                              tone: "amber" as const,
+                              title: `${missingCogsCount} SKU chưa nhập giá vốn`,
+                            },
+                          ]
+                        : []),
+                      ...(losingSkuCount > 0
+                        ? [
+                            {
+                              text: `${losingSkuCount} lỗ`,
+                              tone: "rose" as const,
+                              title: `${losingSkuCount} SKU đang bán lỗ`,
+                            },
+                          ]
+                        : []),
+                    ],
+                  },
+                  {
+                    id: "flags" as const,
+                    label: "3. Cờ Đỏ & Ticket",
+                    icon: AlertOctagon,
+                    badge: flagsBadge,
+                  },
+                  {
+                    id: "ledger" as const,
+                    label: "4. Sổ chi tiết đơn",
+                    icon: TableProperties,
+                    badge: result.summary.payoutMismatchCount,
+                  },
+                  {
+                    id: "tax" as const,
+                    label: "5. Thuế & Xuất Excel",
+                    icon: FileSpreadsheet,
+                  },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => startTransition(() => setActiveTab(tab.id))}
+                      className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
+                        active
+                          ? "border-slate-900 text-slate-900"
+                          : "border-transparent text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{tab.label}</span>
+                      {"extraBadges" in tab &&
+                        tab.extraBadges &&
+                        tab.extraBadges.map((b) => (
+                          <span
+                            key={b.text}
+                            title={b.title}
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              b.tone === "rose"
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {b.text}
+                          </span>
+                        ))}
+                      {typeof tab.badge === "number" && tab.badge > 0 && (
+                        <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                          {tab.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                });
+              })()}
             </div>
 
             {activeTab === "cashflow" && (

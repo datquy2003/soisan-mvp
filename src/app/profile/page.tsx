@@ -32,8 +32,10 @@ import {
   getCurrentProfile,
   getStorageMode,
   markMySupportRepliesSeenInDb,
+  peekCachedMyReports,
   peekCachedProfile,
   peekCachedProfileDetails,
+  setCachedMyReports,
   setCachedProfile,
   setCachedProfileAuthMeta,
 } from "@/lib/db/audit-service";
@@ -165,8 +167,10 @@ export default function ProfilePage() {
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
-  // My Support Reports state
-  const [reports, setReports] = useState<SupportReportRecord[]>([]);
+  // My Support Reports state (hydrated instantly from shared SWR cache)
+  const [reports, setReports] = useState<SupportReportRecord[]>(
+    () => peekCachedMyReports() ?? []
+  );
   const [reportsLoading, setReportsLoading] = useState(false);
   const [reportsMigrationPending, setReportsMigrationPending] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -182,7 +186,9 @@ export default function ProfilePage() {
 
   const loadReports = useCallback(async () => {
     if (mode !== "supabase") return;
-    setReportsLoading(true);
+    if (peekCachedMyReports() === null) {
+      setReportsLoading(true);
+    }
     try {
       const res = await fetch("/api/support-reports", { cache: "no-store" });
       const data = (await res.json()) as {
@@ -193,6 +199,7 @@ export default function ProfilePage() {
       if (data.ok) {
         const list = data.reports ?? [];
         setReports(list);
+        setCachedMyReports(list);
         setReportsMigrationPending(Boolean(data.migrationPending));
         const uid = peekCachedProfile()?.id ?? profile?.id;
         if (uid && list.length > 0) {
@@ -1066,12 +1073,14 @@ export default function ProfilePage() {
 
       <IssueReportModal
         open={reportModalOpen}
-        onClose={() => {
-          setReportModalOpen(false);
-          if (tab === "reports") void loadReports();
-        }}
+        onClose={() => setReportModalOpen(false)}
         profile={profile}
         currentPath="/profile"
+        initialReports={reports}
+        onReportSubmitted={(updatedList) => {
+          setReports(updatedList);
+          setCachedMyReports(updatedList);
+        }}
       />
     </div>
   );

@@ -172,7 +172,8 @@ export function AdminSupportReportsTab({
     const q = query.trim().toLowerCase();
     const matched = reports.filter((r) => {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
-      if (planFilter !== "all" && r.planTier !== planFilter) return false;
+      const liveTier = r.currentPlanTier ?? r.planTier;
+      if (planFilter !== "all" && liveTier !== planFilter) return false;
       if (!q) return true;
       return (
         r.title.toLowerCase().includes(q) ||
@@ -375,7 +376,9 @@ export function AdminSupportReportsTab({
 
         {/* Plan Tier Filter Strip */}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="font-semibold text-slate-400">Lọc theo gói:</span>
+          <span className="font-semibold text-slate-400">
+            Lọc theo gói hiện tại:
+          </span>
           {(
             [
               { id: "all" as const, label: "Tất cả gói" },
@@ -458,17 +461,36 @@ export function AdminSupportReportsTab({
                       >
                         {catMeta.label}
                       </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                          r.planTier === "agency"
-                            ? "bg-indigo-100 text-indigo-800"
-                            : r.planTier === "pro"
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {r.planTier}
-                      </span>
+                      {(() => {
+                        const liveTier = r.currentPlanTier ?? r.planTier;
+                        const hasPlanChanged =
+                          Boolean(r.currentPlanTier) &&
+                          r.currentPlanTier !== r.planTier;
+                        return (
+                          <>
+                            <span
+                              title="Gói hiện tại của tài khoản"
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                liveTier === "agency"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : liveTier === "pro"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {liveTier}
+                            </span>
+                            {hasPlanChanged && (
+                              <span
+                                title="Gói của tài khoản tại thời điểm gửi báo cáo"
+                                className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-500"
+                              >
+                                Lúc gửi: {r.planTier}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
                         {r.pagePath}
                       </code>

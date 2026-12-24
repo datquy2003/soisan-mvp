@@ -25,6 +25,7 @@ import {
   invalidateMyReportsCache,
   markMySupportRepliesSeenInDb,
   peekCachedMyReports,
+  setCachedMyReports,
 } from "@/lib/db/audit-service";
 import {
   countUnreadUserReplies,
@@ -39,6 +40,8 @@ interface IssueReportModalProps {
   profile: UserProfile | null;
   currentPath: string;
   initialTab?: "new" | "mine";
+  initialReports?: SupportReportRecord[];
+  onReportSubmitted?: (updatedReports: SupportReportRecord[]) => void;
 }
 
 const CATEGORY_ORDER: SupportReportCategory[] = [
@@ -62,6 +65,8 @@ export function IssueReportModal({
   profile,
   currentPath,
   initialTab = "new",
+  initialReports,
+  onReportSubmitted,
 }: IssueReportModalProps) {
   const [activeTab, setActiveTab] = useState<"new" | "mine">(initialTab);
   const [category, setCategory] =
@@ -73,29 +78,36 @@ export function IssueReportModal({
   const [submitted, setSubmitted] = useState(false);
 
   const [myReports, setMyReports] = useState<SupportReportRecord[]>(
-    () => peekCachedMyReports() ?? []
+    () => initialReports ?? peekCachedMyReports() ?? []
   );
   const [loadingMine, setLoadingMine] = useState(false);
 
   const loadMyReports = useCallback(
-    async (force = false) => {
-      if (!profile) return;
-      if (!peekCachedMyReports()) setLoadingMine(true);
+    async (force = false): Promise<SupportReportRecord[] | null> => {
+      if (!profile) return null;
+      if (!peekCachedMyReports() && !(initialReports && initialReports.length > 0)) {
+        setLoadingMine(true);
+      }
       try {
         const list = await fetchMySupportReports({ forceRefresh: force });
         setMyReports(list);
+        return list;
       } finally {
         setLoadingMine(false);
       }
     },
-    [profile]
+    [profile, initialReports]
   );
 
   useEffect(() => {
     if (!open) return;
     setActiveTab(initialTab);
+    const seeded = initialReports ?? peekCachedMyReports();
+    if (seeded) {
+      setMyReports(seeded);
+    }
     void loadMyReports(false);
-  }, [open, initialTab, loadMyReports]);
+  }, [open, initialTab, initialReports, loadMyReports]);
 
   useEffect(() => {
     if (!open || activeTab !== "mine" || !profile?.id || myReports.length === 0) {
@@ -106,13 +118,15 @@ export function IssueReportModal({
     if (hasRepliedUnread) {
       void markMySupportRepliesSeenInDb().then(() => {
         const nowIso = new Date().toISOString();
-        setMyReports((prev) =>
-          prev.map((r) =>
+        setMyReports((prev) => {
+          const next = prev.map((r) =>
             r.adminReply?.trim()
               ? { ...r, userSeenReplyAt: nowIso }
               : r
-          )
-        );
+          );
+          setCachedMyReports(next);
+          return next;
+        });
       });
     }
   }, [open, activeTab, profile?.id, myReports]);
@@ -167,7 +181,10 @@ export function IssueReportModal({
       }
       invalidateMyReportsCache();
       setSubmitted(true);
-      void loadMyReports(true);
+      const updatedList = await loadMyReports(true);
+      if (updatedList) {
+        onReportSubmitted?.(updatedList);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Lỗi kết nối khi gửi báo cáo."

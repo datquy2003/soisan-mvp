@@ -42,7 +42,10 @@ export interface SupportReportRecord {
   userPhone: string;
   userShopeeUrl?: string;
   userTiktokUrl?: string;
+  /** Plan tier snapshot at the time the report was submitted */
   planTier: PlanTier;
+  /** Live effective plan tier of the user's account right now (enriched on Admin GET) */
+  currentPlanTier?: PlanTier;
   category: SupportReportCategory;
   title: string;
   description: string;

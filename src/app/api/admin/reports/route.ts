@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
 import { toSafeExternalHttpUrl } from "@/lib/security/url-safety";
+import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
 import {
   readUserInboxSeenMeta,
   resolveEffectiveSeenTimestamp,
 } from "@/lib/support/server-read-state";
-import type { SupportReportRecord } from "@/lib/db/types";
+import type { PlanTier, SupportReportRecord, UserRole } from "@/lib/db/types";
 
 export async function GET() {
   const guard = await requireSuperadmin();
@@ -46,21 +47,32 @@ export async function GET() {
     reportUserIds.length > 0
       ? await admin
           .from("profiles")
-          .select("id, phone, shopee_url, tiktok_url")
+          .select("id, phone, shopee_url, tiktok_url, plan_tier, plan_expires_at, role")
           .in("id", reportUserIds)
       : { data: [], error: null };
 
-  // Enrich reports with latest phone / Shopee / TikTok URLs from profiles (defense-in-depth sanitized)
+  // Enrich reports with latest phone / Shopee / TikTok URLs and live effective plan tier
   const contactById = new Map<
     string,
-    { phone: string; shopeeUrl: string; tiktokUrl: string }
+    {
+      phone: string;
+      shopeeUrl: string;
+      tiktokUrl: string;
+      currentPlanTier: PlanTier;
+    }
   >();
   if (!profilesRes.error && profilesRes.data) {
     for (const p of profilesRes.data) {
+      const liveEval = evaluatePlanExpiry({
+        planTier: (p.plan_tier as PlanTier | null) ?? "free",
+        role: (p.role as UserRole | null) ?? "user",
+        planExpiresAt: (p.plan_expires_at as string | null) ?? null,
+      });
       contactById.set(p.id, {
         phone: (p.phone as string | null) ?? "",
         shopeeUrl: toSafeExternalHttpUrl(p.shopee_url as string | null),
         tiktokUrl: toSafeExternalHttpUrl(p.tiktok_url as string | null),
+        currentPlanTier: liveEval.effectiveTier,
       });
     }
   }
@@ -85,6 +97,9 @@ export async function GET() {
       userShopeeUrl: contact?.shopeeUrl || "",
       userTiktokUrl: contact?.tiktokUrl || "",
       planTier: (row.plan_tier as SupportReportRecord["planTier"]) ?? "free",
+      currentPlanTier:
+        contact?.currentPlanTier ??
+        ((row.plan_tier as SupportReportRecord["planTier"]) ?? "free"),
       category: (row.category as SupportReportRecord["category"]) ?? "other",
       title: String(row.title ?? ""),
       description: String(row.description ?? ""),
