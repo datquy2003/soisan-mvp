@@ -3,6 +3,7 @@ import {
   ALL_FAQS,
   FAQ_GROUPS,
   GUIDE_TABS,
+  MULTI_FILE_MODES,
   normalizeGuideQuery,
   PLATFORM_EXPORT_GUIDES,
   PRO_AGENCY_TOOLS,
@@ -63,6 +64,14 @@ describe("Guide content structure, parity & accent-insensitive search", () => {
 
     expect(FAQ_GROUPS).toHaveLength(3);
     expect(PRO_AGENCY_TOOLS.length).toBeGreaterThanOrEqual(6);
+
+    // BUG-26 & BUG-27 regressions: batch uses "shop" unit synced with PLANS & exact Demo TikTok Shop label
+    const batchMode = MULTI_FILE_MODES.find((m) => m.id === "batch");
+    expect(batchMode?.limitText).toBe(
+      `Pro: ${PLANS.pro.maxBatchFiles} shop • Agency: ${PLANS.agency.maxBatchFiles} shop / lượt`
+    );
+    expect(QUICK_STEPS[0].summary).toContain(".xlsx, .xls, .csv");
+    expect(QUICK_STEPS[0].tip).toContain("Demo TikTok Shop");
   });
 
   it("supports Vietnamese accent-insensitive cross-tab search for new features", () => {

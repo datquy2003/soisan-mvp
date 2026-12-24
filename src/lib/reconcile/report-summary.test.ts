@@ -129,6 +129,37 @@ describe("report-summary", () => {
     expect(text).not.toContain("LAI-TOT");
   });
 
+  it("keeps red-flag potentialLeakAmount separate from overdueHeldAmount (no double-counting)", () => {
+    const text = buildZaloSummaryText({
+      title: "Demo Shopee",
+      platform: "shopee",
+      summary: makeSummary({
+        flaggedOrdersCount: 13,
+        potentialLeakAmount: 461_255,
+      }),
+      unsettledResult: {
+        fileName: "orders.xlsx",
+        referenceDate: "2026-12-24",
+        overdueThresholdDays: 15,
+        totalOrderReportRows: 26,
+        alreadySettledCount: 22,
+        cancelledIgnoredCount: 0,
+        overdueHeldCount: 2,
+        overdueHeldAmount: 1_156_000,
+        pendingNormalCount: 2,
+        pendingNormalAmount: 420_000,
+        totalUnsettledCount: 4,
+        totalUnsettledAmount: 1_576_000,
+        overdueOrders: [],
+        pendingNormalOrders: [],
+      },
+    });
+
+    expect(text).toContain("Thất thoát ước tính 461.255₫");
+    expect(text).toContain("Đơn giam tiền >15 ngày: 2 đơn (1.156.000₫)");
+    expect(text).not.toContain("1.617.255₫");
+  });
+
   it("compares two audit sessions and flags improvements accurately", () => {
     const sessA = makeSession();
     const sessB = makeSession({

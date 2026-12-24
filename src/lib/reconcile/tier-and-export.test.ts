@@ -4,6 +4,7 @@ import { PLANS } from "@/lib/payments/vietqr";
 import {
   buildAccountantWorkbook,
   buildConsolidatedAgencyWorkbook,
+  countDistinctAssignedShops,
   extractAvailableExportMonths,
   filterAgencyExportSessions,
   UNASSIGNED_SHOP_KEY,
@@ -315,5 +316,25 @@ describe("Tier Quotas & Agency Export Features", () => {
       "Khách A - Shopee",
       "Khách A - TikTok",
     ]);
+
+    // BUG-07 regression: unassigned sessions (shopId === null) must NEVER be counted as real shops!
+    expect(countDistinctAssignedShops(onlyUnassigned)).toBe(0);
+    expect(
+      countDistinctAssignedShops([sessions[0], ...onlyUnassigned])
+    ).toBe(1);
+
+    const wbUnassignedOnly = buildConsolidatedAgencyWorkbook(
+      onlyUnassigned,
+      [],
+      "Agency Test"
+    );
+    const unassignedSummary = XLSX.utils.sheet_to_json<(string | number)[]>(
+      wbUnassignedOnly.Sheets["Tong_Hop_Toan_He_Thong"],
+      { header: 1 }
+    );
+    const unassignedShopCountRow = unassignedSummary.find(
+      (r) => r[0] === "Số gian hàng trong báo cáo"
+    );
+    expect(unassignedShopCountRow?.[1]).toBe(0);
   });
 });

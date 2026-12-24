@@ -5,6 +5,7 @@ import {
   resolveEffectiveAvatarUrl,
   sanitizePhoneNumber,
   sanitizeShopUrl,
+  validateAuthFormInput,
   validateAvatarUrl,
   validateSupportReportInput,
 } from "./validation";
@@ -161,5 +162,68 @@ describe("validateSupportReportInput", () => {
         description: "Quá ngắn",
       }).ok
     ).toBe(false);
+  });
+});
+
+describe("validateAuthFormInput", () => {
+  it("enforces Vietnamese validation rules for login, signup (name 2-80 chars), and forgot", () => {
+    expect(
+      validateAuthFormInput({ mode: "login", email: "", password: "" }).ok
+    ).toBe(false);
+    expect(
+      validateAuthFormInput({
+        mode: "login",
+        email: "invalid-email",
+        password: "password123",
+      }).ok
+    ).toBe(false);
+    expect(
+      validateAuthFormInput({
+        mode: "login",
+        email: "shop@soisan.io.vn",
+        password: "123",
+      }).ok
+    ).toBe(false);
+    expect(
+      validateAuthFormInput({
+        mode: "login",
+        email: "shop@soisan.io.vn",
+        password: "password123",
+      }).ok
+    ).toBe(true);
+
+    // Signup requires fullName 2..80 chars
+    expect(
+      validateAuthFormInput({
+        mode: "signup",
+        fullName: "A",
+        email: "shop@soisan.io.vn",
+        password: "password123",
+      }).ok
+    ).toBe(false);
+    expect(
+      validateAuthFormInput({
+        mode: "signup",
+        fullName: "A".repeat(81),
+        email: "shop@soisan.io.vn",
+        password: "password123",
+      }).ok
+    ).toBe(false);
+    expect(
+      validateAuthFormInput({
+        mode: "signup",
+        fullName: "Nguyễn Minh Anh",
+        email: "shop@soisan.io.vn",
+        password: "password123",
+      }).ok
+    ).toBe(true);
+
+    // Forgot mode validates email only
+    expect(
+      validateAuthFormInput({
+        mode: "forgot",
+        email: "shop@soisan.io.vn",
+      }).ok
+    ).toBe(true);
   });
 });
