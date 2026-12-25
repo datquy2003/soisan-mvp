@@ -193,6 +193,7 @@ export function TaxExportTab({
             <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
             <input
               type="text"
+              aria-label="Tìm mã đơn hoặc SKU trong bảng kê thuế"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm mã đơn hoặc SKU..."
@@ -205,8 +206,8 @@ export function TaxExportTab({
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <tr>
-                <th className="px-4 py-3">Mã đơn</th>
-                <th className="px-4 py-3">Ngày QT</th>
+                <th className="whitespace-nowrap px-4 py-3">Mã đơn</th>
+                <th className="whitespace-nowrap px-4 py-3">Ngày QT</th>
                 <th className="px-4 py-3">SKU</th>
                 <th className="px-4 py-3 text-right">GMV</th>
                 <th className="px-4 py-3 text-right">Phí sàn</th>
@@ -227,10 +228,10 @@ export function TaxExportTab({
                       : "hover:bg-slate-50"
                   }
                 >
-                  <td className="px-4 py-2.5 font-mono font-medium text-slate-900 underline decoration-slate-300 underline-offset-2">
+                  <td className="whitespace-nowrap px-4 py-2.5 font-mono font-medium text-slate-900 underline decoration-slate-300 underline-offset-2">
                     {o.orderId}
                   </td>
-                  <td className="px-4 py-2.5 text-slate-500">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-500 tabular-nums">
                     {o.settlementDate || o.orderDate || "-"}
                   </td>
                   <td className="px-4 py-2.5 text-slate-700">{o.skuCode}</td>

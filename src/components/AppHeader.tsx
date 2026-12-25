@@ -417,6 +417,8 @@ export function AppHeader({
       : []),
   ];
 
+  const hasDenseDesktopHeader = navItems.length >= 5 || Boolean(rightSlot);
+
   const planBadgeClass =
     displayProfile?.planTier === "agency"
       ? "bg-indigo-100 text-indigo-800"
@@ -446,7 +448,11 @@ export function AppHeader({
         }`}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+          <div
+            className={`flex min-w-0 items-center gap-4 ${
+              hasDenseDesktopHeader ? "2xl:gap-6" : "xl:gap-6"
+            }`}
+          >
             <Link
               href="/"
               tabIndex={locked ? -1 : undefined}
@@ -467,7 +473,11 @@ export function AppHeader({
                 <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
                   <span>SoiSàn</span>
                 </div>
-                <div className="hidden whitespace-nowrap text-[11px] text-slate-500 sm:block lg:hidden xl:block">
+                <div
+                  className={`hidden whitespace-nowrap text-[11px] text-slate-500 sm:block lg:hidden ${
+                    hasDenseDesktopHeader ? "2xl:block" : "xl:block"
+                  }`}
+                >
                   Đối soát Shopee &amp; TikTok Shop VN
                 </div>
               </div>
@@ -498,7 +508,9 @@ export function AppHeader({
                     onClick={(e) => handleNavLinkClick(e, item.href)}
                     onMouseEnter={() => handlePrefetchHref(item.href)}
                     onFocus={() => handlePrefetchHref(item.href)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition xl:px-3 ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                      hasDenseDesktopHeader ? "2xl:px-3" : "xl:px-3"
+                    } ${
                       active
                         ? "bg-slate-900 text-white"
                         : pending
@@ -812,7 +824,7 @@ export function AppHeader({
 
         {/* Mobile & Tablet Nav */}
         <div className="relative border-t border-slate-100 bg-white lg:hidden">
-          <div className="flex gap-1 overflow-x-auto px-2 py-1.5 pr-6 sm:pr-2">
+          <div className="flex gap-1 overflow-x-auto px-2 py-1.5 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pr-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active =
