@@ -286,6 +286,7 @@ export function IssueReportModal({
         </div>
 
         {/* Tab 1: New Report Form */}
+        <div key={activeTab} className="soisan-tab-enter">
         {activeTab === "new" &&
           (submitted ? (
             <div className="space-y-4 px-6 py-8 text-center">
@@ -541,6 +542,7 @@ export function IssueReportModal({
             )}
           </div>
         )}
+        </div>
       </div>
     </div>,
     document.body

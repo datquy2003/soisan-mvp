@@ -473,18 +473,20 @@ export function AdminPageClient() {
         )}
 
         {/* Support Reports Inbox Tab (lazy-loaded on demand!) */}
-        {!error && adminTab === "reports" && (
-          <AdminSupportReportsTab
-            onCountsChange={(counts) => {
-              setUnreadOpenReportsCount(counts.unreadOpen);
-              setInProgressReportsCount(counts.inProgress);
-            }}
-          />
-        )}
+        {!error && (
+          <div key={adminTab} className="soisan-tab-enter">
+            {adminTab === "reports" && (
+              <AdminSupportReportsTab
+                onCountsChange={(counts) => {
+                  setUnreadOpenReportsCount(counts.unreadOpen);
+                  setInProgressReportsCount(counts.inProgress);
+                }}
+              />
+            )}
 
-        {/* User Table */}
-        {!error && adminTab === "users" && (
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            {/* User Table */}
+            {adminTab === "users" && (
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex flex-col justify-between gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
@@ -942,7 +944,9 @@ export function AdminPageClient() {
                 />
               </div>
             )}
-          </section>
+              </section>
+            )}
+          </div>
         )}
       </main>
 

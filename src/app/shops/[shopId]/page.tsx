@@ -581,6 +581,7 @@ export default function ShopDetailPage() {
               </button>
             </div>
 
+            <div key={activeTab} className="soisan-tab-enter">
             {activeTab === "skus" ? (
               <div className="space-y-4">
                 {!canSaveShopSkus ? (
@@ -862,6 +863,7 @@ export default function ShopDetailPage() {
                 )}
               </div>
             )}
+            </div>
           </>
         )}
       </main>

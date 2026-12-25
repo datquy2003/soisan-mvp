@@ -719,7 +719,7 @@ export function MultiFileWorkbench({
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
         {/* Top Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -875,6 +875,7 @@ export function MultiFileWorkbench({
         />
 
         {/* ===================== MODE 1: MERGE SAME SHOP ===================== */}
+        <div key={mode} className="soisan-tab-enter">
         {mode === "merge" ? (
           <>
             <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
@@ -1317,6 +1318,7 @@ export function MultiFileWorkbench({
             </div>
           </>
         )}
+        </div>
 
         {/* Shared Live Progress Bar */}
         {processing && progress && (
@@ -1421,6 +1423,6 @@ export function MultiFileWorkbench({
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

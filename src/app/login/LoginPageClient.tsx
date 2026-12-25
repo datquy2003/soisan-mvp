@@ -643,6 +643,7 @@ export function LoginPageClient({
             </button>
           )}
 
+          <div key={mode} className="soisan-tab-enter">
           {mode !== "forgot" && (
             <div className="mb-5">
               <GoogleSignInButton
@@ -848,6 +849,7 @@ export function LoginPageClient({
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+          </div>
         </div>
       </main>
     </div>

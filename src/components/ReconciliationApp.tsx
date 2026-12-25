@@ -74,6 +74,7 @@ import type {
 } from "@/lib/reconcile/types";
 import type { MultiFileMergePayload } from "@/components/MultiFileWorkbench";
 import { AppHeader } from "@/components/AppHeader";
+import { dispatchNavStart } from "@/lib/ui/navigation-progress";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { UploadPanel } from "@/components/UploadPanel";
 import { DateFilterBar } from "@/components/DateFilterBar";
@@ -966,6 +967,7 @@ export function ReconciliationApp() {
       // Avoid racing history.back() cleanup with router.push()
       historyGuardPushedRef.current = false;
       handleReset();
+      dispatchNavStart(action.href);
       router.push(action.href);
       return;
     }
@@ -988,6 +990,7 @@ export function ReconciliationApp() {
       if (action?.kind === "navigate") {
         historyGuardPushedRef.current = false;
         handleReset();
+        dispatchNavStart(action.href);
         router.push(action.href);
         return;
       }
@@ -1561,73 +1564,75 @@ export function ReconciliationApp() {
             })()}
           </div>
 
-          {activeTab === "cashflow" && (
-            <CashflowTab
-              summary={result.summary}
-              reportTitle={
-                shops.find((s) => s.id === selectedShopId)?.name ||
-                preview.fileName
-              }
-              skuSummaries={result.skuSummaries}
-              dailyTrends={result.dailyTrends}
-              adjustmentOrders={result.adjustmentOrders}
-              dateField={dateFilter.field}
-              unsettledResult={unsettledResult}
-              orderReportError={orderReportError}
-              onDismissOrderReportError={() => setOrderReportError(null)}
-              onAttachOrderReport={(f) => void handleOrderReportFile(f)}
-              onSelectOrder={setSelectedOrder}
-              adSpend={adSpend}
-              onChangeAdSpend={setAdSpend}
-              highFeeThresholdPct={highFeeThresholdPct}
-              onChangeHighFeeThresholdPct={setHighFeeThresholdPct}
-              onJumpToFlags={() => setActiveTab("flags")}
-              onJumpToSkus={() => setActiveTab("skus")}
-            />
-          )}
-          {activeTab === "flags" && (
-            <RedFlagsTab
-              platform={selectedPlatform}
-              flaggedOrders={result.flaggedOrders}
-              adjustmentOrders={result.adjustmentOrders}
-              unsettledResult={unsettledResult}
-              onSelectOrder={setSelectedOrder}
-            />
-          )}
-          {activeTab === "skus" && (
-            <SkuTab
-              skuSummaries={result.skuSummaries}
-              skuCosts={skuCosts}
-              onUpdateSkuCost={handleUpdateSkuCost}
-              onBulkMergeSkuCosts={persistSkuCosts}
-            />
-          )}
-          {activeTab === "tax" && (
-            <TaxExportTab
-              result={result}
-              canExportExcel={canAccessPlanFeature(
-                profile?.planTier,
-                profile?.role,
-                "canExportAccountantExcel"
-              )}
-              whiteLabelBrand={whiteLabelBrand}
-              onSelectOrder={setSelectedOrder}
-            />
-          )}
-          {activeTab === "ledger" && (
-            <AccountantLedgerTab
-              platform={selectedPlatform}
-              orders={result.orders}
-              adSpend={result.summary.adSpend}
-              canExportExcel={canAccessPlanFeature(
-                profile?.planTier,
-                profile?.role,
-                "canExportAccountantExcel"
-              )}
-              whiteLabelBrand={whiteLabelBrand}
-              onSelectOrder={setSelectedOrder}
-            />
-          )}
+          <div key={activeTab} className="soisan-tab-enter">
+            {activeTab === "cashflow" && (
+              <CashflowTab
+                summary={result.summary}
+                reportTitle={
+                  shops.find((s) => s.id === selectedShopId)?.name ||
+                  preview.fileName
+                }
+                skuSummaries={result.skuSummaries}
+                dailyTrends={result.dailyTrends}
+                adjustmentOrders={result.adjustmentOrders}
+                dateField={dateFilter.field}
+                unsettledResult={unsettledResult}
+                orderReportError={orderReportError}
+                onDismissOrderReportError={() => setOrderReportError(null)}
+                onAttachOrderReport={(f) => void handleOrderReportFile(f)}
+                onSelectOrder={setSelectedOrder}
+                adSpend={adSpend}
+                onChangeAdSpend={setAdSpend}
+                highFeeThresholdPct={highFeeThresholdPct}
+                onChangeHighFeeThresholdPct={setHighFeeThresholdPct}
+                onJumpToFlags={() => setActiveTab("flags")}
+                onJumpToSkus={() => setActiveTab("skus")}
+              />
+            )}
+            {activeTab === "flags" && (
+              <RedFlagsTab
+                platform={selectedPlatform}
+                flaggedOrders={result.flaggedOrders}
+                adjustmentOrders={result.adjustmentOrders}
+                unsettledResult={unsettledResult}
+                onSelectOrder={setSelectedOrder}
+              />
+            )}
+            {activeTab === "skus" && (
+              <SkuTab
+                skuSummaries={result.skuSummaries}
+                skuCosts={skuCosts}
+                onUpdateSkuCost={handleUpdateSkuCost}
+                onBulkMergeSkuCosts={persistSkuCosts}
+              />
+            )}
+            {activeTab === "tax" && (
+              <TaxExportTab
+                result={result}
+                canExportExcel={canAccessPlanFeature(
+                  profile?.planTier,
+                  profile?.role,
+                  "canExportAccountantExcel"
+                )}
+                whiteLabelBrand={whiteLabelBrand}
+                onSelectOrder={setSelectedOrder}
+              />
+            )}
+            {activeTab === "ledger" && (
+              <AccountantLedgerTab
+                platform={selectedPlatform}
+                orders={result.orders}
+                adSpend={result.summary.adSpend}
+                canExportExcel={canAccessPlanFeature(
+                  profile?.planTier,
+                  profile?.role,
+                  "canExportAccountantExcel"
+                )}
+                whiteLabelBrand={whiteLabelBrand}
+                onSelectOrder={setSelectedOrder}
+              />
+            )}
+          </div>
         </main>
       )}
 

@@ -436,3 +436,55 @@ html.dark .google-auth-btn:hover:not(:disabled) {
   background-color: #273549;
   border-color: #526785;
 }
+
+/* ============================================================================
+   SoiSàn Route & Tab Motion (GPU transform + opacity only, 0 CLS, 0 LCP cost)
+   - .soisan-page-enter runs strictly after client-side route transitions.
+   - .soisan-tab-enter runs on internal tab switches across the app.
+   ============================================================================ */
+.soisan-nav-progress-bar {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@keyframes soisanPageEnter {
+  0% {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes soisanTabEnter {
+  0% {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.soisan-page-enter {
+  animation: soisanPageEnter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.soisan-tab-enter {
+  animation: soisanTabEnter 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soisan-page-enter,
+  .soisan-tab-enter {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .soisan-nav-progress-bar {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -126,7 +126,7 @@ export function UploadPanel({
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:py-11">
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-11">
       {/* Focused Hero */}
       <div className="mb-7 text-center">
         <div className="mb-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -594,6 +594,6 @@ export function UploadPanel({
           </div>
         ))}
       </div>
-    </div>
+    </main>
   );
 }

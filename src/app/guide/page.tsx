@@ -422,7 +422,7 @@ export default function UserGuidePage() {
           /* ================================================================
              FOCUSED 5-TAB MODE (CLEAN, BREATHABLE, ZERO CLUTTER)
              ================================================================ */
-          <section className="mt-6 space-y-6">
+          <section key={activeTab} className="soisan-tab-enter mt-6 space-y-6">
             {/* Active Section Title Header */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

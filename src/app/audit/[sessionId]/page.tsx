@@ -525,99 +525,101 @@ export default function SavedAuditDetailPage() {
               })()}
             </div>
 
-            {activeTab === "cashflow" && (
-              <CashflowTab
-                summary={result.summary}
-                reportTitle={
-                  session.shopName
-                    ? `${session.shopName} — ${session.fileName}`
-                    : session.fileName
-                }
-                skuSummaries={result.skuSummaries}
-                dailyTrends={result.dailyTrends}
-                adjustmentOrders={result.adjustmentOrders}
-                dateField={dateFilter.field}
-                unsettledResult={unsettledResult}
-                orderReportError={orderReportError}
-                onDismissOrderReportError={() => setOrderReportError(null)}
-                onAttachOrderReport={(f) => void handleAttachOrderReport(f)}
-                onSelectOrder={setSelectedOrder}
-                adSpend={adSpend}
-                onChangeAdSpend={setAdSpend}
-                highFeeThresholdPct={highFeeThresholdPct}
-                onChangeHighFeeThresholdPct={setHighFeeThresholdPct}
-                onJumpToFlags={() => setActiveTab("flags")}
-                onJumpToSkus={() => setActiveTab("skus")}
-              />
-            )}
-            {activeTab === "flags" && (
-              <RedFlagsTab
-                platform={session.platform}
-                flaggedOrders={result.flaggedOrders}
-                adjustmentOrders={result.adjustmentOrders}
-                unsettledResult={unsettledResult}
-                onSelectOrder={setSelectedOrder}
-                ticketStatusByOrderId={ticketStatusByOrderId}
-                canTrackTicketStatus={canAccessPlanFeature(
-                  profile?.planTier,
-                  profile?.role,
-                  "canTrackTicketStatus"
-                )}
-                onUpdateTicketStatus={(orderId, status) =>
-                  void handleUpdateTicketStatus(orderId, status)
-                }
-              />
-            )}
-            {activeTab === "skus" && (
-              <SkuTab
-                skuSummaries={result.skuSummaries}
-                skuCosts={skuCosts}
-                onUpdateSkuCost={handleUpdateSkuCost}
-                onBulkMergeSkuCosts={setSkuCosts}
-              />
-            )}
-            {activeTab === "tax" && (
-              <TaxExportTab
-                result={result}
-                canExportExcel={canAccessPlanFeature(
-                  profile?.planTier,
-                  profile?.role,
-                  "canExportAccountantExcel"
-                )}
-                whiteLabelBrand={
-                  canAccessPlanFeature(
+            <div key={activeTab} className="soisan-tab-enter">
+              {activeTab === "cashflow" && (
+                <CashflowTab
+                  summary={result.summary}
+                  reportTitle={
+                    session.shopName
+                      ? `${session.shopName} — ${session.fileName}`
+                      : session.fileName
+                  }
+                  skuSummaries={result.skuSummaries}
+                  dailyTrends={result.dailyTrends}
+                  adjustmentOrders={result.adjustmentOrders}
+                  dateField={dateFilter.field}
+                  unsettledResult={unsettledResult}
+                  orderReportError={orderReportError}
+                  onDismissOrderReportError={() => setOrderReportError(null)}
+                  onAttachOrderReport={(f) => void handleAttachOrderReport(f)}
+                  onSelectOrder={setSelectedOrder}
+                  adSpend={adSpend}
+                  onChangeAdSpend={setAdSpend}
+                  highFeeThresholdPct={highFeeThresholdPct}
+                  onChangeHighFeeThresholdPct={setHighFeeThresholdPct}
+                  onJumpToFlags={() => setActiveTab("flags")}
+                  onJumpToSkus={() => setActiveTab("skus")}
+                />
+              )}
+              {activeTab === "flags" && (
+                <RedFlagsTab
+                  platform={session.platform}
+                  flaggedOrders={result.flaggedOrders}
+                  adjustmentOrders={result.adjustmentOrders}
+                  unsettledResult={unsettledResult}
+                  onSelectOrder={setSelectedOrder}
+                  ticketStatusByOrderId={ticketStatusByOrderId}
+                  canTrackTicketStatus={canAccessPlanFeature(
                     profile?.planTier,
                     profile?.role,
-                    "canWhiteLabelExport"
-                  )
-                    ? profile?.agencyBrandName
-                    : undefined
-                }
-                onSelectOrder={setSelectedOrder}
-              />
-            )}
-            {activeTab === "ledger" && (
-              <AccountantLedgerTab
-                platform={session.platform}
-                orders={result.orders}
-                adSpend={result.summary.adSpend}
-                canExportExcel={canAccessPlanFeature(
-                  profile?.planTier,
-                  profile?.role,
-                  "canExportAccountantExcel"
-                )}
-                whiteLabelBrand={
-                  canAccessPlanFeature(
+                    "canTrackTicketStatus"
+                  )}
+                  onUpdateTicketStatus={(orderId, status) =>
+                    void handleUpdateTicketStatus(orderId, status)
+                  }
+                />
+              )}
+              {activeTab === "skus" && (
+                <SkuTab
+                  skuSummaries={result.skuSummaries}
+                  skuCosts={skuCosts}
+                  onUpdateSkuCost={handleUpdateSkuCost}
+                  onBulkMergeSkuCosts={setSkuCosts}
+                />
+              )}
+              {activeTab === "tax" && (
+                <TaxExportTab
+                  result={result}
+                  canExportExcel={canAccessPlanFeature(
                     profile?.planTier,
                     profile?.role,
-                    "canWhiteLabelExport"
-                  )
-                    ? profile?.agencyBrandName
-                    : undefined
-                }
-                onSelectOrder={setSelectedOrder}
-              />
-            )}
+                    "canExportAccountantExcel"
+                  )}
+                  whiteLabelBrand={
+                    canAccessPlanFeature(
+                      profile?.planTier,
+                      profile?.role,
+                      "canWhiteLabelExport"
+                    )
+                      ? profile?.agencyBrandName
+                      : undefined
+                  }
+                  onSelectOrder={setSelectedOrder}
+                />
+              )}
+              {activeTab === "ledger" && (
+                <AccountantLedgerTab
+                  platform={session.platform}
+                  orders={result.orders}
+                  adSpend={result.summary.adSpend}
+                  canExportExcel={canAccessPlanFeature(
+                    profile?.planTier,
+                    profile?.role,
+                    "canExportAccountantExcel"
+                  )}
+                  whiteLabelBrand={
+                    canAccessPlanFeature(
+                      profile?.planTier,
+                      profile?.role,
+                      "canWhiteLabelExport"
+                    )
+                      ? profile?.agencyBrandName
+                      : undefined
+                  }
+                  onSelectOrder={setSelectedOrder}
+                />
+              )}
+            </div>
           </>
         )}
       </main>

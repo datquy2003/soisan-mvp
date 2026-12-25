@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import React, { Suspense } from "react";
 import { cookies } from "next/headers";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
 import { InitialHeaderProvider } from "@/components/InitialHeaderProvider";
+import { NavigationProgress } from "@/components/NavigationProgress";
 import { SiteFooter } from "@/components/SiteFooter";
 import { buildThemeInitScript } from "@/lib/theme/theme-manager";
 import { getSiteUrl } from "@/lib/site-config";
@@ -76,6 +78,9 @@ export default async function RootLayout({
         />
       </head>
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         <InitialHeaderProvider initialHeader={initialHeader}>
           <SessionLifecycleGuard />
           <div className="flex-1">{children}</div>

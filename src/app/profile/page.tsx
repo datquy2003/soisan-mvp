@@ -539,7 +539,9 @@ export default function ProfilePage() {
               Đăng nhập ngay
             </Link>
           </div>
-        ) : tab === "info" ? (
+        ) : (
+          <div key={tab} className="soisan-tab-enter">
+          {tab === "info" ? (
           <div className="space-y-6">
             {/* Current Plan Banner */}
             <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:flex-row sm:items-center">
@@ -1074,6 +1076,8 @@ export default function ProfilePage() {
               </div>
             )}
           </section>
+          )}
+          </div>
         )}
       </main>
 

@@ -51,6 +51,13 @@ import {
 import { FIRST_TIME_ONE_MONTH_DISCOUNT_PCT } from "@/lib/payments/vietqr";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
+import {
+  dispatchNavCancel,
+  dispatchNavStart,
+  isNavItemPending,
+  NAV_PENDING_STATE_EVENT,
+  type NavPendingStateDetail,
+} from "@/lib/ui/navigation-progress";
 
 const PlanExpiryModal = dynamic(
   () =>
@@ -145,6 +152,8 @@ export function AppHeader({
   const [reportModalInitialTab, setReportModalInitialTab] = useState<
     "new" | "mine"
   >("new");
+  const [pendingPathname, setPendingPathname] = useState<string | null>(null);
+  const [showPendingSpinner, setShowPendingSpinner] = useState(false);
 
   const cachedUnread = peekCachedSupportUnread();
   const [adminUnreadCount, setAdminUnreadCount] = useState<number>(
@@ -315,6 +324,32 @@ export function AppHeader({
     }
   };
 
+  useEffect(() => {
+    const onPendingState = (e: Event) => {
+      const detail = (e as CustomEvent<NavPendingStateDetail>).detail;
+      setPendingPathname(detail?.pendingPathname ?? null);
+    };
+    window.addEventListener(NAV_PENDING_STATE_EVENT, onPendingState);
+    return () => {
+      window.removeEventListener(NAV_PENDING_STATE_EVENT, onPendingState);
+    };
+  }, []);
+
+  useEffect(() => {
+    setPendingPathname(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!pendingPathname) {
+      setShowPendingSpinner(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowPendingSpinner(true);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [pendingPathname]);
+
   const handleNavLinkClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     href: string,
@@ -344,8 +379,13 @@ export function AppHeader({
 
     if (onBeforeNavigate && !onBeforeNavigate(href)) {
       e.preventDefault();
+      dispatchNavCancel();
       afterClick?.();
       return;
+    }
+
+    if (onBeforeNavigate) {
+      dispatchNavStart(href);
     }
 
     afterClick?.();
@@ -435,12 +475,18 @@ export function AppHeader({
                   item.href === "/"
                     ? pathname === "/"
                     : pathname.startsWith(item.href);
+                const pending = isNavItemPending(
+                  item.href,
+                  pendingPathname,
+                  pathname
+                );
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     tabIndex={locked ? -1 : undefined}
                     aria-disabled={locked || undefined}
+                    aria-busy={pending || undefined}
                     data-header-nav-guarded={
                       onBeforeNavigate ? "true" : undefined
                     }
@@ -450,10 +496,16 @@ export function AppHeader({
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                       active
                         ? "bg-slate-900 text-white"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        : pending
+                          ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 dark:ring-emerald-400/35"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    {pending && showPendingSpinner ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                    ) : (
+                      <Icon className="h-3.5 w-3.5" />
+                    )}
                     {item.label}
                   </Link>
                 );
@@ -756,20 +808,34 @@ export function AppHeader({
               item.href === "/"
                 ? pathname === "/"
                 : pathname.startsWith(item.href);
+            const pending = isNavItemPending(
+              item.href,
+              pendingPathname,
+              pathname
+            );
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 tabIndex={locked ? -1 : undefined}
                 aria-disabled={locked || undefined}
+                aria-busy={pending || undefined}
                 data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
                 onClick={(e) => handleNavLinkClick(e, item.href)}
                 onTouchStart={() => handlePrefetchHref(item.href)}
-                className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
-                  active ? "bg-slate-900 text-white" : "text-slate-600"
+                className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
+                  active
+                    ? "bg-slate-900 text-white"
+                    : pending
+                      ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 dark:ring-emerald-400/35"
+                      : "text-slate-600"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                {pending && showPendingSpinner ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                ) : (
+                  <Icon className="h-3.5 w-3.5" />
+                )}
                 {item.label}
               </Link>
             );
