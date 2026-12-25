@@ -441,14 +441,14 @@ export function AppHeader({
         }`}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-6">
+          <div className="flex min-w-0 items-center gap-4 xl:gap-6">
             <Link
               href="/"
               tabIndex={locked ? -1 : undefined}
               aria-disabled={locked || undefined}
               data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
               onClick={(e) => handleNavLinkClick(e, "/")}
-              className="flex items-center gap-2.5 text-left"
+              className="flex shrink-0 items-center gap-2.5 text-left"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -462,13 +462,13 @@ export function AppHeader({
                 <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
                   <span>SoiSàn</span>
                 </div>
-                <div className="hidden text-[11px] text-slate-500 sm:block">
+                <div className="hidden whitespace-nowrap text-[11px] text-slate-500 sm:block lg:hidden xl:block">
                   Đối soát Shopee &amp; TikTok Shop VN
                 </div>
               </div>
             </Link>
 
-            <nav className="hidden items-center gap-1 md:flex">
+            <nav className="hidden items-center gap-1 lg:flex">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active =
@@ -493,7 +493,7 @@ export function AppHeader({
                     onClick={(e) => handleNavLinkClick(e, item.href)}
                     onMouseEnter={() => handlePrefetchHref(item.href)}
                     onFocus={() => handlePrefetchHref(item.href)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition xl:px-3 ${
                       active
                         ? "bg-slate-900 text-white"
                         : pending
@@ -502,9 +502,9 @@ export function AppHeader({
                     }`}
                   >
                     {pending && showPendingSpinner ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600" />
                     ) : (
-                      <Icon className="h-3.5 w-3.5" />
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
                     )}
                     {item.label}
                   </Link>
@@ -513,7 +513,7 @@ export function AppHeader({
             </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {rightSlot}
 
             {mode !== "supabase" && (
@@ -800,8 +800,8 @@ export function AppHeader({
           </div>
         </div>
 
-        {/* Mobile Nav */}
-        <div className="flex overflow-x-auto border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
+        {/* Mobile & Tablet Nav */}
+        <div className="flex overflow-x-auto border-t border-slate-100 bg-white px-2 py-1.5 lg:hidden">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active =
@@ -823,7 +823,7 @@ export function AppHeader({
                 data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
                 onClick={(e) => handleNavLinkClick(e, item.href)}
                 onTouchStart={() => handlePrefetchHref(item.href)}
-                className={`flex shrink-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
+                className={`flex shrink-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                   active
                     ? "bg-slate-900 text-white"
                     : pending
@@ -832,9 +832,9 @@ export function AppHeader({
                 }`}
               >
                 {pending && showPendingSpinner ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600" />
                 ) : (
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
                 )}
                 {item.label}
               </Link>
