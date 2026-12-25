@@ -20,6 +20,7 @@ import {
   Info,
 } from "lucide-react";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
+import { PLANS } from "@/lib/payments/vietqr";
 import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
@@ -137,18 +138,18 @@ export function UploadPanel({
           <span className="hidden text-slate-300 sm:inline">•</span>
           <Link
             href="/guide"
-            className="inline-flex items-center gap-1 font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-950 hover:decoration-slate-900"
+            className="inline-flex items-center gap-1 py-2 font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-950 hover:decoration-slate-900 sm:py-0"
           >
             <BookOpen className="h-3.5 w-3.5" />
             Hướng dẫn 60 giây
           </Link>
         </div>
 
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+        <h1 className="text-balance text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
           SoiSàn — Đối soát Excel <span className="text-orange-600">Shopee</span>{" "}
           &amp; <span className="text-slate-950">TikTok Shop</span> trong 30 giây
         </h1>
-        <p className="mx-auto mt-2.5 max-w-2xl text-sm text-slate-500 sm:text-base">
+        <p className="mx-auto mt-2.5 max-w-2xl text-pretty text-sm text-slate-500 sm:text-base">
           Công cụ <strong className="font-semibold text-slate-700">Soi Sàn</strong>{" "}
           (soisan.io.vn) giúp đối soát doanh thu sàn thương mại điện tử: bắt ngay
           đơn lỗ, đơn hoàn sót phí, đơn giam tiền &gt;15 ngày và xuất bảng kê
@@ -264,7 +265,7 @@ export function UploadPanel({
           </span>
           <Link
             href={`/dashboard?action=create-shop&platform=${selectedPlatform}`}
-            className="inline-flex shrink-0 items-center gap-1 font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900"
+            className="inline-flex shrink-0 items-center gap-1 py-1.5 font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 sm:py-0"
           >
             <Plus className="h-3.5 w-3.5" />
             Tạo gian hàng
@@ -279,7 +280,7 @@ export function UploadPanel({
           <button
             type="button"
             onClick={() => onSelectPlatform("shopee")}
-            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition sm:min-h-0 ${
               selectedPlatform === "shopee"
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
@@ -291,7 +292,7 @@ export function UploadPanel({
           <button
             type="button"
             onClick={() => onSelectPlatform("tiktok")}
-            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition sm:min-h-0 ${
               selectedPlatform === "tiktok"
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
@@ -339,10 +340,26 @@ export function UploadPanel({
               ? "Shopee Seller Center → Tài chính → Doanh thu → Xuất file Excel"
               : "TikTok Shop Seller Center → Finance → Settlements → Export"}
           </p>
-          {canMultiFile && (
+          {canMultiFile ? (
             <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
               Hỗ trợ kéo nhiều file: gộp tối đa {maxMergeFiles} file/shop
               {maxBatchFiles > 1 ? ` • chạy hàng loạt tối đa ${maxBatchFiles} shop` : ""}
+            </p>
+          ) : (
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Gói Miễn phí: tối đa{" "}
+              <strong className="font-semibold text-slate-700">
+                {PLANS.free.monthlyOrderLimit} đơn/lần
+              </strong>{" "}
+              • {PLANS.free.maxShops} gian hàng • lưu {PLANS.free.maxSavedSessions}{" "}
+              kỳ{" "}
+              <Link
+                href="/pricing"
+                onClick={(e) => e.stopPropagation()}
+                className="ml-1 font-semibold text-indigo-700 hover:underline"
+              >
+                Mở không giới hạn →
+              </Link>
             </p>
           )}
           <button
@@ -417,7 +434,7 @@ export function UploadPanel({
                   <button
                     type="button"
                     onClick={() => orderReportInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50 sm:min-h-0 sm:px-2.5 sm:py-1"
                   >
                     <FilePlus2 className="h-3 w-3" />
                     Đính kèm
@@ -535,21 +552,21 @@ export function UploadPanel({
           <button
             type="button"
             onClick={() => onLoadSample("shopee")}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+            className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:py-1"
           >
             Demo Shopee
           </button>
           <button
             type="button"
             onClick={() => onLoadSample("tiktok")}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+            className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:py-1"
           >
             Demo TikTok Shop
           </button>
           <button
             type="button"
             onClick={handleDownloadSampleFile}
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-500 hover:text-slate-900"
+            className="inline-flex min-h-[38px] items-center gap-1 px-2.5 py-2 text-xs font-semibold text-slate-500 hover:text-slate-900 sm:min-h-0 sm:px-2 sm:py-1"
           >
             <Download className="h-3.5 w-3.5" />
             Tải file mẫu
@@ -582,13 +599,13 @@ export function UploadPanel({
         ].map((item) => (
           <div
             key={item.title}
-            className="rounded-xl border border-slate-200/80 bg-white/80 p-3.5"
+            className="flex h-full flex-col rounded-xl border border-slate-200/80 bg-white/80 p-3.5"
           >
-            <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+            <div className="mb-1 flex items-center gap-1.5 text-balance text-xs font-bold text-slate-900">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              {item.title}
+              <span>{item.title}</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-pretty text-[11px] leading-relaxed text-slate-500">
               {item.desc}
             </p>
           </div>

@@ -178,6 +178,7 @@ export interface AggregatedAdminOverview {
     agencyUsers: number;
     bannedUsers: number;
     unverifiedUsers: number;
+    totalReportsCount: number;
     openReportsCount: number;
     unreadOpenReportsCount: number;
     inProgressReportsCount: number;
@@ -340,6 +341,7 @@ export function aggregateAdminOverview(params: {
       agencyUsers,
       bannedUsers,
       unverifiedUsers,
+      totalReportsCount: params.activeReports.length,
       openReportsCount: openReportIds.length,
       unreadOpenReportsCount: unreadOpenReportIds.length,
       inProgressReportsCount,

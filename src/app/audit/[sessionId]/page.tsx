@@ -585,6 +585,11 @@ export default function SavedAuditDetailPage() {
                     profile?.role,
                     "canExportAccountantExcel"
                   )}
+                  canWhiteLabel={canAccessPlanFeature(
+                    profile?.planTier,
+                    profile?.role,
+                    "canWhiteLabelExport"
+                  )}
                   whiteLabelBrand={
                     canAccessPlanFeature(
                       profile?.planTier,

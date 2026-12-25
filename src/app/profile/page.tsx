@@ -152,6 +152,7 @@ export default function ProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(
     () => initialProfile?.avatarUrl ?? null
   );
+  const [avatarImgBroken, setAvatarImgBroken] = useState(false);
   const [savingInfo, setSavingInfo] = useState(false);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [infoSuccess, setInfoSuccess] = useState<string | null>(null);
@@ -182,6 +183,7 @@ export default function ProfilePage() {
     setShopeeUrl(p.shopeeUrl ?? "");
     setTiktokUrl(p.tiktokUrl ?? "");
     setAvatarUrl(p.avatarUrl ?? null);
+    setAvatarImgBroken(false);
   }, []);
 
   const loadReports = useCallback(async () => {
@@ -475,7 +477,7 @@ export default function ProfilePage() {
           </div>
           <Link
             href="/pricing"
-            className="inline-flex items-center gap-1.5 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:self-auto"
+            className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0 sm:self-auto"
           >
             <Crown className="h-3.5 w-3.5 text-amber-400" />
             Nâng cấp / Quản lý gói
@@ -483,41 +485,41 @@ export default function ProfilePage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
+        <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
           <button
             type="button"
             onClick={() => switchTab("info")}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-bold transition sm:px-4 ${
               tab === "info"
                 ? "bg-slate-900 text-white shadow-xs"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
-            <Store className="h-4 w-4" />
+            <Store className="h-4 w-4 shrink-0" />
             Thông tin Shop
           </button>
           <button
             type="button"
             onClick={() => switchTab("password")}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-bold transition sm:px-4 ${
               tab === "password"
                 ? "bg-slate-900 text-white shadow-xs"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
-            <KeyRound className="h-4 w-4" />
+            <KeyRound className="h-4 w-4 shrink-0" />
             {authMeta.hasPassword ? "Đổi mật khẩu" : "Tạo mật khẩu"}
           </button>
           <button
             type="button"
             onClick={() => switchTab("reports")}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-bold transition sm:px-4 ${
               tab === "reports"
                 ? "bg-slate-900 text-white shadow-xs"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
-            <LifeBuoy className="h-4 w-4" />
+            <LifeBuoy className="h-4 w-4 shrink-0" />
             Báo cáo sự cố ({reports.length})
           </button>
         </div>
@@ -606,11 +608,12 @@ export default function ProfilePage() {
               {/* Avatar Block */}
               <div className="flex flex-col items-start gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-center">
                 <div className="relative">
-                  {avatarUrl ? (
+                  {avatarUrl && !avatarImgBroken ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={avatarUrl}
                       alt={fullName || profile.fullName}
+                      onError={() => setAvatarImgBroken(true)}
                       className="h-20 w-20 rounded-2xl border border-slate-200 object-cover shadow-xs"
                     />
                   ) : (
@@ -633,13 +636,16 @@ export default function ProfilePage() {
                       ref={fileInputRef}
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => void handleAvatarSelected(e)}
+                      onChange={(e) => {
+                        setAvatarImgBroken(false);
+                        void handleAvatarSelected(e);
+                      }}
                       className="hidden"
                     />
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 sm:min-h-0 sm:py-1.5"
                     >
                       <Camera className="h-3.5 w-3.5" />
                       {avatarUrl ? "Đổi ảnh đại diện" : "Tải ảnh đại diện"}
@@ -647,8 +653,11 @@ export default function ProfilePage() {
                     {avatarUrl && (
                       <button
                         type="button"
-                        onClick={() => setAvatarUrl(null)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                        onClick={() => {
+                          setAvatarUrl(null);
+                          setAvatarImgBroken(false);
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 sm:min-h-0 sm:px-3 sm:py-1.5"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Xóa ảnh
@@ -759,7 +768,7 @@ export default function ProfilePage() {
                       href={shopeePreview.value}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700 hover:bg-orange-100"
+                      className="mt-2 inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-orange-700 hover:bg-orange-100 sm:min-h-0 sm:px-2.5 sm:py-1"
                     >
                       Mở gian hàng Shopee
                       <ExternalLink className="h-3 w-3" />
@@ -792,7 +801,7 @@ export default function ProfilePage() {
                       href={tiktokPreview.value}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                      className="mt-2 inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 sm:min-h-0 sm:px-2.5 sm:py-1"
                     >
                       Mở gian hàng TikTok Shop
                       <ExternalLink className="h-3 w-3" />
@@ -894,20 +903,18 @@ export default function ProfilePage() {
                   placeholder="Tối thiểu 6 ký tự"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
-                {!authMeta.hasPassword && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPasswords((v) => !v)}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
-                    aria-label="Hiện/ẩn mật khẩu"
-                  >
-                    {showPasswords ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords((v) => !v)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  aria-label={showPasswords ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
+                >
+                  {showPasswords ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -915,16 +922,34 @@ export default function ProfilePage() {
               <label className="mb-1.5 block text-xs font-bold text-slate-700">
                 Xác nhận mật khẩu mới <span className="text-rose-500">*</span>
               </label>
-              <input
-                type={showPasswords ? "text" : "password"}
-                required
-                minLength={6}
-                maxLength={128}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Nhập lại giống mật khẩu mới ở trên"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  type={showPasswords ? "text" : "password"}
+                  required
+                  minLength={6}
+                  maxLength={128}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại giống mật khẩu mới ở trên"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords((v) => !v)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  aria-label={
+                    showPasswords
+                      ? "Ẩn mật khẩu xác nhận"
+                      : "Hiện mật khẩu xác nhận"
+                  }
+                >
+                  {showPasswords ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {pwError && (
@@ -990,7 +1015,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setReportModalOpen(true)}
-                className="inline-flex items-center gap-1.5 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:self-auto"
+                className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0 sm:self-auto"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Gửi báo cáo mới

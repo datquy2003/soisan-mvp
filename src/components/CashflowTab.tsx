@@ -34,6 +34,7 @@ import {
   Check,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { formatDecimalVi, formatPercentVi } from "@/lib/reconcile/formatters";
 import { buildZaloSummaryText } from "@/lib/reconcile/report-summary";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import {
@@ -195,13 +196,13 @@ export function CashflowTab({
 
   const payoutPct =
     summary.totalGmv > 0
-      ? ((summary.totalNetPayout / summary.totalGmv) * 100).toFixed(1)
-      : "0.0";
+      ? formatDecimalVi((summary.totalNetPayout / summary.totalGmv) * 100, 1)
+      : "0,0";
   const feeTotalWithAff = summary.totalPlatformFees + summary.totalAffiliateFee;
   const feePct =
     summary.totalGmv > 0
-      ? ((feeTotalWithAff / summary.totalGmv) * 100).toFixed(1)
-      : "0.0";
+      ? formatDecimalVi((feeTotalWithAff / summary.totalGmv) * 100, 1)
+      : "0,0";
 
   const chartGridStroke = isDark ? "#263348" : "#e2e8f0";
   const chartTickFill = isDark ? "#94a3b8" : "#64748b";
@@ -366,7 +367,7 @@ export function CashflowTab({
           <div className="mt-1.5 text-xs text-slate-500">
             Biên ròng:{" "}
             <strong className="text-slate-700">
-              {(summary.netMargin * 100).toFixed(1)}%
+              {formatPercentVi(summary.netMargin, 1)}
             </strong>{" "}
             •{" "}
             {summary.missingCogsSkuCount > 0 ? (
@@ -649,7 +650,7 @@ export function CashflowTab({
                 />
                 <YAxis
                   tickFormatter={(v) =>
-                    `${(Number(v) / 1000000).toFixed(1)}tr`
+                    `${formatDecimalVi(Number(v) / 1000000, 1)}tr`
                   }
                   tick={{ fontSize: 11, fill: chartTickFill }}
                   width={54}
@@ -743,7 +744,9 @@ export function CashflowTab({
                 />
                 <XAxis
                   type="number"
-                  tickFormatter={(v) => `${(Number(v) / 1000000).toFixed(1)}tr`}
+                  tickFormatter={(v) =>
+                    `${formatDecimalVi(Number(v) / 1000000, 1)}tr`
+                  }
                   tick={{ fontSize: 11, fill: chartTickFill }}
                 />
                 <YAxis
@@ -796,8 +799,8 @@ export function CashflowTab({
             {feeBreakdown.map((row) => {
               const ratio =
                 summary.totalGmv > 0
-                  ? ((row.value / summary.totalGmv) * 100).toFixed(1)
-                  : "0.0";
+                  ? formatDecimalVi((row.value / summary.totalGmv) * 100, 1)
+                  : "0,0";
               return (
                 <div
                   key={row.label}

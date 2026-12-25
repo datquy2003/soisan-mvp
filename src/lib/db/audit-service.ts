@@ -99,6 +99,7 @@ export interface AdminStats {
   agencyUsers: number;
   bannedUsers: number;
   unverifiedUsers: number;
+  totalReportsCount?: number;
   openReportsCount?: number;
   unreadOpenReportsCount?: number;
   inProgressReportsCount?: number;

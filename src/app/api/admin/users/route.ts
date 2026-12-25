@@ -75,7 +75,6 @@ export async function GET() {
       admin
         .from("support_reports")
         .select("id, status, admin_seen_at")
-        .in("status", ["open", "in_progress"])
         .order("id", { ascending: true })
         .range(from, to)
     ),
@@ -93,7 +92,6 @@ export async function GET() {
         admin
           .from("support_reports")
           .select("id, status")
-          .in("status", ["open", "in_progress"])
           .order("id", { ascending: true })
           .range(from, to)
       ),

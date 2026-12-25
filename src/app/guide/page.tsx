@@ -255,7 +255,7 @@ export default function UserGuidePage() {
                             <h3 className="text-sm font-extrabold text-slate-900">
                               {m.title}
                             </h3>
-                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
                               {m.limitText}
                             </span>
                           </div>
@@ -350,7 +350,7 @@ export default function UserGuidePage() {
                               {r.title}
                             </h3>
                             <span
-                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${SEVERITY_BADGE_CLS[r.severity]}`}
+                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold ${SEVERITY_BADGE_CLS[r.severity]}`}
                             >
                               {r.severityLabel}
                             </span>
@@ -377,7 +377,7 @@ export default function UserGuidePage() {
                           className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
                         >
                           <span
-                            className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${TIER_BADGE_CLS[tool.tierBadge]}`}
+                            className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${TIER_BADGE_CLS[tool.tierBadge]}`}
                           >
                             {tool.tierBadge}
                           </span>
@@ -489,7 +489,7 @@ export default function UserGuidePage() {
                           <span className="text-xs font-extrabold text-slate-900">
                             {m.title}
                           </span>
-                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
                             {m.limitText}
                           </span>
                         </div>
@@ -735,7 +735,7 @@ export default function UserGuidePage() {
                             {idx + 1}. {r.title}
                           </div>
                           <span
-                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${SEVERITY_BADGE_CLS[r.severity]}`}
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold ${SEVERITY_BADGE_CLS[r.severity]}`}
                           >
                             {r.severityLabel}
                           </span>
@@ -764,7 +764,7 @@ export default function UserGuidePage() {
                     >
                       <div>
                         <span
-                          className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${TIER_BADGE_CLS[tool.tierBadge]}`}
+                          className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${TIER_BADGE_CLS[tool.tierBadge]}`}
                         >
                           {tool.tierBadge}
                         </span>

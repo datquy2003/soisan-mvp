@@ -55,7 +55,7 @@ export function DateFilterBar({
               <button
                 type="button"
                 onClick={() => setField("settlementDate")}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold select-none ${
+                className={`min-h-[38px] rounded-md px-2.5 py-1.5 text-[11px] font-semibold select-none sm:min-h-0 sm:py-1 ${
                   filter.field === "settlementDate"
                     ? "bg-white text-slate-900 shadow-2xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -67,7 +67,7 @@ export function DateFilterBar({
                 type="button"
                 onClick={() => setField("orderDate")}
                 title="Soi hiệu quả theo ngày đặt đơn (đặc biệt ngày Mega Sale)"
-                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold select-none ${
+                className={`min-h-[38px] rounded-md px-2.5 py-1.5 text-[11px] font-semibold select-none sm:min-h-0 sm:py-1 ${
                   filter.field === "orderDate"
                     ? "bg-white text-slate-900 shadow-2xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -89,7 +89,7 @@ export function DateFilterBar({
                   key={p.id}
                   type="button"
                   onClick={() => setPreset(p.id)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold select-none ${
+                  className={`min-h-[38px] rounded-md px-2.5 py-1.5 text-[11px] font-semibold select-none sm:min-h-0 sm:py-1 ${
                     active
                       ? "bg-slate-900 text-white"
                       : "text-slate-600 hover:text-slate-900"
@@ -125,7 +125,7 @@ export function DateFilterBar({
                   toDate: "",
                 })
               }
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 sm:min-h-0 sm:px-2 sm:py-0.5"
             >
               <RotateCcw className="h-3 w-3" />
               Bỏ lọc

@@ -1110,7 +1110,9 @@ export function ReconciliationApp() {
       <button
         type="button"
         onClick={() => setShowMapper(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        aria-label="Sửa ánh xạ cột"
+        title="Sửa ánh xạ cột"
+        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:min-h-0 sm:min-w-0"
       >
         <Table2 className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">Sửa cột</span>
@@ -1277,7 +1279,7 @@ export function ReconciliationApp() {
               <button
                 type="button"
                 onClick={handleRequestBack}
-                className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+                className="group inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:px-2.5"
               >
                 <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" />
                 <span>Quay lại</span>
@@ -1345,7 +1347,7 @@ export function ReconciliationApp() {
               {savedSessionId ? (
                 <Link
                   href={`/audit/${savedSessionId}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 sm:min-h-0"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Đã lưu • Theo dõi Ticket
@@ -1366,7 +1368,7 @@ export function ReconciliationApp() {
                         : undefined
                     }
                     onClick={() => void handleSaveSession()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
                   >
                     <Save className="h-3.5 w-3.5" />
                     {saving ? "Đang lưu..." : "Lưu phiên"}
@@ -1613,6 +1615,11 @@ export function ReconciliationApp() {
                   profile?.planTier,
                   profile?.role,
                   "canExportAccountantExcel"
+                )}
+                canWhiteLabel={canAccessPlanFeature(
+                  profile?.planTier,
+                  profile?.role,
+                  "canWhiteLabelExport"
                 )}
                 whiteLabelBrand={whiteLabelBrand}
                 onSelectOrder={setSelectedOrder}

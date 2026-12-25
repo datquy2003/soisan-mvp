@@ -11,6 +11,7 @@ import {
   Eye,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { formatPercentVi } from "@/lib/reconcile/formatters";
 import { PLANS } from "@/lib/payments/vietqr";
 import { PaginationBar } from "@/components/PaginationBar";
 import type {
@@ -23,6 +24,7 @@ const PAGE_SIZE = 50;
 interface TaxExportTabProps {
   result: ReconciliationResult;
   canExportExcel?: boolean;
+  canWhiteLabel?: boolean;
   whiteLabelBrand?: string;
   onSelectOrder?: (order: ReconciledOrder) => void;
 }
@@ -30,6 +32,7 @@ interface TaxExportTabProps {
 export function TaxExportTab({
   result,
   canExportExcel = false,
+  canWhiteLabel = false,
   whiteLabelBrand,
   onSelectOrder,
 }: TaxExportTabProps) {
@@ -60,8 +63,8 @@ export function TaxExportTab({
 
   const effectiveTaxRate =
     summary.totalGmv > 0
-      ? ((summary.totalTaxWithheld / summary.totalGmv) * 100).toFixed(2)
-      : "0.00";
+      ? formatPercentVi(summary.totalTaxWithheld / summary.totalGmv, 2)
+      : "0,00%";
 
   return (
     <div className="space-y-6">
@@ -103,11 +106,18 @@ export function TaxExportTab({
                   <Download className="h-4 w-4" />
                   Tải Báo cáo Excel 4 Sheet (.xlsx)
                 </button>
-                {whiteLabelBrand?.trim() && (
+                {whiteLabelBrand?.trim() ? (
                   <span className="text-[11px] font-semibold text-purple-700">
                     White-label Agency: in tên &ldquo;{whiteLabelBrand.trim()}&rdquo;
                   </span>
-                )}
+                ) : canWhiteLabel ? (
+                  <Link
+                    href="/dashboard"
+                    className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 hover:underline"
+                  >
+                    Chưa cài đặt thương hiệu White-label — Thiết lập ngay →
+                  </Link>
+                ) : null}
               </>
             ) : (
               <div className="flex flex-col items-end gap-1.5">
@@ -136,7 +146,7 @@ export function TaxExportTab({
               {formatVnd(summary.totalTaxWithheld)}
             </div>
             <div className="mt-0.5 text-[11px] text-slate-400">
-              Tương đương {effectiveTaxRate}% trên tổng GMV
+              Tương đương {effectiveTaxRate} trên tổng GMV
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">

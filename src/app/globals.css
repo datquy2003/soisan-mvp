@@ -437,6 +437,47 @@ html.dark .google-auth-btn:hover:not(:disabled) {
   border-color: #526785;
 }
 
+/* Segmented tab switcher with guaranteed contrast in both Light and Dark Mode */
+.soisan-segmented-track {
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.soisan-segmented-active {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html.dark .soisan-segmented-track {
+  background-color: #0b1120;
+  border-color: #334155;
+}
+
+html.dark .soisan-segmented-active {
+  background-color: #1e293b;
+  color: #f8fafc;
+  box-shadow: inset 0 0 0 1px #475569;
+}
+
+/* Mobile 5-tab horizontal scroll cue matching header surface in Light & Dark Mode */
+.soisan-mobile-nav-fade {
+  background-image: linear-gradient(
+    to left,
+    #ffffff 25%,
+    rgba(255, 255, 255, 0.78) 65%,
+    transparent
+  );
+}
+
+html.dark .soisan-mobile-nav-fade {
+  background-image: linear-gradient(
+    to left,
+    #111827 25%,
+    rgba(17, 24, 39, 0.78) 65%,
+    transparent
+  );
+}
+
 /* ============================================================================
    SoiSàn Route & Tab Motion (GPU transform + opacity only, 0 CLS, 0 LCP cost)
    - .soisan-page-enter runs strictly after client-side route transitions.

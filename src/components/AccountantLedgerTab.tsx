@@ -17,6 +17,7 @@ import {
   Info,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { formatPercentVi } from "@/lib/reconcile/formatters";
 import { generateSelectedOrdersClaimTicket } from "@/lib/reconcile/ticket-templates";
 import { PaginationBar } from "@/components/PaginationBar";
 import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
@@ -57,7 +58,7 @@ function formatCompactNumber(val: number): string {
 }
 
 function formatPctVi(ratio: number): string {
-  return `${(ratio * 100).toFixed(2).replace(".", ",")}%`;
+  return formatPercentVi(ratio, 2);
 }
 
 interface LedgerOrderRowProps {
@@ -115,7 +116,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
     <tr className={`group ${rowBg}`}>
       {/* Sticky Left Column: Checkbox + [1] Order ID (crisp border instead of per-cell blur shadow) */}
       <td
-        className={`sticky left-0 z-10 border-r-2 border-slate-200/90 px-3 py-2.5 align-middle ${stickyBg}`}
+        className={`sticky left-0 z-10 min-w-[185px] border-r-2 border-slate-200/90 px-3 py-2.5 align-middle ${stickyBg}`}
       >
         <div className="flex items-start gap-2.5">
           <input
@@ -129,7 +130,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             <button
               type="button"
               onClick={() => onSelectOrder?.(order)}
-              className="inline-flex items-center gap-1 text-left font-mono text-xs font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-left font-mono text-xs font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400"
             >
               <span>{order.orderId}</span>
               {order.hasActionableFlag && (
@@ -140,9 +141,9 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
               <span className="max-w-[110px] truncate font-medium">
                 {order.skuCode}
               </span>
-              <span>•</span>
+              <span className="shrink-0">•</span>
               <span
-                className="tabular-nums"
+                className="shrink-0 whitespace-nowrap tabular-nums"
                 title={
                   order.completedDate
                     ? `Đặt: ${order.orderDate || "N/A"} • Hoàn thành: ${order.completedDate} • Quyết toán: ${order.settlementDate || "N/A"}`

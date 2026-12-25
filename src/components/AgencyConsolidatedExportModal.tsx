@@ -327,7 +327,7 @@ export function AgencyConsolidatedExportModal({
                       key={shop.id}
                       type="button"
                       onClick={() => toggleShopKey(shop.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
                         checked
                           ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
                           : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
@@ -367,7 +367,7 @@ export function AgencyConsolidatedExportModal({
                   <button
                     type="button"
                     onClick={() => toggleShopKey(UNASSIGNED_SHOP_KEY)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
                       selectedShopKeys.has(UNASSIGNED_SHOP_KEY)
                         ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
                         : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
@@ -414,7 +414,7 @@ export function AgencyConsolidatedExportModal({
                     setMonthFilter("ALL");
                     setExcludedSessionIds(new Set());
                   }}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition sm:min-h-0 sm:px-2.5 sm:py-1 ${
                     monthFilter === "ALL"
                       ? "border-slate-900 bg-slate-900 text-white"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -430,7 +430,7 @@ export function AgencyConsolidatedExportModal({
                       setMonthFilter(m);
                       setExcludedSessionIds(new Set());
                     }}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition sm:min-h-0 sm:px-2.5 sm:py-1 ${
                       monthFilter === m
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -545,8 +545,11 @@ export function AgencyConsolidatedExportModal({
               Tên khách hàng / Nhãn báo cáo (Tùy chọn)
             </label>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              In lên dòng tiêu đề Sheet 1 &amp; tên file `.xlsx` — tiện phân
-              biệt khi xuất riêng cho từng khách hàng.
+              In lên dòng tiêu đề Sheet 1 &amp; tên file{" "}
+              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                .xlsx
+              </code>{" "}
+              — tiện phân biệt khi xuất riêng cho từng khách hàng.
             </p>
             <input
               id="agency-export-scope-label"

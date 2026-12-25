@@ -97,6 +97,12 @@ export function AdminPageClient() {
   const [inProgressReportsCount, setInProgressReportsCount] = useState<number>(
     () => initialBadgeCounts.inProgress
   );
+  const [totalReportsCount, setTotalReportsCount] = useState<number | null>(
+    () =>
+      initialSnap?.stats?.totalReportsCount ??
+      peekCachedAdminReports()?.reports.length ??
+      null
+  );
   const [filter, setFilter] = useState<
     "all" | PlanTier | "unverified" | "banned"
   >("all");
@@ -118,6 +124,9 @@ export function AdminPageClient() {
       const counts = resolveAdminBadgeCountsFromStats(adminId, snap.stats);
       setUnreadOpenReportsCount(counts.unreadOpen);
       setInProgressReportsCount(counts.inProgress);
+      if (typeof snap.stats?.totalReportsCount === "number") {
+        setTotalReportsCount(snap.stats.totalReportsCount);
+      }
       dispatchSupportBadgeUpdate({
         adminUnreadOpen: counts.unreadOpen,
         adminInProgress: counts.inProgress,
@@ -459,6 +468,7 @@ export function AdminPageClient() {
             >
               <LifeBuoy className="h-4 w-4 text-rose-500" />
               Báo cáo sự cố khách hàng
+              {totalReportsCount !== null ? ` (${totalReportsCount})` : ""}
               {unreadOpenReportsCount > 0 ? (
                 <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
                   {unreadOpenReportsCount} mới
@@ -480,6 +490,7 @@ export function AdminPageClient() {
                 onCountsChange={(counts) => {
                   setUnreadOpenReportsCount(counts.unreadOpen);
                   setInProgressReportsCount(counts.inProgress);
+                  setTotalReportsCount(counts.total);
                 }}
               />
             )}
@@ -510,7 +521,7 @@ export function AdminPageClient() {
                     key={pill.id}
                     type="button"
                     onClick={() => setFilter(pill.id)}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                    className={`min-h-[36px] rounded-full border px-3 py-1.5 text-[11px] font-semibold transition md:min-h-0 md:py-1 ${
                       filter === pill.id
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -522,13 +533,14 @@ export function AdminPageClient() {
               </div>
 
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 md:top-2.5" />
                 <input
                   type="text"
+                  aria-label="Tìm email, tên hoặc số điện thoại người dùng"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Tìm email, tên hoặc SĐT..."
-                  className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
+                  className="min-h-[40px] w-full rounded-lg border border-slate-300 py-2 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64 md:min-h-0 md:py-1.5"
                 />
               </div>
             </div>
@@ -540,339 +552,298 @@ export function AdminPageClient() {
                 ))}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Tài khoản &amp; Liên hệ</th>
-                      <th className="px-4 py-3">Quyền / Trạng thái</th>
-                      <th className="px-4 py-3 text-right">Shop / Phiên</th>
-                      <th className="px-4 py-3">Đổi gói thủ công</th>
-                      <th className="px-4 py-3 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {pagedUsers.map((u) => {
-                      const isBusy = busyUserId === u.id;
-                      const safeShopee = toSafeExternalHttpUrl(u.shopeeUrl);
-                      const safeTiktok = toSafeExternalHttpUrl(u.tiktokUrl);
-                      return (
-                        <tr
-                          key={u.id}
-                          className={
-                            u.isBanned
-                              ? "bg-rose-50/40 hover:bg-rose-50/70"
-                              : "hover:bg-slate-50"
-                          }
-                        >
-                          <td className="px-4 py-3">
-                            <div className="font-bold text-slate-900">
-                              {u.fullName}{" "}
-                              {u.isSelf && (
-                                <span className="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
-                                  Bạn
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {u.email}
-                            </div>
-                            {(u.phone || safeShopee || safeTiktok) && (
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                {u.phone && (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                                    <Phone className="h-2.5 w-2.5" />
-                                    {u.phone}
-                                  </span>
-                                )}
-                                {safeShopee && (
-                                  <a
-                                    href={safeShopee}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-0.5 rounded-md border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100"
-                                  >
-                                    Shopee
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </a>
-                                )}
-                                {safeTiktok && (
-                                  <a
-                                    href={safeTiktok}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-0.5 rounded-md border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
-                                  >
-                                    TikTok Shop
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </a>
-                                )}
-                              </div>
-                            )}
-                            <div className="mt-1 text-[10px] text-slate-400">
-                              Tham gia{" "}
-                              {new Date(u.createdAt).toLocaleDateString("vi-VN")}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            {(() => {
-                              const statusMeta = deriveAdminAccountStatus({
-                                isBanned: u.isBanned,
-                                isEmailVerified: u.isEmailVerified,
-                              });
-                              return (
-                                <div className="flex flex-wrap gap-1.5">
-                                  <span
-                                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                                      u.role === "superadmin"
-                                        ? "bg-purple-100 text-purple-800"
-                                        : "bg-slate-100 text-slate-600"
-                                    }`}
-                                  >
-                                    {u.role}
-                                  </span>
-                                  <span
-                                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${statusMeta.badgeClass}`}
-                                  >
-                                    {statusMeta.label}
-                                  </span>
-                                  {u.authProviders?.includes("google") && (
-                                    <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
-                                      Google
+              (() => {
+                const handlePlanSelectChange = (
+                  u: AdminUserRow,
+                  raw: string
+                ) => {
+                  if (!raw) return;
+                  if (raw === "free") {
+                    void handlePatchUser(
+                      u.id,
+                      { planTier: "free" },
+                      `Đã chuyển ${u.email} về gói FREE.`
+                    );
+                  } else if (raw === "pro:warn12h") {
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: "pro",
+                        testExpireMinutes: 720,
+                      },
+                      `Đã đặt ${u.email} còn 12 giờ hạn PRO (để test Popup cảnh báo 24h & thưởng +3 ngày).`
+                    );
+                  } else if (raw === "pro:exp1m") {
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: "pro",
+                        testExpireMinutes: 1,
+                      },
+                      `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
+                    );
+                  } else if (raw === "agency:warn12h") {
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: "agency",
+                        testExpireMinutes: 720,
+                      },
+                      `Đã đặt ${u.email} còn 12 giờ hạn AGENCY (để test Popup cảnh báo 24h & thưởng +3 ngày).`
+                    );
+                  } else if (raw === "agency:exp1m") {
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: "agency",
+                        testExpireMinutes: 1,
+                      },
+                      `Đã đặt ${u.email} hết hạn AGENCY sau 1 phút (để test tự hạ về Free).`
+                    );
+                  } else {
+                    const [nextPlan, monthsStr] = raw.split(":");
+                    const months = Number(monthsStr) as BillingCycleMonths;
+                    if (
+                      (nextPlan !== "pro" && nextPlan !== "agency") ||
+                      ![1, 3, 6, 12].includes(months)
+                    ) {
+                      return;
+                    }
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: nextPlan,
+                        billingMonths: months,
+                      },
+                      `Đã cấp gói ${nextPlan.toUpperCase()} (${months} tháng) cho ${u.email}.`
+                    );
+                  }
+                };
+
+                const renderPlanOptions = () => (
+                  <>
+                    <option value="">⚡ Đổi gói / Gia hạn...</option>
+                    <optgroup label="Cấp gói PRO (5 shop + Excel 4 Sheet)">
+                      <option value="pro:1">+ Cấp PRO — 1 tháng</option>
+                      <option value="pro:3">+ Cấp PRO — 3 tháng</option>
+                      <option value="pro:6">+ Cấp PRO — 6 tháng</option>
+                      <option value="pro:12">+ Cấp PRO — 12 tháng</option>
+                    </optgroup>
+                    <optgroup label="Cấp gói AGENCY (15 shop + Gộp + White-label)">
+                      <option value="agency:1">+ Cấp AGENCY — 1 tháng</option>
+                      <option value="agency:3">+ Cấp AGENCY — 3 tháng</option>
+                      <option value="agency:6">+ Cấp AGENCY — 6 tháng</option>
+                      <option value="agency:12">+ Cấp AGENCY — 12 tháng</option>
+                    </optgroup>
+                    <optgroup label="Hạ gói & Công cụ QA Test">
+                      <option value="free">Hạ về FREE (0₫ — 1 shop)</option>
+                      <option value="pro:warn12h">
+                        [QA] Đặt PRO còn 12h (Test Popup 24h)
+                      </option>
+                      <option value="pro:exp1m">
+                        [QA] Đặt PRO còn 1 phút (Test hết hạn)
+                      </option>
+                      <option value="agency:warn12h">
+                        [QA] Đặt AGENCY còn 12h (Test Popup 24h)
+                      </option>
+                      <option value="agency:exp1m">
+                        [QA] Đặt AGENCY còn 1 phút (Test hết hạn)
+                      </option>
+                    </optgroup>
+                  </>
+                );
+
+                return (
+                  <>
+                    {/* Mobile Card List (< 768px) for ergonomic touch actions */}
+                    <div className="divide-y divide-slate-200 md:hidden">
+                      {pagedUsers.map((u) => {
+                        const isBusy = busyUserId === u.id;
+                        const safeShopee = toSafeExternalHttpUrl(u.shopeeUrl);
+                        const safeTiktok = toSafeExternalHttpUrl(u.tiktokUrl);
+                        const statusMeta = deriveAdminAccountStatus({
+                          isBanned: u.isBanned,
+                          isEmailVerified: u.isEmailVerified,
+                        });
+                        const cycleInfo = inferPlanCycleInfo(
+                          u.planStartedAt,
+                          u.planExpiresAt
+                        );
+                        const evalPlan = evaluatePlanExpiry({
+                          planTier: u.planTier,
+                          role: u.role,
+                          planExpiresAt: u.planExpiresAt,
+                        });
+                        const superadminExpiryMs =
+                          u.role === "superadmin" &&
+                          u.planTier !== "free" &&
+                          u.planExpiresAt
+                            ? new Date(u.planExpiresAt).getTime() - Date.now()
+                            : null;
+                        const displayMsRemaining =
+                          evalPlan.msRemaining !== null
+                            ? evalPlan.msRemaining
+                            : superadminExpiryMs !== null &&
+                                !Number.isNaN(superadminExpiryMs)
+                              ? superadminExpiryMs
+                              : null;
+                        const displayIsExpired =
+                          evalPlan.isExpired ||
+                          (displayMsRemaining !== null &&
+                            displayMsRemaining <= 0);
+                        const tierBadgeCls =
+                          u.planTier === "agency"
+                            ? "bg-purple-100 text-purple-800 border-purple-200"
+                            : u.planTier === "pro"
+                              ? "bg-amber-100 text-amber-900 border-amber-200"
+                              : "bg-slate-100 text-slate-700 border-slate-200";
+
+                        return (
+                          <div
+                            key={u.id}
+                            className={`space-y-3 p-4 text-xs ${
+                              u.isBanned ? "bg-rose-50/40" : "bg-white"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate font-bold text-slate-900">
+                                  {u.fullName}{" "}
+                                  {u.isSelf && (
+                                    <span className="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
+                                      Bạn
                                     </span>
                                   )}
                                 </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                            <div>
-                              <strong>{u.shopCount}</strong> shop
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {u.sessionCount} kỳ đối soát
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            {(() => {
-                              const cycleInfo = inferPlanCycleInfo(
-                                u.planStartedAt,
-                                u.planExpiresAt
-                              );
-                              const evalPlan = evaluatePlanExpiry({
-                                planTier: u.planTier,
-                                role: u.role,
-                                planExpiresAt: u.planExpiresAt,
-                              });
-                              // Superadmin is exempt from auto-downgrade in evaluatePlanExpiry (msRemaining = null),
-                              // so compute display countdown separately whenever a superadmin also has a plan expiry date.
-                              const superadminExpiryMs =
-                                u.role === "superadmin" &&
-                                u.planTier !== "free" &&
-                                u.planExpiresAt
-                                  ? new Date(u.planExpiresAt).getTime() -
-                                    Date.now()
-                                  : null;
-                              const displayMsRemaining =
-                                evalPlan.msRemaining !== null
-                                  ? evalPlan.msRemaining
-                                  : superadminExpiryMs !== null &&
-                                      !Number.isNaN(superadminExpiryMs)
-                                    ? superadminExpiryMs
-                                    : null;
-                              const displayIsExpired =
-                                evalPlan.isExpired ||
-                                (displayMsRemaining !== null &&
-                                  displayMsRemaining <= 0);
-                              const tierBadgeCls =
-                                u.planTier === "agency"
-                                  ? "bg-purple-100 text-purple-800 border-purple-200"
-                                  : u.planTier === "pro"
-                                    ? "bg-amber-100 text-amber-900 border-amber-200"
-                                    : "bg-slate-100 text-slate-700 border-slate-200";
-                              return (
-                                <div className="space-y-1.5">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span
-                                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-extrabold uppercase ${tierBadgeCls}`}
-                                    >
-                                      {u.planTier}
-                                      {u.planTier !== "free" &&
-                                        ` • ${cycleInfo.label}`}
-                                    </span>
-                                    {displayMsRemaining !== null && (
-                                      <span
-                                        title={
-                                          u.role === "superadmin"
-                                            ? "Tài khoản Superadmin vẫn giữ toàn quyền kể cả khi gói hết hạn"
-                                            : undefined
-                                        }
-                                        className={`text-[10px] font-bold ${
-                                          displayIsExpired
-                                            ? u.role === "superadmin"
-                                              ? "text-purple-700"
-                                              : "text-rose-600"
-                                            : evalPlan.shouldShow24hWarning
-                                              ? "text-amber-700"
-                                              : "text-emerald-700"
-                                        }`}
-                                      >
-                                        {displayIsExpired
-                                          ? u.role === "superadmin"
-                                            ? "Hết hạn gói (Miễn hạ)"
-                                            : "Đã hết hạn"
-                                          : `Còn ${formatRemainingDurationVn(displayMsRemaining)}`}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <select
-                                    disabled={isBusy}
-                                    value=""
-                                    aria-label={`Đổi gói thủ công cho ${u.email}`}
-                                    onChange={(e) => {
-                                      const raw = e.target.value;
-                                      if (!raw) return;
-                                      if (raw === "free") {
-                                        void handlePatchUser(
-                                          u.id,
-                                          { planTier: "free" },
-                                          `Đã chuyển ${u.email} về gói FREE.`
-                                        );
-                                      } else if (raw === "pro:warn12h") {
-                                        void handlePatchUser(
-                                          u.id,
-                                          {
-                                            planTier: "pro",
-                                            testExpireMinutes: 720,
-                                          },
-                                          `Đã đặt ${u.email} còn 12 giờ hạn PRO (để test Popup cảnh báo 24h & thưởng +3 ngày).`
-                                        );
-                                      } else if (raw === "pro:exp1m") {
-                                        void handlePatchUser(
-                                          u.id,
-                                          {
-                                            planTier: "pro",
-                                            testExpireMinutes: 1,
-                                          },
-                                          `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
-                                        );
-                                      } else if (raw === "agency:warn12h") {
-                                        void handlePatchUser(
-                                          u.id,
-                                          {
-                                            planTier: "agency",
-                                            testExpireMinutes: 720,
-                                          },
-                                          `Đã đặt ${u.email} còn 12 giờ hạn AGENCY (để test Popup cảnh báo 24h & thưởng +3 ngày).`
-                                        );
-                                      } else if (raw === "agency:exp1m") {
-                                        void handlePatchUser(
-                                          u.id,
-                                          {
-                                            planTier: "agency",
-                                            testExpireMinutes: 1,
-                                          },
-                                          `Đã đặt ${u.email} hết hạn AGENCY sau 1 phút (để test tự hạ về Free).`
-                                        );
-                                      } else {
-                                        const [nextPlan, monthsStr] =
-                                          raw.split(":");
-                                        const months = Number(
-                                          monthsStr
-                                        ) as BillingCycleMonths;
-                                        if (
-                                          (nextPlan !== "pro" &&
-                                            nextPlan !== "agency") ||
-                                          ![1, 3, 6, 12].includes(months)
-                                        ) {
-                                          return;
-                                        }
-                                        void handlePatchUser(
-                                          u.id,
-                                          {
-                                            planTier: nextPlan,
-                                            billingMonths: months,
-                                          },
-                                          `Đã cấp gói ${nextPlan.toUpperCase()} (${months} tháng) cho ${u.email}.`
-                                        );
-                                      }
-                                    }}
-                                    className="w-full max-w-[235px] cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none disabled:opacity-50"
-                                  >
-                                    <option value="">
-                                      ⚡ Đổi gói / Cấp chu kỳ mới...
-                                    </option>
-                                    <optgroup label="Cấp gói PRO (5 shop + Excel 4 Sheet)">
-                                      <option value="pro:1">
-                                        + Cấp PRO — 1 tháng
-                                      </option>
-                                      <option value="pro:3">
-                                        + Cấp PRO — 3 tháng
-                                      </option>
-                                      <option value="pro:6">
-                                        + Cấp PRO — 6 tháng
-                                      </option>
-                                      <option value="pro:12">
-                                        + Cấp PRO — 12 tháng
-                                      </option>
-                                    </optgroup>
-                                    <optgroup label="Cấp gói AGENCY (15 shop + Gộp + White-label)">
-                                      <option value="agency:1">
-                                        + Cấp AGENCY — 1 tháng
-                                      </option>
-                                      <option value="agency:3">
-                                        + Cấp AGENCY — 3 tháng
-                                      </option>
-                                      <option value="agency:6">
-                                        + Cấp AGENCY — 6 tháng
-                                      </option>
-                                      <option value="agency:12">
-                                        + Cấp AGENCY — 12 tháng
-                                      </option>
-                                    </optgroup>
-                                    <optgroup label="Hạ gói & Công cụ QA Test">
-                                      <option value="free">
-                                        Hạ về FREE (0₫ — 1 shop)
-                                      </option>
-                                      <option value="pro:warn12h">
-                                        [QA] Đặt PRO còn 12h (Test Popup 24h)
-                                      </option>
-                                      <option value="pro:exp1m">
-                                        [QA] Đặt PRO còn 1 phút (Test hết hạn)
-                                      </option>
-                                      <option value="agency:warn12h">
-                                        [QA] Đặt AGENCY còn 12h (Test Popup 24h)
-                                      </option>
-                                      <option value="agency:exp1m">
-                                        [QA] Đặt AGENCY còn 1 phút (Test hết hạn)
-                                      </option>
-                                    </optgroup>
-                                  </select>
-
-                                  <div className="text-[10px] text-slate-500">
-                                    {u.planTier !== "free" && u.planExpiresAt
-                                      ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
-                                      : u.planTier === "free"
-                                        ? "Không thời hạn (Free)"
-                                        : "Không thời hạn"}
-                                    {u.hasUsedFirstMonthPromo && (
-                                      <span className="ml-1.5 font-semibold text-rose-600">
-                                        • Đã dùng Sale đầu
-                                      </span>
-                                    )}
-                                  </div>
+                                <div className="truncate text-[11px] text-slate-500">
+                                  {u.email}
                                 </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            {u.isSelf ? (
-                              <span className="text-[11px] text-slate-400">
-                                Tài khoản hiện tại
+                              </div>
+                              <div className="shrink-0 text-right tabular-nums text-[11px] text-slate-600">
+                                <div>
+                                  <strong>{u.shopCount}</strong> shop
+                                </div>
+                                <div className="text-slate-400">
+                                  {u.sessionCount} kỳ
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                  u.role === "superadmin"
+                                    ? "bg-purple-100 text-purple-800"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {u.role}
                               </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${statusMeta.badgeClass}`}
+                              >
+                                {statusMeta.label}
+                              </span>
+                              {u.authProviders?.includes("google") && (
+                                <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                  Google
+                                </span>
+                              )}
+                              {u.phone && (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  <Phone className="h-2.5 w-2.5" />
+                                  {u.phone}
+                                </span>
+                              )}
+                              {safeShopee && (
+                                <a
+                                  href={safeShopee}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700"
+                                >
+                                  Shopee
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              )}
+                              {safeTiktok && (
+                                <a
+                                  href={safeTiktok}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 rounded-md border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white"
+                                >
+                                  TikTok
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              )}
+                            </div>
+
+                            <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span
+                                  className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-extrabold uppercase ${tierBadgeCls}`}
+                                >
+                                  {u.planTier}
+                                  {u.planTier !== "free" &&
+                                    ` • ${cycleInfo.label}`}
+                                </span>
+                                {displayMsRemaining !== null && (
+                                  <span
+                                    className={`text-[11px] font-bold ${
+                                      displayIsExpired
+                                        ? u.role === "superadmin"
+                                          ? "text-purple-700"
+                                          : "text-rose-600"
+                                        : evalPlan.shouldShow24hWarning
+                                          ? "text-amber-700"
+                                          : "text-emerald-700"
+                                    }`}
+                                  >
+                                    {displayIsExpired
+                                      ? u.role === "superadmin"
+                                        ? "Hết hạn gói (Miễn hạ)"
+                                        : "Đã hết hạn"
+                                      : `Còn ${formatRemainingDurationVn(displayMsRemaining)}`}
+                                  </span>
+                                )}
+                              </div>
+
+                              <select
+                                disabled={isBusy}
+                                value=""
+                                aria-label={`Đổi gói thủ công cho ${u.email}`}
+                                onChange={(e) =>
+                                  handlePlanSelectChange(u, e.target.value)
+                                }
+                                className="min-h-[40px] w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none disabled:opacity-50"
+                              >
+                                {renderPlanOptions()}
+                              </select>
+
+                              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
+                                <span>
+                                  {u.planTier !== "free" && u.planExpiresAt
+                                    ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
+                                    : u.planTier === "free"
+                                      ? "Không thời hạn (Free)"
+                                      : "Không thời hạn"}
+                                </span>
+                                <span>
+                                  Tham gia{" "}
+                                  {new Date(u.createdAt).toLocaleDateString(
+                                    "vi-VN"
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+
+                            {u.isSelf ? (
+                              <div className="text-[11px] font-medium text-slate-400">
+                                Tài khoản hiện tại (bảo vệ chống tự khóa/xóa)
+                              </div>
                             ) : (
-                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <div className="grid grid-cols-3 gap-2">
                                 <button
                                   type="button"
                                   disabled={isBusy}
@@ -890,12 +861,14 @@ export function AdminPageClient() {
                                         : `Đã cấp quyền Superadmin cho ${u.email}.`
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                                  className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2 py-2 text-[11px] font-bold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
                                 >
-                                  <Shield className="h-3.5 w-3.5" />
-                                  {u.role === "superadmin"
-                                    ? "Gỡ Admin"
-                                    : "Cấp Admin"}
+                                  <Shield className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="truncate">
+                                    {u.role === "superadmin"
+                                      ? "Gỡ Admin"
+                                      : "Cấp Admin"}
+                                  </span>
                                 </button>
                                 <button
                                   type="button"
@@ -909,40 +882,327 @@ export function AdminPageClient() {
                                         : `Đã khóa (Ban) tài khoản ${u.email}.`
                                     )
                                   }
-                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                                  className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-bold transition disabled:opacity-50 ${
                                     u.isBanned
                                       ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                                       : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                                   }`}
                                 >
-                                  <Ban className="h-3.5 w-3.5" />
-                                  {u.isBanned ? "Mở khóa" : "Khóa (Ban)"}
+                                  <Ban className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="truncate">
+                                    {u.isBanned ? "Mở khóa" : "Khóa"}
+                                  </span>
                                 </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => setConfirmDeleteUser(u)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                  className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-2 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Xóa
+                                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Xóa</span>
                                 </button>
                               </div>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <PaginationBar
-                  currentPage={page}
-                  totalItems={filteredUsers.length}
-                  pageSize={ADMIN_PAGE_SIZE}
-                  itemUnit="tài khoản"
-                  onPageChange={setPage}
-                />
-              </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Table (>= 768px) */}
+                    <div className="hidden overflow-x-auto md:block">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">Tài khoản &amp; Liên hệ</th>
+                            <th className="px-4 py-3">Quyền / Trạng thái</th>
+                            <th className="px-4 py-3 text-right">Shop / Phiên</th>
+                            <th className="px-4 py-3">Đổi gói thủ công</th>
+                            <th className="px-4 py-3 text-right">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {pagedUsers.map((u) => {
+                            const isBusy = busyUserId === u.id;
+                            const safeShopee = toSafeExternalHttpUrl(u.shopeeUrl);
+                            const safeTiktok = toSafeExternalHttpUrl(u.tiktokUrl);
+                            return (
+                              <tr
+                                key={u.id}
+                                className={
+                                  u.isBanned
+                                    ? "bg-rose-50/40 hover:bg-rose-50/70"
+                                    : "hover:bg-slate-50"
+                                }
+                              >
+                                <td className="px-4 py-3">
+                                  <div className="font-bold text-slate-900">
+                                    {u.fullName}{" "}
+                                    {u.isSelf && (
+                                      <span className="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
+                                        Bạn
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {u.email}
+                                  </div>
+                                  {(u.phone || safeShopee || safeTiktok) && (
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                      {u.phone && (
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                          <Phone className="h-2.5 w-2.5" />
+                                          {u.phone}
+                                        </span>
+                                      )}
+                                      {safeShopee && (
+                                        <a
+                                          href={safeShopee}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-0.5 rounded-md border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100"
+                                        >
+                                          Shopee
+                                          <ExternalLink className="h-2.5 w-2.5" />
+                                        </a>
+                                      )}
+                                      {safeTiktok && (
+                                        <a
+                                          href={safeTiktok}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-0.5 rounded-md border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
+                                        >
+                                          TikTok Shop
+                                          <ExternalLink className="h-2.5 w-2.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  )}
+                                  <div className="mt-1 text-[10px] text-slate-400">
+                                    Tham gia{" "}
+                                    {new Date(u.createdAt).toLocaleDateString("vi-VN")}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  {(() => {
+                                    const statusMeta = deriveAdminAccountStatus({
+                                      isBanned: u.isBanned,
+                                      isEmailVerified: u.isEmailVerified,
+                                    });
+                                    return (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        <span
+                                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                            u.role === "superadmin"
+                                              ? "bg-purple-100 text-purple-800"
+                                              : "bg-slate-100 text-slate-600"
+                                          }`}
+                                        >
+                                          {u.role}
+                                        </span>
+                                        <span
+                                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${statusMeta.badgeClass}`}
+                                        >
+                                          {statusMeta.label}
+                                        </span>
+                                        {u.authProviders?.includes("google") && (
+                                          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                            Google
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
+                                </td>
+                                <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                                  <div>
+                                    <strong>{u.shopCount}</strong> shop
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {u.sessionCount} kỳ đối soát
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  {(() => {
+                                    const cycleInfo = inferPlanCycleInfo(
+                                      u.planStartedAt,
+                                      u.planExpiresAt
+                                    );
+                                    const evalPlan = evaluatePlanExpiry({
+                                      planTier: u.planTier,
+                                      role: u.role,
+                                      planExpiresAt: u.planExpiresAt,
+                                    });
+                                    const superadminExpiryMs =
+                                      u.role === "superadmin" &&
+                                      u.planTier !== "free" &&
+                                      u.planExpiresAt
+                                        ? new Date(u.planExpiresAt).getTime() -
+                                          Date.now()
+                                        : null;
+                                    const displayMsRemaining =
+                                      evalPlan.msRemaining !== null
+                                        ? evalPlan.msRemaining
+                                        : superadminExpiryMs !== null &&
+                                            !Number.isNaN(superadminExpiryMs)
+                                          ? superadminExpiryMs
+                                          : null;
+                                    const displayIsExpired =
+                                      evalPlan.isExpired ||
+                                      (displayMsRemaining !== null &&
+                                        displayMsRemaining <= 0);
+                                    const tierBadgeCls =
+                                      u.planTier === "agency"
+                                        ? "bg-purple-100 text-purple-800 border-purple-200"
+                                        : u.planTier === "pro"
+                                          ? "bg-amber-100 text-amber-900 border-amber-200"
+                                          : "bg-slate-100 text-slate-700 border-slate-200";
+                                    return (
+                                      <div className="space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span
+                                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-extrabold uppercase ${tierBadgeCls}`}
+                                          >
+                                            {u.planTier}
+                                            {u.planTier !== "free" &&
+                                              ` • ${cycleInfo.label}`}
+                                          </span>
+                                          {displayMsRemaining !== null && (
+                                            <span
+                                              title={
+                                                u.role === "superadmin"
+                                                  ? "Tài khoản Superadmin vẫn giữ toàn quyền kể cả khi gói hết hạn"
+                                                  : undefined
+                                              }
+                                              className={`text-[10px] font-bold ${
+                                                displayIsExpired
+                                                  ? u.role === "superadmin"
+                                                    ? "text-purple-700"
+                                                    : "text-rose-600"
+                                                  : evalPlan.shouldShow24hWarning
+                                                    ? "text-amber-700"
+                                                    : "text-emerald-700"
+                                              }`}
+                                            >
+                                              {displayIsExpired
+                                                ? u.role === "superadmin"
+                                                  ? "Hết hạn gói (Miễn hạ)"
+                                                  : "Đã hết hạn"
+                                                : `Còn ${formatRemainingDurationVn(displayMsRemaining)}`}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <select
+                                          disabled={isBusy}
+                                          value=""
+                                          aria-label={`Đổi gói thủ công cho ${u.email}`}
+                                          onChange={(e) =>
+                                            handlePlanSelectChange(u, e.target.value)
+                                          }
+                                          className="w-full max-w-[235px] cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none disabled:opacity-50"
+                                        >
+                                          {renderPlanOptions()}
+                                        </select>
+
+                                        <div className="text-[10px] text-slate-500">
+                                          {u.planTier !== "free" && u.planExpiresAt
+                                            ? `Hết hạn: ${formatExactDateTimeVn(u.planExpiresAt)}`
+                                            : u.planTier === "free"
+                                              ? "Không thời hạn (Free)"
+                                              : "Không thời hạn"}
+                                          {u.hasUsedFirstMonthPromo && (
+                                            <span className="ml-1.5 font-semibold text-rose-600">
+                                              • Đã dùng Sale đầu
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  {u.isSelf ? (
+                                    <span className="text-[11px] text-slate-400">
+                                      Tài khoản hiện tại
+                                    </span>
+                                  ) : (
+                                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          void handlePatchUser(
+                                            u.id,
+                                            {
+                                              role:
+                                                u.role === "superadmin"
+                                                  ? "user"
+                                                  : "superadmin",
+                                            },
+                                            u.role === "superadmin"
+                                              ? `Đã hạ quyền ${u.email} về User thường.`
+                                              : `Đã cấp quyền Superadmin cho ${u.email}.`
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                                      >
+                                        <Shield className="h-3.5 w-3.5" />
+                                        {u.role === "superadmin"
+                                          ? "Gỡ Admin"
+                                          : "Cấp Admin"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          void handlePatchUser(
+                                            u.id,
+                                            { isBanned: !u.isBanned },
+                                            u.isBanned
+                                              ? `Đã mở khóa tài khoản ${u.email}.`
+                                              : `Đã khóa (Ban) tài khoản ${u.email}.`
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                                          u.isBanned
+                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                            : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                        }`}
+                                      >
+                                        <Ban className="h-3.5 w-3.5" />
+                                        {u.isBanned ? "Mở khóa" : "Khóa (Ban)"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => setConfirmDeleteUser(u)}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Xóa
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <PaginationBar
+                      currentPage={page}
+                      totalItems={filteredUsers.length}
+                      pageSize={ADMIN_PAGE_SIZE}
+                      itemUnit="tài khoản"
+                      onPageChange={setPage}
+                    />
+                  </>
+                );
+              })()
             )}
               </section>
             )}

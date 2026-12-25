@@ -26,6 +26,7 @@ import {
   GitCompareArrows,
   ArrowLeftRight,
   BadgeDollarSign,
+  Wallet,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
@@ -51,6 +52,7 @@ import {
   updateShop,
 } from "@/lib/db/audit-service";
 import { compareAuditSessions } from "@/lib/reconcile/report-summary";
+import { formatDecimalVi } from "@/lib/reconcile/formatters";
 import {
   countShopsByPlatform,
   filterShopsByPlatform,
@@ -676,10 +678,13 @@ export function DashboardPageClient({
         {/* Aggregate KPIs (4 cards incl. ROI Tracker) */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="text-xs font-semibold text-slate-500">
-              {activeShopObj
-                ? `DOANH THU (${activeShopObj.name.toUpperCase()})`
-                : "TỔNG DOANH THU ĐÃ ĐỐI SOÁT"}
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>
+                {activeShopObj
+                  ? `DOANH THU (${activeShopObj.name.toUpperCase()})`
+                  : "TỔNG DOANH THU ĐÃ ĐỐI SOÁT"}
+              </span>
+              <Wallet className="h-4 w-4 shrink-0 text-slate-500" />
             </div>
             <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
               {formatVnd(totalGmvAudited)}
@@ -791,7 +796,7 @@ export function DashboardPageClient({
             ) : (
               <Link
                 href="/pricing"
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 sm:min-h-0"
               >
                 <Crown className="h-3.5 w-3.5" />
                 Mở khóa gói Agency ({formatVnd(PLANS.agency.priceVnd)}/tháng)
@@ -809,6 +814,7 @@ export function DashboardPageClient({
               </label>
               <input
                 type="text"
+                aria-label="Tên thương hiệu White-label trên file Excel"
                 maxLength={120}
                 value={brandInput}
                 onChange={(e) => {
@@ -816,12 +822,12 @@ export function DashboardPageClient({
                   if (brandError) setBrandError(null);
                 }}
                 placeholder="VD: CÔNG TY KẾ TOÁN THUẾ MINH ANH"
-                className="flex-1 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none"
+                className="min-h-[40px] flex-1 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none sm:min-h-0"
               />
               <button
                 type="submit"
                 disabled={savingBrand}
-                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                className="min-h-[40px] rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 sm:min-h-0"
               >
                 {savingBrand ? "Đang lưu..." : "Lưu thương hiệu"}
               </button>
@@ -895,6 +901,7 @@ export function DashboardPageClient({
             <input
               ref={shopInputRef}
               type="text"
+              aria-label="Tên gian hàng"
               value={newShopName}
               maxLength={MAX_SHOP_NAME_LENGTH}
               onChange={(e) => setNewShopName(e.target.value)}
@@ -906,6 +913,7 @@ export function DashboardPageClient({
               }`}
             />
             <select
+              aria-label="Chọn sàn thương mại điện tử"
               value={newShopPlatform}
               onChange={(e) => setNewShopPlatform(e.target.value as Platform)}
               className={`rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-800 transition ${
@@ -1320,13 +1328,14 @@ export function DashboardPageClient({
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 sm:w-64 sm:flex-none">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 sm:top-2.5" />
                   <input
                     type="text"
+                    aria-label="Tìm kiếm lịch sử đối soát"
                     value={historyQuery}
                     onChange={(e) => setHistoryQuery(e.target.value)}
                     placeholder="Tìm tên file, shop, kỳ..."
-                    className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-7 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:min-h-0 sm:py-1.5"
                   />
                   {historyQuery && (
                     <button
@@ -1505,14 +1514,14 @@ export function DashboardPageClient({
                     m.unit === "vnd"
                       ? formatVnd(v)
                       : m.unit === "pct"
-                        ? `${v.toFixed(1)}%`
+                        ? `${formatDecimalVi(v, 1)}%`
                         : `${v} đơn`;
                   const deltaSign = m.delta > 0 ? "+" : "";
                   const deltaFormatted =
                     m.unit === "vnd"
                       ? `${deltaSign}${formatVnd(m.delta)}`
                       : m.unit === "pct"
-                        ? `${deltaSign}${m.delta.toFixed(1)} điểm %`
+                        ? `${deltaSign}${formatDecimalVi(m.delta, 1)} điểm %`
                         : `${deltaSign}${m.delta} đơn`;
                   const badgeTone =
                     m.isImprovement === null
@@ -1535,7 +1544,7 @@ export function DashboardPageClient({
                         >
                           {deltaFormatted}
                           {m.unit !== "pct" && m.pctChange !== null
-                            ? ` (${deltaSign}${m.pctChange.toFixed(1)}%)`
+                            ? ` (${deltaSign}${formatDecimalVi(m.pctChange, 1)}%)`
                             : ""}
                         </span>
                       </div>
@@ -1653,187 +1662,360 @@ export function DashboardPageClient({
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
-                  <tr>
-                    <th className="w-10 px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        aria-label="Chọn tất cả phiên trong trang này"
-                        checked={allPagedSelected}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setSelectedSessionIds((prev) => {
-                            const next = new Set(prev);
-                            for (const row of pagedSessions) {
-                              if (checked) next.add(row.id);
-                              else next.delete(row.id);
-                            }
-                            return next;
-                          });
-                        }}
-                        className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
-                      />
-                    </th>
-                    <th className="px-4 py-3">Sàn / File / Shop</th>
-                    <th className="px-4 py-3">Kỳ quyết toán</th>
-                    <th className="px-4 py-3 text-right">Số đơn</th>
-                    <th className="px-4 py-3 text-right">GMV</th>
-                    <th className="px-4 py-3 text-right">Lãi ròng</th>
-                    <th className="px-4 py-3 text-right">Cờ đỏ / Lệch</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {pagedSessions.map((s) => {
-                    const isChecked = selectedSessionIds.has(s.id);
-                    const isRenaming = editingSessionId === s.id;
-                    return (
-                      <tr
-                        key={s.id}
-                        className={`hover:bg-slate-50 ${isChecked ? "bg-slate-50/80" : ""}`}
-                      >
-                        <td className="px-4 py-3 text-center">
-                          <input
-                            type="checkbox"
-                            aria-label={`Chọn phiên ${s.fileName}`}
-                            checked={isChecked}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setSelectedSessionIds((prev) => {
-                                const next = new Set(prev);
-                                if (checked) next.add(s.id);
-                                else next.delete(s.id);
-                                return next;
-                              });
-                            }}
-                            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          {isRenaming ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                autoFocus
-                                value={editSessionName}
-                                maxLength={120}
-                                onChange={(e) => setEditSessionName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    void handleSaveRenameSession(s.id);
-                                  } else if (e.key === "Escape") {
-                                    setEditingSessionId(null);
+            <>
+              {/* Mobile Card List (< 768px) for comfortable touch interaction */}
+              <div className="divide-y divide-slate-200 md:hidden">
+                {pagedSessions.map((s) => {
+                  const isChecked = selectedSessionIds.has(s.id);
+                  const isRenaming = editingSessionId === s.id;
+                  return (
+                    <div
+                      key={s.id}
+                      className={`space-y-3 p-4 text-xs ${
+                        isChecked ? "bg-slate-50/90" : "bg-white"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-start gap-2">
+                          <label className="-m-2 inline-flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center p-2">
+                            <input
+                              type="checkbox"
+                              aria-label={`Chọn phiên ${s.fileName}`}
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setSelectedSessionIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (checked) next.add(s.id);
+                                  else next.delete(s.id);
+                                  return next;
+                                });
+                              }}
+                              className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
+                            />
+                          </label>
+                          <div className="min-w-0 flex-1">
+                            {isRenaming ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  aria-label="Tên phiên đối soát mới"
+                                  value={editSessionName}
+                                  maxLength={120}
+                                  onChange={(e) =>
+                                    setEditSessionName(e.target.value)
                                   }
-                                }}
-                                className="w-48 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
-                              />
-                              <button
-                                type="button"
-                                disabled={savingSessionRename}
-                                onClick={() => void handleSaveRenameSession(s.id)}
-                                title="Lưu tên mới"
-                                className="rounded-lg bg-slate-900 p-1.5 text-white hover:bg-slate-800 disabled:opacity-50"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingSessionId(null)}
-                                title="Hủy"
-                                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      void handleSaveRenameSession(s.id);
+                                    } else if (e.key === "Escape") {
+                                      setEditingSessionId(null);
+                                    }
+                                  }}
+                                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingSessionRename}
+                                  onClick={() =>
+                                    void handleSaveRenameSession(s.id)
+                                  }
+                                  aria-label="Lưu tên mới"
+                                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+                                >
+                                  <Check className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSessionId(null)}
+                                  aria-label="Hủy đổi tên"
+                                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-start gap-1.5">
+                                <span
+                                  className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                    s.platform === "shopee"
+                                      ? "bg-orange-600"
+                                      : "bg-slate-900"
+                                  }`}
+                                >
+                                  {s.platform === "shopee" ? "Shopee" : "TikTok"}
+                                </span>
+                                <span className="break-words font-bold text-slate-900">
+                                  {s.fileName}
+                                </span>
+                              </div>
+                            )}
+                            <div className="mt-1 text-[11px] text-slate-500">
+                              {s.shopName ? `Shop: ${s.shopName} • ` : ""}
+                              {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                             </div>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
-                                  s.platform === "shopee"
-                                    ? "bg-orange-600"
-                                    : "bg-slate-900"
-                                }`}
-                              >
-                                {s.platform === "shopee" ? "Shopee" : "TikTok"}
-                              </span>
-                              <span className="font-bold text-slate-900">
-                                {s.fileName}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => startRenameSession(s)}
-                                title="Đổi tên phiên đối soát"
-                                className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
+                            <div className="text-[10px] text-slate-400">
+                              Lưu lúc{" "}
+                              {new Date(s.createdAt).toLocaleString("vi-VN")}
                             </div>
-                          )}
-                          {s.shopName && (
-                            <div className="mt-0.5 text-[11px] text-slate-500">
-                              Shop: {s.shopName}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">
-                          <div>
-                            {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                           </div>
-                          <div className="text-[10px] text-slate-400">
-                            Lưu lúc{" "}
-                            {new Date(s.createdAt).toLocaleString("vi-VN")}
+                        </div>
+
+                        {!isRenaming && (
+                          <button
+                            type="button"
+                            onClick={() => startRenameSession(s)}
+                            aria-label={`Đổi tên phiên ${s.fileName}`}
+                            title="Đổi tên phiên đối soát"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 tabular-nums">
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase text-slate-400">
+                            GMV ({s.totalOrders} đơn)
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                          {s.totalOrders}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                          {formatVnd(s.totalGmv)}
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right font-bold tabular-nums ${
-                            s.totalNetProfit < 0
-                              ? "text-rose-600"
-                              : "text-emerald-700"
-                          }`}
-                        >
-                          {formatVnd(s.totalNetProfit)}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          <div className="font-extrabold text-rose-700">
+                          <div className="font-bold text-slate-800">
+                            {formatVnd(s.totalGmv)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase text-slate-400">
+                            Lãi ròng
+                          </div>
+                          <div
+                            className={`font-bold ${
+                              s.totalNetProfit < 0
+                                ? "text-rose-600"
+                                : "text-emerald-700"
+                            }`}
+                          >
+                            {formatVnd(s.totalNetProfit)}
+                          </div>
+                        </div>
+                        <div className="col-span-2 flex items-center justify-between border-t border-slate-200/70 pt-2">
+                          <span className="text-[11px] text-slate-500">
+                            Cờ đỏ / Lệch ({s.flaggedOrdersCount} đơn)
+                          </span>
+                          <span className="font-extrabold text-rose-700">
                             {formatVnd(s.potentialLeakAmount)}
-                          </div>
-                          <div className="text-[10px] text-slate-500">
-                            {s.flaggedOrdersCount} đơn cờ đỏ
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <Link
-                              href={`/audit/${s.id}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
-                            >
-                              Mở báo cáo
-                              <ArrowRight className="h-3 w-3" />
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteSession(s.id)}
-                              title="Xóa phiên"
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/audit/${s.id}`}
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                        >
+                          Mở báo cáo
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteSession(s.id)}
+                          aria-label={`Xóa phiên ${s.fileName}`}
+                          title="Xóa phiên"
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table (>= 768px) */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="w-10 px-4 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label="Chọn tất cả phiên trong trang này"
+                          checked={allPagedSelected}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setSelectedSessionIds((prev) => {
+                              const next = new Set(prev);
+                              for (const row of pagedSessions) {
+                                if (checked) next.add(row.id);
+                                else next.delete(row.id);
+                              }
+                              return next;
+                            });
+                          }}
+                          className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
+                        />
+                      </th>
+                      <th className="px-4 py-3">Sàn / File / Shop</th>
+                      <th className="px-4 py-3">Kỳ quyết toán</th>
+                      <th className="px-4 py-3 text-right">Số đơn</th>
+                      <th className="px-4 py-3 text-right">GMV</th>
+                      <th className="px-4 py-3 text-right">Lãi ròng</th>
+                      <th className="px-4 py-3 text-right">Cờ đỏ / Lệch</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pagedSessions.map((s) => {
+                      const isChecked = selectedSessionIds.has(s.id);
+                      const isRenaming = editingSessionId === s.id;
+                      return (
+                        <tr
+                          key={s.id}
+                          className={`hover:bg-slate-50 ${isChecked ? "bg-slate-50/80" : ""}`}
+                        >
+                          <td className="px-4 py-3 text-center">
+                            <input
+                              type="checkbox"
+                              aria-label={`Chọn phiên ${s.fileName}`}
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setSelectedSessionIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (checked) next.add(s.id);
+                                  else next.delete(s.id);
+                                  return next;
+                                });
+                              }}
+                              className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            {isRenaming ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editSessionName}
+                                  maxLength={120}
+                                  onChange={(e) => setEditSessionName(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      void handleSaveRenameSession(s.id);
+                                    } else if (e.key === "Escape") {
+                                      setEditingSessionId(null);
+                                    }
+                                  }}
+                                  className="w-48 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingSessionRename}
+                                  onClick={() => void handleSaveRenameSession(s.id)}
+                                  title="Lưu tên mới"
+                                  className="rounded-lg bg-slate-900 p-1.5 text-white hover:bg-slate-800 disabled:opacity-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSessionId(null)}
+                                  title="Hủy"
+                                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                    s.platform === "shopee"
+                                      ? "bg-orange-600"
+                                      : "bg-slate-900"
+                                  }`}
+                                >
+                                  {s.platform === "shopee" ? "Shopee" : "TikTok"}
+                                </span>
+                                <span className="font-bold text-slate-900">
+                                  {s.fileName}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => startRenameSession(s)}
+                                  title="Đổi tên phiên đối soát"
+                                  className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
+                            {s.shopName && (
+                              <div className="mt-0.5 text-[11px] text-slate-500">
+                                Shop: {s.shopName}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-slate-600">
+                            <div>
+                              {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Lưu lúc{" "}
+                              {new Date(s.createdAt).toLocaleString("vi-VN")}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                            {s.totalOrders}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                            {formatVnd(s.totalGmv)}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right font-bold tabular-nums ${
+                              s.totalNetProfit < 0
+                                ? "text-rose-600"
+                                : "text-emerald-700"
+                            }`}
+                          >
+                            {formatVnd(s.totalNetProfit)}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums">
+                            <div className="font-extrabold text-rose-700">
+                              {formatVnd(s.potentialLeakAmount)}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {s.flaggedOrdersCount} đơn cờ đỏ
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Link
+                                href={`/audit/${s.id}`}
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                              >
+                                Mở báo cáo
+                                <ArrowRight className="h-3 w-3" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteSession(s.id)}
+                                title="Xóa phiên"
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
               <PaginationBar
                 currentPage={historyPage}
                 totalItems={searchedSessions.length}
@@ -1841,7 +2023,7 @@ export function DashboardPageClient({
                 itemUnit="phiên đối soát"
                 onPageChange={setHistoryPage}
               />
-            </div>
+            </>
           )}
         </section>
       </main>

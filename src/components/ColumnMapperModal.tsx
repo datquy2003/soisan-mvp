@@ -186,9 +186,11 @@ export function ColumnMapperModal({
           htmlFor={`mapper-field-${field}`}
           className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-700"
         >
-          <span className="truncate">
-            {meta.label}
-            {meta.required && <span className="ml-1 text-rose-600">*</span>}
+          <span className="inline-flex min-w-0 items-center gap-0.5">
+            <span className="truncate">{meta.label}</span>
+            {meta.required && (
+              <span className="shrink-0 text-rose-600">*</span>
+            )}
           </span>
           {isDuplicate ? (
             <span className="shrink-0 text-[10px] font-bold text-amber-700">

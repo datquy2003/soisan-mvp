@@ -30,25 +30,25 @@ export function SiteFooter() {
 
         <nav
           aria-label="Liên kết chân trang"
-          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2"
+          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:gap-y-2"
         >
           <Link
             href="/pricing"
-            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <Crown className="h-3.5 w-3.5" />
             Bảng giá
           </Link>
           <Link
             href="/guide"
-            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <BookOpen className="h-3.5 w-3.5" />
             Hướng dẫn
           </Link>
           <Link
             href="/privacy"
-            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             Chính sách bảo mật
@@ -57,7 +57,7 @@ export function SiteFooter() {
             href={FACEBOOK_FANPAGE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <Globe className="h-3.5 w-3.5" />
             Facebook
@@ -66,14 +66,14 @@ export function SiteFooter() {
             href={TIKTOK_CHANNEL_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-semibold text-slate-600 transition hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <Clapperboard className="h-3.5 w-3.5" />
             TikTok
           </a>
           <a
             href={SUPPORT_MAILTO}
-            className="inline-flex items-center gap-1.5 font-bold text-indigo-700 transition hover:text-indigo-800 hover:underline"
+            className="inline-flex items-center gap-1.5 py-2 font-bold text-indigo-700 transition hover:text-indigo-800 hover:underline sm:py-0"
           >
             <Mail className="h-3.5 w-3.5" />
             {SUPPORT_EMAIL}

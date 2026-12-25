@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
+  formatPercentVi,
+  formatVndInput,
+  parseVndInput,
+} from "@/lib/reconcile/formatters";
+import {
   getSkuSetSignature,
   isSkuOrderOutOfSync,
   orderSkusByPinnedCodes,
@@ -730,18 +735,16 @@ export function SkuTab({
                   </td>
                   <td className="px-4 py-3 text-right">
                     <input
-                      type="number"
-                      min={0}
-                      step={5000}
+                      type="text"
+                      inputMode="numeric"
+                      aria-label={`Giá vốn đơn vị ${sku.skuCode}`}
                       placeholder="Nhập giá vốn..."
-                      value={sku.cogsUnit === null ? "" : sku.cogsUnit}
+                      value={formatVndInput(sku.cogsUnit)}
                       onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw === "") {
-                          onUpdateSkuCost(sku.skuCode, null);
-                        } else {
-                          onUpdateSkuCost(sku.skuCode, Math.max(0, Number(raw) || 0));
-                        }
+                        onUpdateSkuCost(
+                          sku.skuCode,
+                          parseVndInput(e.target.value)
+                        );
                       }}
                       className={`w-32 rounded-lg border px-2.5 py-1 text-right text-xs font-semibold tabular-nums focus:outline-none ${
                         sku.missingCogs
@@ -759,7 +762,7 @@ export function SkuTab({
                   >
                     <div>{formatVnd(sku.totalNetProfit)}</div>
                     <div className="text-[10px] font-medium text-slate-400">
-                      Biên {(sku.profitMargin * 100).toFixed(1)}%
+                      Biên {formatPercentVi(sku.profitMargin, 1)}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-center">

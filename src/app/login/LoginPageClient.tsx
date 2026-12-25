@@ -551,17 +551,17 @@ export function LoginPageClient({
                 alt="SoiSàn Logo"
                 width={48}
                 height={48}
-                className="mx-auto mb-3 h-12 w-12 rounded-xl object-cover shadow-xs ring-1 ring-slate-900/10"
+                className="mx-auto mb-3 h-12 w-12 rounded-xl object-cover shadow-xs ring-1 ring-slate-900/10 dark:ring-slate-600/80"
               />
             )}
-            <h1 className="text-xl font-extrabold text-slate-900">
+            <h1 className="text-balance text-xl font-extrabold text-slate-900">
               {mode === "login"
                 ? "Đăng nhập SoiSàn Cloud"
                 : mode === "signup"
                   ? "Tạo tài khoản SoiSàn miễn phí"
                   : "Khôi phục / Tạo mật khẩu"}
             </h1>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-pretty text-xs text-slate-500">
               {mode === "forgot"
                 ? "Nhập email bạn đã dùng đăng ký (hoặc đăng nhập Google), hệ thống sẽ gửi link tạo mật khẩu mới."
                 : "Lưu bảng giá vốn SKU, quản lý nhiều gian hàng và theo dõi lịch sử đối soát."}
@@ -605,14 +605,14 @@ export function LoginPageClient({
           )}
 
           {mode !== "forgot" ? (
-            <div className="mb-5 flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <div className="soisan-segmented-track mb-5 flex rounded-xl border p-1">
               <button
                 type="button"
                 disabled={isSyncBusy}
                 onClick={() => switchMode("login")}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`min-h-[40px] flex-1 rounded-lg py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 ${
                   mode === "login"
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "soisan-segmented-active shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
@@ -622,9 +622,9 @@ export function LoginPageClient({
                 type="button"
                 disabled={isSyncBusy}
                 onClick={() => switchMode("signup")}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`min-h-[40px] flex-1 rounded-lg py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 ${
                   mode === "signup"
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "soisan-segmented-active shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
@@ -719,7 +719,7 @@ export function LoginPageClient({
                       onClick={() =>
                         switchMode("forgot", { preserveEmail: true })
                       }
-                      className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex items-center py-2 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline disabled:cursor-not-allowed disabled:opacity-60 sm:py-0"
                     >
                       Quên mật khẩu?
                     </button>

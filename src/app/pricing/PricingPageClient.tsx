@@ -367,16 +367,19 @@ export function PricingPageClient({
                         <span>
                           Gói hiện tại của bạn: {PLANS[currentTier].name}
                           {profile.planExpiresAt && (
-                            <span className="ml-1.5 whitespace-nowrap font-bold text-emerald-800">
-                              (
-                              {
-                                inferPlanCycleInfo(
-                                  profile.planStartedAt,
-                                  profile.planExpiresAt
-                                ).label
-                              }
-                              )
-                            </span>
+                            <>
+                              {" "}
+                              <span className="ml-0.5 whitespace-nowrap font-bold text-emerald-800">
+                                (
+                                {
+                                  inferPlanCycleInfo(
+                                    profile.planStartedAt,
+                                    profile.planExpiresAt
+                                  ).label
+                                }
+                                )
+                              </span>
+                            </>
                           )}
                         </span>
                         {expiryEval?.msRemaining !== null &&
@@ -452,7 +455,7 @@ export function PricingPageClient({
                         {m} Tháng
                       </span>
                       <span
-                        className={`mt-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${badgeStyle}`}
+                        className={`mt-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${badgeStyle}`}
                       >
                         {badgeText}
                       </span>
@@ -512,7 +515,7 @@ export function PricingPageClient({
                         >
                           {feat}
                           {isHeroFeature && (
-                            <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                            <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
                               HOT
                             </span>
                           )}
@@ -648,11 +651,22 @@ export function PricingPageClient({
                         </span>
                       </div>
                       <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
-                        Tương đương{" "}
-                        <strong className="text-slate-800">
-                          {formatVnd(quote.effectiveMonthlyVnd)}/tháng
-                        </strong>{" "}
-                        (Giá gốc {formatVnd(plan.priceVnd)}/tháng)
+                        {quote.effectiveMonthlyVnd < plan.priceVnd ? (
+                          <>
+                            Tương đương{" "}
+                            <strong className="text-slate-800">
+                              {formatVnd(quote.effectiveMonthlyVnd)}/tháng
+                            </strong>{" "}
+                            (Giá gốc {formatVnd(plan.priceVnd)}/tháng)
+                          </>
+                        ) : (
+                          <>
+                            Giá tiêu chuẩn:{" "}
+                            <strong className="text-slate-800">
+                              {formatVnd(plan.priceVnd)}/tháng
+                            </strong>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -673,7 +687,7 @@ export function PricingPageClient({
                             >
                               {feat}
                               {isHeroFeature && (
-                                <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                                <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
                                   HOT
                                 </span>
                               )}
@@ -785,7 +799,7 @@ export function PricingPageClient({
               {guestAuthPrompt.discountPct > 0 && (
                 <div className="mt-2 flex justify-end">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white ${
                       guestAuthPrompt.isFirstMonthPromo
                         ? "bg-rose-600"
                         : "bg-emerald-600"
@@ -967,7 +981,7 @@ export function PricingPageClient({
                           ? `Gia hạn +${activeCheckout.billingMonths} tháng`
                           : `${activeCheckout.billingMonths} tháng`}
                         {activeCheckout.discountPct > 0 && (
-                          <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                          <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
                             -{activeCheckout.discountPct}%
                           </span>
                         )}
@@ -989,7 +1003,7 @@ export function PricingPageClient({
                             }
                           </span>
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-emerald-800">
+                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-emerald-800">
                           <span>Hạn mới dự kiến:</span>
                           <span className="font-mono font-bold">
                             {formatExactDateTimeVn(
