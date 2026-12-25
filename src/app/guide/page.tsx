@@ -522,7 +522,7 @@ export default function UserGuidePage() {
                       <p className="mt-0.5 text-xs text-slate-600">
                         Quay lại trang chủ bấm{" "}
                         <strong>&ldquo;Demo Shopee&rdquo;</strong> hoặc{" "}
-                        <strong>&ldquo;Demo TikTok&rdquo;</strong> để xem trước đủ 5 Tab và thử bấm mọi tính năng ngay!
+                        <strong>&ldquo;Demo TikTok Shop&rdquo;</strong> để xem trước đủ 5 Tab và thử bấm mọi tính năng ngay!
                       </p>
                     </div>
                   </div>

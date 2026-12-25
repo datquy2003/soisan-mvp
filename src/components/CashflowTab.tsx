@@ -403,7 +403,7 @@ export function CashflowTab({
             <ArrowRight className="h-3.5 w-3.5 shrink-0 transition group-hover:translate-x-0.5" />
           </div>
           {unsettledResult && unsettledResult.overdueHeldCount > 0 && (
-            <div className="mt-1 text-[11px] font-medium text-rose-700/90 tabular-nums">
+            <div className="mt-1 text-[11px] font-medium text-rose-700 tabular-nums">
               + {unsettledResult.overdueHeldCount} đơn giam &gt;15d riêng (
               {formatVnd(unsettledResult.overdueHeldAmount)})
             </div>
