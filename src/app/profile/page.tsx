@@ -49,6 +49,8 @@ import {
 import type { SupportReportRecord, UserProfile } from "@/lib/db/types";
 import {
   getInitials,
+  getSupportCategoryLabel,
+  getSupportStatusLabel,
   sanitizeShopUrl,
   SUPPORT_CATEGORY_META,
   SUPPORT_STATUS_META,
@@ -58,9 +60,12 @@ import {
   FIRST_TIME_ONE_MONTH_DISCOUNT_PCT,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
+  getLocalizedPlan,
   inferPlanCycleInfo,
   PLANS,
 } from "@/lib/payments/vietqr";
+import { useLocale } from "@/components/LocaleProvider";
+import type { Locale } from "@/lib/i18n/types";
 
 type ProfileTab = "info" | "password" | "reports";
 
@@ -74,12 +79,24 @@ interface AuthMeta {
  * Center-crops and compresses any uploaded photo to a crisp 256x256 JPEG/WebP
  * (~15-35KB) directly in the browser so avatars load instantaneously and never bloat DB storage.
  */
-async function compressAvatarFile(file: File): Promise<string> {
+async function compressAvatarFile(
+  file: File,
+  locale: Locale = "vi"
+): Promise<string> {
+  const isEn = locale === "en";
   if (!file.type.startsWith("image/")) {
-    throw new Error("Vui lòng chọn file ảnh (JPG, PNG, WebP).");
+    throw new Error(
+      isEn
+        ? "Please select an image file (JPG, PNG, WebP)."
+        : "Vui lòng chọn file ảnh (JPG, PNG, WebP)."
+    );
   }
   if (file.size > 8 * 1024 * 1024) {
-    throw new Error("File ảnh gốc quá lớn (tối đa 8MB).");
+    throw new Error(
+      isEn
+        ? "Original image is too large (max 8MB)."
+        : "File ảnh gốc quá lớn (tối đa 8MB)."
+    );
   }
 
   const objectUrl = URL.createObjectURL(file);
@@ -87,7 +104,14 @@ async function compressAvatarFile(file: File): Promise<string> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Không thể đọc định dạng ảnh này."));
+      el.onerror = () =>
+        reject(
+          new Error(
+            isEn
+              ? "Unable to read this image format."
+              : "Không thể đọc định dạng ảnh này."
+          )
+        );
       el.src = objectUrl;
     });
 
@@ -96,7 +120,13 @@ async function compressAvatarFile(file: File): Promise<string> {
     canvas.width = targetSize;
     canvas.height = targetSize;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Trình duyệt không hỗ trợ xử lý ảnh.");
+    if (!ctx) {
+      throw new Error(
+        isEn
+          ? "Your browser does not support image processing."
+          : "Trình duyệt không hỗ trợ xử lý ảnh."
+      );
+    }
 
     const side = Math.min(img.width, img.height);
     const sx = Math.max(0, (img.width - side) / 2);
@@ -121,6 +151,8 @@ async function compressAvatarFile(file: File): Promise<string> {
 }
 
 export default function ProfilePage() {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const router = useRouter();
   const mode = getStorageMode();
 
@@ -306,11 +338,15 @@ export default function ProfilePage() {
     setInfoError(null);
     setInfoSuccess(null);
     try {
-      const compressed = await compressAvatarFile(file);
+      const compressed = await compressAvatarFile(file, locale);
       setAvatarUrl(compressed);
     } catch (err) {
       setInfoError(
-        err instanceof Error ? err.message : "Không thể xử lý ảnh đại diện."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to process avatar image."
+            : "Không thể xử lý ảnh đại diện."
       );
     }
   };
@@ -322,7 +358,9 @@ export default function ProfilePage() {
 
     if (mode !== "supabase") {
       setInfoError(
-        "Bạn đang ở Chế độ Cục bộ. Vui lòng kết nối Supabase để lưu hồ sơ Cloud."
+        isEn
+          ? "You are in Local Mode. Please connect Supabase to save Cloud profile settings."
+          : "Bạn đang ở Chế độ Cục bộ. Vui lòng kết nối Supabase để lưu hồ sơ Cloud."
       );
       return;
     }
@@ -346,14 +384,27 @@ export default function ProfilePage() {
         error?: string;
       };
       if (!res.ok || !data.ok || !data.profile) {
-        throw new Error(data.error ?? "Không thể lưu thông tin hồ sơ.");
+        throw new Error(
+          data.error ??
+            (isEn
+              ? "Unable to save profile details."
+              : "Không thể lưu thông tin hồ sơ.")
+        );
       }
       hydrateFormFromProfile(data.profile);
       setCachedProfile(data.profile);
-      setInfoSuccess("Đã lưu thông tin Shop & hồ sơ thành công!");
+      setInfoSuccess(
+        isEn
+          ? "Shop & profile details saved successfully!"
+          : "Đã lưu thông tin Shop & hồ sơ thành công!"
+      );
     } catch (err) {
       setInfoError(
-        err instanceof Error ? err.message : "Có lỗi khi lưu thông tin."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Error while saving profile details."
+            : "Có lỗi khi lưu thông tin."
       );
     } finally {
       setSavingInfo(false);
@@ -366,11 +417,17 @@ export default function ProfilePage() {
     setPwSuccess(null);
 
     if (newPassword.length < 6) {
-      setPwError("Mật khẩu mới cần tối thiểu 6 ký tự.");
+      setPwError(
+        isEn
+          ? "New password must be at least 6 characters."
+          : "Mật khẩu mới cần tối thiểu 6 ký tự."
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPwError("Mật khẩu xác nhận không khớp.");
+      setPwError(
+        isEn ? "Password confirmation does not match." : "Mật khẩu xác nhận không khớp."
+      );
       return;
     }
 
@@ -392,7 +449,12 @@ export default function ProfilePage() {
         authMeta?: AuthMeta;
       };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error ?? "Không thể cập nhật mật khẩu.");
+        throw new Error(
+          data.error ??
+            (isEn
+              ? "Unable to update password."
+              : "Không thể cập nhật mật khẩu.")
+        );
       }
       const nextAuthMeta: AuthMeta = data.authMeta ?? {
         ...authMeta,
@@ -414,10 +476,19 @@ export default function ProfilePage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPwSuccess(data.message ?? "Đã cập nhật mật khẩu thành công!");
+      setPwSuccess(
+        data.message ??
+          (isEn
+            ? "Password updated successfully!"
+            : "Đã cập nhật mật khẩu thành công!")
+      );
     } catch (err) {
       setPwError(
-        err instanceof Error ? err.message : "Có lỗi xảy ra khi đổi mật khẩu."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "An error occurred while updating password."
+            : "Có lỗi xảy ra khi đổi mật khẩu."
       );
     } finally {
       setSavingPassword(false);
@@ -438,25 +509,40 @@ export default function ProfilePage() {
       const payload = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !payload.ok) {
         throw new Error(
-          payload.error ?? "Không thể gửi email đặt lại mật khẩu lúc này."
+          payload.error ??
+            (isEn
+              ? "Unable to send password reset email right now."
+              : "Không thể gửi email đặt lại mật khẩu lúc này.")
         );
       }
       setPwSuccess(
-        `Đã gửi link đặt lại mật khẩu tới ${profile.email}! Hãy kiểm tra hộp thư Gmail (gồm cả mục Spam) và bấm liên kết để đặt mật khẩu mới.`
+        isEn
+          ? `Password reset link sent to ${profile.email}! Check your inbox (and Spam folder) and click the link to set a new password.`
+          : `Đã gửi link đặt lại mật khẩu tới ${profile.email}! Hãy kiểm tra hộp thư Gmail (gồm cả mục Spam) và bấm liên kết để đặt mật khẩu mới.`
       );
     } catch (err) {
       setPwError(
         err instanceof Error
           ? err.message
-          : "Không thể gửi email đặt lại mật khẩu."
+          : isEn
+            ? "Unable to send password reset email."
+            : "Không thể gửi email đặt lại mật khẩu."
       );
     } finally {
       setSendingResetLink(false);
     }
   };
 
-  const shopeePreview = sanitizeShopUrl(shopeeUrl, "Link Shopee");
-  const tiktokPreview = sanitizeShopUrl(tiktokUrl, "Link TikTok Shop");
+  const shopeePreview = sanitizeShopUrl(
+    shopeeUrl,
+    isEn ? "Shopee URL" : "Link Shopee",
+    locale
+  );
+  const tiktokPreview = sanitizeShopUrl(
+    tiktokUrl,
+    isEn ? "TikTok Shop URL" : "Link TikTok Shop",
+    locale
+  );
 
   const planEval = profile
     ? evaluatePlanExpiry({
@@ -467,7 +553,7 @@ export default function ProfilePage() {
     : null;
 
   const effectivePlanTier = planEval?.effectiveTier ?? profile?.planTier ?? "free";
-  const planLabel = PLANS[effectivePlanTier].name;
+  const planLabel = getLocalizedPlan(effectivePlanTier, locale).name;
 
   return (
     <div
@@ -481,18 +567,23 @@ export default function ProfilePage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h1 className="text-xl font-extrabold text-slate-900">
-              Hồ sơ tài khoản &amp; Thông tin Shop
+              {isEn
+                ? "Account Profile & Shop Info"
+                : "Hồ sơ tài khoản & Thông tin Shop"}
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
-              Quản lý ảnh đại diện, thông tin liên hệ, link gian hàng Shopee/TikTok Shop, mật khẩu và báo cáo sự cố.
+              {isEn
+                ? "Manage your avatar, contact info, Shopee/TikTok Shop URLs, password, and support tickets."
+                : "Quản lý ảnh đại diện, thông tin liên hệ, link gian hàng Shopee/TikTok Shop, mật khẩu và báo cáo sự cố."}
             </p>
           </div>
           <Link
             href="/pricing"
+            prefetch={false}
             className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0 sm:self-auto"
           >
             <Crown className="h-3.5 w-3.5 text-amber-400" />
-            Nâng cấp / Quản lý gói
+            {isEn ? "Upgrade / Manage Plan" : "Nâng cấp / Quản lý gói"}
           </Link>
         </div>
 
@@ -508,7 +599,7 @@ export default function ProfilePage() {
             }`}
           >
             <Store className="h-4 w-4 shrink-0" />
-            Thông tin Shop
+            {isEn ? "Shop Info" : "Thông tin Shop"}
           </button>
           <button
             type="button"
@@ -520,7 +611,13 @@ export default function ProfilePage() {
             }`}
           >
             <KeyRound className="h-4 w-4 shrink-0" />
-            {authMeta.hasPassword ? "Đổi mật khẩu" : "Tạo mật khẩu"}
+            {authMeta.hasPassword
+              ? isEn
+                ? "Change Password"
+                : "Đổi mật khẩu"
+              : isEn
+                ? "Create Password"
+                : "Tạo mật khẩu"}
           </button>
           <button
             type="button"
@@ -532,25 +629,30 @@ export default function ProfilePage() {
             }`}
           >
             <LifeBuoy className="h-4 w-4 shrink-0" />
-            Báo cáo sự cố ({reports.length})
+            {isEn
+              ? `Support Reports (${reports.length})`
+              : `Báo cáo sự cố (${reports.length})`}
           </button>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-xs font-semibold text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Đang tải hồ sơ của bạn...
+            {isEn ? "Loading your profile..." : "Đang tải hồ sơ của bạn..."}
           </div>
         ) : !profile ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             <p className="text-sm font-bold text-slate-900">
-              Bạn chưa đăng nhập tài khoản SoiSàn Cloud.
+              {isEn
+                ? "You are not signed in to a SoiSàn Cloud account."
+                : "Bạn chưa đăng nhập tài khoản SoiSàn Cloud."}
             </p>
             <Link
               href="/login"
+              prefetch={false}
               className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
             >
-              Đăng nhập ngay
+              {isEn ? "Sign in now" : "Đăng nhập ngay"}
             </Link>
           </div>
         ) : (
@@ -574,7 +676,7 @@ export default function ProfilePage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-slate-500">
-                      Gói đăng ký hiện tại:
+                      {isEn ? "Current subscription:" : "Gói đăng ký hiện tại:"}
                     </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase ${
@@ -587,28 +689,41 @@ export default function ProfilePage() {
                     >
                       {planLabel}
                       {effectivePlanTier !== "free" && profile.planExpiresAt
-                        ? ` • ${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt).label}`
+                        ? ` • ${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt, locale).label}`
                         : ""}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     {effectivePlanTier === "free"
-                      ? `Miễn phí trọn đời • Đối soát ${PLANS.free.monthlyOrderLimit} đơn/lần & bắt đơn giam tiền > 15 ngày.`
+                      ? isEn
+                        ? `Free forever • Reconcile up to ${PLANS.free.monthlyOrderLimit} orders/session & detect payouts held >15 days.`
+                        : `Miễn phí trọn đời • Đối soát ${PLANS.free.monthlyOrderLimit} đơn/lần & bắt đơn giam tiền > 15 ngày.`
                       : profile.planExpiresAt && planEval && planEval.msRemaining !== null
-                        ? `Còn ${formatRemainingDurationVn(planEval.msRemaining)} • Hết hạn lúc ${formatExactDateTimeVn(profile.planExpiresAt)}`
-                        : "Đang hoạt động không giới hạn đơn & lịch sử Cloud."}
+                        ? isEn
+                          ? `${formatRemainingDurationVn(planEval.msRemaining, locale)} left • Expires at ${formatExactDateTimeVn(profile.planExpiresAt, locale)}`
+                          : `Còn ${formatRemainingDurationVn(planEval.msRemaining, locale)} • Hết hạn lúc ${formatExactDateTimeVn(profile.planExpiresAt, locale)}`
+                        : isEn
+                          ? "Active with unlimited orders & Cloud history."
+                          : "Đang hoạt động không giới hạn đơn & lịch sử Cloud."}
                   </p>
                 </div>
               </div>
               <Link
                 href="/pricing"
+                prefetch={false}
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
                 {effectivePlanTier === "free"
                   ? profile.hasUsedFirstMonthPromo
-                    ? "Nâng cấp gói Pro"
-                    : `Nâng cấp gói Pro (-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%)`
-                  : "Xem bảng gói & Gia hạn"}
+                    ? isEn
+                      ? "Upgrade to Pro"
+                      : "Nâng cấp gói Pro"
+                    : isEn
+                      ? `Upgrade to Pro (-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%)`
+                      : `Nâng cấp gói Pro (-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%)`
+                  : isEn
+                    ? "View Plans & Renew"
+                    : "Xem bảng gói & Gia hạn"}
               </Link>
             </section>
 
@@ -637,10 +752,14 @@ export default function ProfilePage() {
                 <div className="space-y-2">
                   <div>
                     <h2 className="text-sm font-extrabold text-slate-900">
-                      Ảnh đại diện Shop / Tài khoản
+                      {isEn
+                        ? "Shop / Account Avatar"
+                        : "Ảnh đại diện Shop / Tài khoản"}
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Tự động cắt vuông &amp; nén siêu nhẹ (JPG, PNG, WebP) để hiển thị mượt trên thanh tiêu đề.
+                      {isEn
+                        ? "Auto-cropped square & compressed lightweight (JPG, PNG, WebP) for crisp header display."
+                        : "Tự động cắt vuông & nén siêu nhẹ (JPG, PNG, WebP) để hiển thị mượt trên thanh tiêu đề."}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -660,7 +779,13 @@ export default function ProfilePage() {
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 sm:min-h-0 sm:py-1.5"
                     >
                       <Camera className="h-3.5 w-3.5" />
-                      {avatarUrl ? "Đổi ảnh đại diện" : "Tải ảnh đại diện"}
+                      {avatarUrl
+                        ? isEn
+                          ? "Change avatar"
+                          : "Đổi ảnh đại diện"
+                        : isEn
+                          ? "Upload avatar"
+                          : "Tải ảnh đại diện"}
                     </button>
                     {avatarUrl && (
                       <button
@@ -672,7 +797,7 @@ export default function ProfilePage() {
                         className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 sm:min-h-0 sm:px-3 sm:py-1.5"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        Xóa ảnh
+                        {isEn ? "Remove photo" : "Xóa ảnh"}
                       </button>
                     )}
                   </div>
@@ -684,7 +809,7 @@ export default function ProfilePage() {
                 {/* Shop / Display Name */}
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                    Tên Shop / Tên hiển thị{" "}
+                    {isEn ? "Shop / Display Name" : "Tên Shop / Tên hiển thị"}{" "}
                     <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -696,7 +821,11 @@ export default function ProfilePage() {
                       maxLength={80}
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="VD: Minh Anh Store Official"
+                      placeholder={
+                        isEn
+                          ? "e.g., Minh Anh Store Official"
+                          : "VD: Minh Anh Store Official"
+                      }
                       className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
@@ -706,13 +835,13 @@ export default function ProfilePage() {
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-700">
-                      Gmail đã đăng ký
+                      {isEn ? "Registered Email" : "Gmail đã đăng ký"}
                     </label>
                     <div className="flex items-center gap-1">
                       {authMeta.isEmailVerified && (
                         <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           <ShieldCheck className="h-3 w-3" />
-                          Đã xác minh
+                          {isEn ? "Verified" : "Đã xác minh"}
                         </span>
                       )}
                       {authMeta.providers.includes("google") && (
@@ -737,10 +866,14 @@ export default function ProfilePage() {
                 <div className="sm:col-span-2">
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-700">
-                      Số điện thoại / Zalo liên hệ
+                      {isEn
+                        ? "Phone / Zalo Contact"
+                        : "Số điện thoại / Zalo liên hệ"}
                     </label>
                     <span className="text-[11px] text-slate-400">
-                      Không bắt buộc — có thể bỏ trống bất cứ lúc nào
+                      {isEn
+                        ? "Optional — can be left blank anytime"
+                        : "Không bắt buộc — có thể bỏ trống bất cứ lúc nào"}
                     </span>
                   </div>
                   <div className="relative">
@@ -749,7 +882,11 @@ export default function ProfilePage() {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="VD: 0912345678 (để Admin hỗ trợ nhanh khi bạn báo sự cố)"
+                      placeholder={
+                        isEn
+                          ? "e.g., 0912345678 (so Admin can reach you faster when resolving reports)"
+                          : "VD: 0912345678 (để Admin hỗ trợ nhanh khi bạn báo sự cố)"
+                      }
                       className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
@@ -759,10 +896,10 @@ export default function ProfilePage() {
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-700">
-                      Link gian hàng Shopee
+                      {isEn ? "Shopee Store URL" : "Link gian hàng Shopee"}
                     </label>
                     <span className="text-[11px] text-slate-400">
-                      Tùy chọn
+                      {isEn ? "Optional" : "Tùy chọn"}
                     </span>
                   </div>
                   <div className="relative">
@@ -771,7 +908,11 @@ export default function ProfilePage() {
                       type="text"
                       value={shopeeUrl}
                       onChange={(e) => setShopeeUrl(e.target.value)}
-                      placeholder="https://shopee.vn/ten_shop_cua_ban"
+                      placeholder={
+                        isEn
+                          ? "https://shopee.vn/your_shop_name"
+                          : "https://shopee.vn/ten_shop_cua_ban"
+                      }
                       className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
@@ -782,7 +923,7 @@ export default function ProfilePage() {
                       rel="noopener noreferrer"
                       className="mt-2 inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-orange-700 hover:bg-orange-100 sm:min-h-0 sm:px-2.5 sm:py-1"
                     >
-                      Mở gian hàng Shopee
+                      {isEn ? "Open Shopee store" : "Mở gian hàng Shopee"}
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
@@ -792,10 +933,12 @@ export default function ProfilePage() {
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-700">
-                      Link gian hàng TikTok Shop
+                      {isEn
+                        ? "TikTok Shop Store URL"
+                        : "Link gian hàng TikTok Shop"}
                     </label>
                     <span className="text-[11px] text-slate-400">
-                      Tùy chọn
+                      {isEn ? "Optional" : "Tùy chọn"}
                     </span>
                   </div>
                   <div className="relative">
@@ -804,7 +947,11 @@ export default function ProfilePage() {
                       type="text"
                       value={tiktokUrl}
                       onChange={(e) => setTiktokUrl(e.target.value)}
-                      placeholder="https://www.tiktok.com/@ten_shop_cua_ban"
+                      placeholder={
+                        isEn
+                          ? "https://www.tiktok.com/@your_shop_handle"
+                          : "https://www.tiktok.com/@ten_shop_cua_ban"
+                      }
                       className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
@@ -815,7 +962,9 @@ export default function ProfilePage() {
                       rel="noopener noreferrer"
                       className="mt-2 inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 sm:min-h-0 sm:px-2.5 sm:py-1"
                     >
-                      Mở gian hàng TikTok Shop
+                      {isEn
+                        ? "Open TikTok Shop store"
+                        : "Mở gian hàng TikTok Shop"}
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
@@ -847,7 +996,13 @@ export default function ProfilePage() {
                   ) : (
                     <Save className="h-4 w-4" />
                   )}
-                  {savingInfo ? "Đang lưu..." : "Lưu thay đổi"}
+                  {savingInfo
+                    ? isEn
+                      ? "Saving..."
+                      : "Đang lưu..."
+                    : isEn
+                      ? "Save changes"
+                      : "Lưu thay đổi"}
                 </button>
               </div>
             </form>
@@ -860,20 +1015,29 @@ export default function ProfilePage() {
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
                 {authMeta.hasPassword
-                  ? "Đổi mật khẩu tài khoản"
-                  : "Tạo mật khẩu đăng nhập riêng"}
+                  ? isEn
+                    ? "Change Account Password"
+                    : "Đổi mật khẩu tài khoản"
+                  : isEn
+                    ? "Create a Dedicated Sign-in Password"
+                    : "Tạo mật khẩu đăng nhập riêng"}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
                 {authMeta.hasPassword
-                  ? "Nhập mật khẩu hiện tại để xác nhận chính chủ, sau đó đặt mật khẩu mới tối thiểu 6 ký tự."
-                  : "Tài khoản này được tạo bằng Đăng nhập nhanh Google và chưa có mật khẩu riêng. Bạn có thể tạo mật khẩu bên dưới để đăng nhập được bằng cả Google lẫn Email & Mật khẩu."}
+                  ? isEn
+                    ? "Enter your current password to verify ownership, then set a new password with at least 6 characters."
+                    : "Nhập mật khẩu hiện tại để xác nhận chính chủ, sau đó đặt mật khẩu mới tối thiểu 6 ký tự."
+                  : isEn
+                    ? "This account was created via Google Sign-In and does not have a dedicated password yet. Create one below so you can sign in with either Google or Email & Password."
+                    : "Tài khoản này được tạo bằng Đăng nhập nhanh Google và chưa có mật khẩu riêng. Bạn có thể tạo mật khẩu bên dưới để đăng nhập được bằng cả Google lẫn Email & Mật khẩu."}
               </p>
             </div>
 
             {authMeta.hasPassword && (
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  Mật khẩu hiện tại <span className="text-rose-500">*</span>
+                  {isEn ? "Current password" : "Mật khẩu hiện tại"}{" "}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -881,14 +1045,20 @@ export default function ProfilePage() {
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu đang dùng"
+                    placeholder={
+                      isEn
+                        ? "Enter your current password"
+                        : "Nhập mật khẩu đang dùng"
+                    }
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPasswords((v) => !v)}
                     className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
-                    aria-label="Hiện/ẩn mật khẩu"
+                    aria-label={
+                      isEn ? "Toggle password visibility" : "Hiện/ẩn mật khẩu"
+                    }
                   >
                     {showPasswords ? (
                       <EyeOff className="h-4 w-4" />
@@ -902,7 +1072,8 @@ export default function ProfilePage() {
 
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                Mật khẩu mới <span className="text-rose-500">*</span>
+                {isEn ? "New password" : "Mật khẩu mới"}{" "}
+                <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
                 <input
@@ -912,14 +1083,24 @@ export default function ProfilePage() {
                   maxLength={128}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Tối thiểu 6 ký tự"
+                  placeholder={
+                    isEn ? "Minimum 6 characters" : "Tối thiểu 6 ký tự"
+                  }
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPasswords((v) => !v)}
                   className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
-                  aria-label={showPasswords ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
+                  aria-label={
+                    showPasswords
+                      ? isEn
+                        ? "Hide new password"
+                        : "Ẩn mật khẩu mới"
+                      : isEn
+                        ? "Show new password"
+                        : "Hiện mật khẩu mới"
+                  }
                 >
                   {showPasswords ? (
                     <EyeOff className="h-4 w-4" />
@@ -932,7 +1113,8 @@ export default function ProfilePage() {
 
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                Xác nhận mật khẩu mới <span className="text-rose-500">*</span>
+                {isEn ? "Confirm new password" : "Xác nhận mật khẩu mới"}{" "}
+                <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
                 <input
@@ -942,7 +1124,11 @@ export default function ProfilePage() {
                   maxLength={128}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Nhập lại giống mật khẩu mới ở trên"
+                  placeholder={
+                    isEn
+                      ? "Re-enter the new password above"
+                      : "Nhập lại giống mật khẩu mới ở trên"
+                  }
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
                 <button
@@ -951,8 +1137,12 @@ export default function ProfilePage() {
                   className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
                   aria-label={
                     showPasswords
-                      ? "Ẩn mật khẩu xác nhận"
-                      : "Hiện mật khẩu xác nhận"
+                      ? isEn
+                        ? "Hide confirm password"
+                        : "Ẩn mật khẩu xác nhận"
+                      : isEn
+                        ? "Show confirm password"
+                        : "Hiện mật khẩu xác nhận"
                   }
                 >
                   {showPasswords ? (
@@ -991,8 +1181,12 @@ export default function ProfilePage() {
                   className="text-xs font-semibold text-indigo-600 hover:underline disabled:opacity-50"
                 >
                   {sendingResetLink
-                    ? "Đang gửi email khôi phục..."
-                    : "Quên mật khẩu hiện tại? Gửi link về Gmail"}
+                    ? isEn
+                      ? "Sending recovery email..."
+                      : "Đang gửi email khôi phục..."
+                    : isEn
+                      ? "Forgot current password? Send link to email"
+                      : "Quên mật khẩu hiện tại? Gửi link về Gmail"}
                 </button>
               )}
               <button
@@ -1006,10 +1200,16 @@ export default function ProfilePage() {
                   <KeyRound className="h-4 w-4" />
                 )}
                 {savingPassword
-                  ? "Đang cập nhật..."
+                  ? isEn
+                    ? "Updating..."
+                    : "Đang cập nhật..."
                   : authMeta.hasPassword
-                    ? "Cập nhật mật khẩu"
-                    : "Tạo mật khẩu ngay"}
+                    ? isEn
+                      ? "Update password"
+                      : "Cập nhật mật khẩu"
+                    : isEn
+                      ? "Create password now"
+                      : "Tạo mật khẩu ngay"}
               </button>
             </div>
           </form>
@@ -1018,10 +1218,14 @@ export default function ProfilePage() {
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900">
-                  Lịch sử báo cáo sự cố của bạn
+                  {isEn
+                    ? "Your Support Report History"
+                    : "Lịch sử báo cáo sự cố của bạn"}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Theo dõi trạng thái xử lý và phản hồi trực tiếp từ Admin SoiSàn.
+                  {isEn
+                    ? "Track resolution progress and direct replies from SoiSàn Admin."
+                    : "Theo dõi trạng thái xử lý và phản hồi trực tiếp từ Admin SoiSàn."}
                 </p>
               </div>
               <button
@@ -1030,29 +1234,37 @@ export default function ProfilePage() {
                 className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0 sm:self-auto"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Gửi báo cáo mới
+                {isEn ? "Submit new report" : "Gửi báo cáo mới"}
               </button>
             </div>
 
             {reportsMigrationPending && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                Bảng lưu báo cáo sự cố đang chờ kích hoạt (Migration 006 trên Supabase).
+                {isEn
+                  ? "The support reports table is awaiting activation (Supabase Migration 006)."
+                  : "Bảng lưu báo cáo sự cố đang chờ kích hoạt (Migration 006 trên Supabase)."}
               </div>
             )}
 
             {reportsLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Đang tải danh sách báo cáo...
+                {isEn
+                  ? "Loading report list..."
+                  : "Đang tải danh sách báo cáo..."}
               </div>
             ) : reports.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center">
                 <LifeBuoy className="mx-auto h-8 w-8 text-slate-300" />
                 <p className="mt-2 text-xs font-bold text-slate-700">
-                  Bạn chưa gửi báo cáo sự cố nào
+                  {isEn
+                    ? "You haven't submitted any support reports yet"
+                    : "Bạn chưa gửi báo cáo sự cố nào"}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Nếu gặp lỗi đọc file Excel, sai công thức phí hoặc vấn đề thanh toán, hãy bấm nút gửi báo cáo để Admin hỗ trợ nhanh!
+                  {isEn
+                    ? "If you encounter Excel parsing issues, fee discrepancies, or billing questions, click Submit new report for fast support!"
+                    : "Nếu gặp lỗi đọc file Excel, sai công thức phí hoặc vấn đề thanh toán, hãy bấm nút gửi báo cáo để Admin hỗ trợ nhanh!"}
                 </p>
               </div>
             ) : (
@@ -1070,17 +1282,17 @@ export default function ProfilePage() {
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${catMeta.badgeClass}`}
                           >
-                            {catMeta.label}
+                            {getSupportCategoryLabel(r.category, locale)}
                           </span>
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${stMeta.badgeClass}`}
                           >
-                            {stMeta.label}
+                            {getSupportStatusLabel(r.status, locale)}
                           </span>
                         </div>
                         <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
                           <Clock className="h-3 w-3" />
-                          {formatExactDateTimeVn(r.createdAt)}
+                          {formatExactDateTimeVn(r.createdAt, locale)}
                         </span>
                       </div>
 
@@ -1095,10 +1307,12 @@ export default function ProfilePage() {
                         <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
                           <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-800">
                             <MessageSquare className="h-3.5 w-3.5" />
-                            Phản hồi từ Admin SoiSàn
+                            {isEn
+                              ? "Reply from SoiSàn Admin"
+                              : "Phản hồi từ Admin SoiSàn"}
                             {r.repliedAt && (
                               <span className="font-normal text-emerald-700">
-                                • {formatExactDateTimeVn(r.repliedAt)}
+                                • {formatExactDateTimeVn(r.repliedAt, locale)}
                               </span>
                             )}
                           </div>

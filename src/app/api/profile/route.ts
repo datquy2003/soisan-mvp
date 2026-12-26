@@ -19,13 +19,20 @@ import {
   type HeaderSnapshotPayload,
   signGateToken,
 } from "@/lib/security/auth-gates";
+import { getRequestLocale } from "@/lib/i18n/locale-manager";
 import type { UserRole } from "@/lib/db/types";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const isEn = getRequestLocale(request) === "en";
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase chưa được cấu hình." },
+      {
+        ok: false,
+        error: isEn
+          ? "Supabase is not configured."
+          : "Supabase chưa được cấu hình.",
+      },
       { status: 503 }
     );
   }
@@ -36,7 +43,12 @@ export async function GET() {
 
   if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Vui lòng đăng nhập để xem thông tin tài khoản." },
+      {
+        ok: false,
+        error: isEn
+          ? "Please sign in to view your account details."
+          : "Vui lòng đăng nhập để xem thông tin tài khoản.",
+      },
       { status: 401 }
     );
   }
@@ -54,7 +66,12 @@ export async function GET() {
 
   if (profErr || !profileRow) {
     return NextResponse.json(
-      { ok: false, error: "Không tìm thấy hồ sơ người dùng." },
+      {
+        ok: false,
+        error: isEn
+          ? "User profile not found."
+          : "Không tìm thấy hồ sơ người dùng.",
+      },
       { status: 404 }
     );
   }
@@ -125,10 +142,17 @@ export async function PATCH(request: Request) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
+  const locale = getRequestLocale(request);
+  const isEn = locale === "en";
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase chưa được cấu hình." },
+      {
+        ok: false,
+        error: isEn
+          ? "Supabase is not configured."
+          : "Supabase chưa được cấu hình.",
+      },
       { status: 503 }
     );
   }
@@ -139,7 +163,12 @@ export async function PATCH(request: Request) {
 
   if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Vui lòng đăng nhập lại để cập nhật hồ sơ." },
+      {
+        ok: false,
+        error: isEn
+          ? "Please sign in again to update your profile."
+          : "Vui lòng đăng nhập lại để cập nhật hồ sơ.",
+      },
       { status: 401 }
     );
   }
@@ -155,7 +184,10 @@ export async function PATCH(request: Request) {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
-      { ok: false, error: "Dữ liệu gửi lên không hợp lệ." },
+      {
+        ok: false,
+        error: isEn ? "Invalid request payload." : "Dữ liệu gửi lên không hợp lệ.",
+      },
       { status: 400 }
     );
   }
@@ -163,12 +195,17 @@ export async function PATCH(request: Request) {
   const fullName = String(body.fullName ?? "").trim();
   if (fullName.length < 2 || fullName.length > 80) {
     return NextResponse.json(
-      { ok: false, error: "Tên shop / Tên hiển thị cần từ 2 đến 80 ký tự." },
+      {
+        ok: false,
+        error: isEn
+          ? "Shop / Display name must be between 2 and 80 characters."
+          : "Tên shop / Tên hiển thị cần từ 2 đến 80 ký tự.",
+      },
       { status: 400 }
     );
   }
 
-  const phoneCheck = sanitizePhoneNumber(body.phone);
+  const phoneCheck = sanitizePhoneNumber(body.phone, locale);
   if (!phoneCheck.ok) {
     return NextResponse.json(
       { ok: false, error: phoneCheck.error },
@@ -176,7 +213,11 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const shopeeCheck = sanitizeShopUrl(body.shopeeUrl, "Link Shopee");
+  const shopeeCheck = sanitizeShopUrl(
+    body.shopeeUrl,
+    isEn ? "Shopee URL" : "Link Shopee",
+    locale
+  );
   if (!shopeeCheck.ok) {
     return NextResponse.json(
       { ok: false, error: shopeeCheck.error },
@@ -184,7 +225,11 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const tiktokCheck = sanitizeShopUrl(body.tiktokUrl, "Link TikTok Shop");
+  const tiktokCheck = sanitizeShopUrl(
+    body.tiktokUrl,
+    isEn ? "TikTok Shop URL" : "Link TikTok Shop",
+    locale
+  );
   if (!tiktokCheck.ok) {
     return NextResponse.json(
       { ok: false, error: tiktokCheck.error },
@@ -192,7 +237,7 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const avatarCheck = validateAvatarUrl(body.avatarUrl);
+  const avatarCheck = validateAvatarUrl(body.avatarUrl, locale);
   if (!avatarCheck.ok) {
     return NextResponse.json(
       { ok: false, error: avatarCheck.error },
@@ -213,8 +258,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error:
-          "Tài khoản đang bị cấm sử dụng, không thể cập nhật thông tin hồ sơ.",
+        error: isEn
+          ? "This account is suspended and cannot update profile information."
+          : "Tài khoản đang bị cấm sử dụng, không thể cập nhật thông tin hồ sơ.",
       },
       { status: 403 }
     );
@@ -261,8 +307,9 @@ export async function PATCH(request: Request) {
         return NextResponse.json(
           {
             ok: false,
-            error:
-              "Đã lưu Tên hiển thị, nhưng bạn cần chạy file Migration 006 trên Supabase SQL Editor để lưu Ảnh đại diện, SĐT và Link Shopee/TikTok Shop.",
+            error: isEn
+              ? "Display name saved, but Migration 006 needs to be applied on Supabase SQL Editor to store avatar, phone, and Shopee/TikTok URLs."
+              : "Đã lưu Tên hiển thị, nhưng bạn cần chạy file Migration 006 trên Supabase SQL Editor để lưu Ảnh đại diện, SĐT và Link Shopee/TikTok Shop.",
           },
           { status: 503 }
         );
@@ -270,7 +317,12 @@ export async function PATCH(request: Request) {
     }
     console.error("[api/profile PATCH] update error:", updateErr.message);
     return NextResponse.json(
-      { ok: false, error: "Không thể cập nhật hồ sơ lúc này. Vui lòng thử lại." },
+      {
+        ok: false,
+        error: isEn
+          ? "Unable to update profile right now. Please try again."
+          : "Không thể cập nhật hồ sơ lúc này. Vui lòng thử lại.",
+      },
       { status: 500 }
     );
   }

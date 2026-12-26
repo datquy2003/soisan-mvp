@@ -20,6 +20,9 @@ import {
   getSessionMonthKey,
   UNASSIGNED_SHOP_KEY,
 } from "@/lib/export/accountant-xlsx";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatNumber } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/types";
 
 interface AgencyConsolidatedExportModalProps {
   open: boolean;
@@ -30,9 +33,28 @@ interface AgencyConsolidatedExportModalProps {
   initialShopFilter?: string;
 }
 
-function formatMonthLabel(monthKey: string): string {
+const EN_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatMonthLabel(monthKey: string, locale: Locale): string {
   const [year, month] = monthKey.split("-");
   if (!year || !month) return monthKey;
+  if (locale === "en") {
+    const mName = EN_MONTH_NAMES[Number(month) - 1] ?? month;
+    return `${mName} ${year}`;
+  }
   return `Tháng ${Number(month)}/${year}`;
 }
 
@@ -44,6 +66,8 @@ export function AgencyConsolidatedExportModal({
   brandName,
   initialShopFilter = "ALL",
 }: AgencyConsolidatedExportModalProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const hasUnassigned = useMemo(
     () => sessions.some((s) => !s.shopId),
     [sessions]
@@ -207,7 +231,8 @@ export function AgencyConsolidatedExportModal({
         brandName,
         {
           reportScopeLabel: reportScopeLabel.trim() || undefined,
-        }
+        },
+        locale
       );
       onClose();
     } finally {
@@ -253,11 +278,14 @@ export function AgencyConsolidatedExportModal({
                 id="agency-export-modal-title"
                 className="text-sm font-extrabold text-slate-900"
               >
-                Chọn Gian hàng &amp; Kỳ xuất Excel Gộp (3 Sheet)
+                {isEn
+                  ? "Select Shops & Periods for Consolidated Excel (3 Sheets)"
+                  : "Chọn Gian hàng & Kỳ xuất Excel Gộp (3 Sheet)"}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Chọn toàn bộ hệ thống hoặc chỉ tick đúng các gian hàng của 1
-                khách hàng để tách file gửi riêng an toàn.
+                {isEn
+                  ? "Export all shops together or check only a single client's shops to send a clean separate report."
+                  : "Chọn toàn bộ hệ thống hoặc chỉ tick đúng các gian hàng của 1 khách hàng để tách file gửi riêng an toàn."}
               </p>
             </div>
           </div>
@@ -265,7 +293,11 @@ export function AgencyConsolidatedExportModal({
             type="button"
             disabled={exporting}
             onClick={onClose}
-            aria-label="Đóng hộp thoại xuất Excel gộp"
+            aria-label={
+              isEn
+                ? "Close consolidated Excel export dialog"
+                : "Đóng hộp thoại xuất Excel gộp"
+            }
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
@@ -280,10 +312,23 @@ export function AgencyConsolidatedExportModal({
               <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
                 <Store className="h-3.5 w-3.5 text-slate-500" />
                 {shops.length > 0 ? (
+                  isEn ? (
+                    <>
+                      1. Select shops to consolidate ({selectedRealShopCount}/
+                      {shops.length}
+                      {isUnassignedSelected ? " + Unassigned" : ""})
+                    </>
+                  ) : (
+                    <>
+                      1. Chọn gian hàng muốn gộp ({selectedRealShopCount}/
+                      {shops.length}
+                      {isUnassignedSelected ? " + Chưa gắn shop" : ""})
+                    </>
+                  )
+                ) : isEn ? (
                   <>
-                    1. Chọn gian hàng muốn gộp ({selectedRealShopCount}/
-                    {shops.length}
-                    {isUnassignedSelected ? " + Chưa gắn shop" : ""})
+                    1. Select session group to consolidate (
+                    {isUnassignedSelected ? "Unassigned" : "0 selected"})
                   </>
                 ) : (
                   <>
@@ -299,7 +344,7 @@ export function AgencyConsolidatedExportModal({
                   disabled={allShopsSelected}
                   className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950 disabled:cursor-default disabled:text-slate-400 disabled:no-underline"
                 >
-                  Chọn tất cả
+                  {isEn ? "Select all" : "Chọn tất cả"}
                 </button>
                 <span className="text-slate-300">•</span>
                 <button
@@ -308,14 +353,16 @@ export function AgencyConsolidatedExportModal({
                   disabled={selectedShopKeys.size === 0}
                   className="font-semibold text-slate-500 hover:text-slate-900 disabled:cursor-default disabled:opacity-40"
                 >
-                  Bỏ chọn hết
+                  {isEn ? "Clear all" : "Bỏ chọn hết"}
                 </button>
               </div>
             </div>
 
             {allShopKeys.length === 0 ? (
               <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-500">
-                Chưa có gian hàng hoặc kỳ đối soát nào để chọn.
+                {isEn
+                  ? "No shops or reconciliation sessions available yet."
+                  : "Chưa có gian hàng hoặc kỳ đối soát nào để chọn."}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -357,7 +404,7 @@ export function AgencyConsolidatedExportModal({
                           checked ? "text-slate-300" : "text-slate-400"
                         }`}
                       >
-                        ({count} kỳ)
+                        ({count} {isEn ? (count === 1 ? "session" : "sessions") : "kỳ"})
                       </span>
                     </button>
                   );
@@ -384,7 +431,7 @@ export function AgencyConsolidatedExportModal({
                         <Check className="h-2.5 w-2.5 stroke-[3]" />
                       )}
                     </span>
-                    <span>Chưa gắn shop</span>
+                    <span>{isEn ? "Unassigned" : "Chưa gắn shop"}</span>
                     <span
                       className={`text-[10px] ${
                         selectedShopKeys.has(UNASSIGNED_SHOP_KEY)
@@ -392,7 +439,8 @@ export function AgencyConsolidatedExportModal({
                           : "text-slate-400"
                       }`}
                     >
-                      ({countSessionsForShop(UNASSIGNED_SHOP_KEY)} kỳ)
+                      ({countSessionsForShop(UNASSIGNED_SHOP_KEY)}{" "}
+                      {isEn ? "sessions" : "kỳ"})
                     </span>
                   </button>
                 )}
@@ -405,7 +453,9 @@ export function AgencyConsolidatedExportModal({
             <div>
               <div className="mb-2 flex items-center gap-1.5 font-bold text-slate-800">
                 <Calendar className="h-3.5 w-3.5 text-slate-500" />
-                2. Lọc theo tháng quyết toán
+                {isEn
+                  ? "2. Filter by settlement month"
+                  : "2. Lọc theo tháng quyết toán"}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <button
@@ -420,7 +470,7 @@ export function AgencyConsolidatedExportModal({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  Tất cả tháng
+                  {isEn ? "All months" : "Tất cả tháng"}
                 </button>
                 {availableMonths.map((m) => (
                   <button
@@ -436,7 +486,7 @@ export function AgencyConsolidatedExportModal({
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    {formatMonthLabel(m)}
+                    {formatMonthLabel(m, locale)}
                   </button>
                 ))}
               </div>
@@ -448,8 +498,9 @@ export function AgencyConsolidatedExportModal({
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
                 <FileSpreadsheet className="h-3.5 w-3.5 text-slate-500" />
-                3. Danh sách kỳ sẽ đưa vào Excel ({finalSessions.length}/
-                {matchingSessions.length} kỳ)
+                {isEn
+                  ? `3. Sessions included in Excel (${finalSessions.length}/${matchingSessions.length})`
+                  : `3. Danh sách kỳ sẽ đưa vào Excel (${finalSessions.length}/${matchingSessions.length} kỳ)`}
               </span>
               {matchingSessions.length > 0 && (
                 <button
@@ -465,15 +516,22 @@ export function AgencyConsolidatedExportModal({
                   }}
                   className="text-[11px] font-semibold text-slate-600 hover:text-slate-900"
                 >
-                  {allMatchingChecked ? "Bỏ tick hết kỳ" : "Tick lại tất cả kỳ"}
+                  {allMatchingChecked
+                    ? isEn
+                      ? "Uncheck all"
+                      : "Bỏ tick hết kỳ"
+                    : isEn
+                      ? "Check all"
+                      : "Tick lại tất cả kỳ"}
                 </button>
               )}
             </div>
 
             {matchingSessions.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-slate-500">
-                Không có kỳ đối soát nào khớp với gian hàng &amp; tháng đang
-                chọn.
+                {isEn
+                  ? "No reconciliation sessions match the selected shops & month."
+                  : "Không có kỳ đối soát nào khớp với gian hàng & tháng đang chọn."}
               </div>
             ) : (
               <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
@@ -509,9 +567,14 @@ export function AgencyConsolidatedExportModal({
                             </span>
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-500">
-                            {s.shopName ? `${s.shopName} • ` : "Chưa gắn shop • "}
+                            {s.shopName
+                              ? `${s.shopName} • `
+                              : isEn
+                                ? "Unassigned • "
+                                : "Chưa gắn shop • "}
                             {s.periodStart || "N/A"} → {s.periodEnd || "N/A"} •{" "}
-                            {s.totalOrders} đơn
+                            {formatNumber(s.totalOrders, locale)}{" "}
+                            {isEn ? "orders" : "đơn"}
                           </div>
                         </div>
                       </div>
@@ -523,10 +586,10 @@ export function AgencyConsolidatedExportModal({
                               : "text-emerald-700"
                           }`}
                         >
-                          {formatVnd(s.totalNetProfit)}
+                          {formatVnd(s.totalNetProfit, locale)}
                         </div>
                         <div className="text-[10px] text-slate-400">
-                          GMV {formatVnd(s.totalGmv)}
+                          GMV {formatVnd(s.totalGmv, locale)}
                         </div>
                       </div>
                     </label>
@@ -542,14 +605,28 @@ export function AgencyConsolidatedExportModal({
               htmlFor="agency-export-scope-label"
               className="block text-xs font-bold text-slate-800"
             >
-              Tên khách hàng / Nhãn báo cáo (Tùy chọn)
+              {isEn
+                ? "Client Name / Report Label (Optional)"
+                : "Tên khách hàng / Nhãn báo cáo (Tùy chọn)"}
             </label>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              In lên dòng tiêu đề Sheet 1 &amp; tên file{" "}
-              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
-                .xlsx
-              </code>{" "}
-              — tiện phân biệt khi xuất riêng cho từng khách hàng.
+              {isEn ? (
+                <>
+                  Printed in Sheet 1 header &amp; the{" "}
+                  <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                    .xlsx
+                  </code>{" "}
+                  filename — handy when exporting separately per client.
+                </>
+              ) : (
+                <>
+                  In lên dòng tiêu đề Sheet 1 &amp; tên file{" "}
+                  <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                    .xlsx
+                  </code>{" "}
+                  — tiện phân biệt khi xuất riêng cho từng khách hàng.
+                </>
+              )}
             </p>
             <input
               id="agency-export-scope-label"
@@ -557,7 +634,11 @@ export function AgencyConsolidatedExportModal({
               maxLength={80}
               value={reportScopeLabel}
               onChange={(e) => setReportScopeLabel(e.target.value)}
-              placeholder="VD: Khách hàng Minh Anh - Tháng 11/2026"
+              placeholder={
+                isEn
+                  ? "e.g., Client Minh Anh - Nov 2026"
+                  : "VD: Khách hàng Minh Anh - Tháng 11/2026"
+              }
               className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none"
             />
           </div>
@@ -567,35 +648,48 @@ export function AgencyConsolidatedExportModal({
         <div className="border-t border-slate-200 bg-slate-50 px-5 py-3.5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
             <span>
-              Sẽ xuất:{" "}
+              {isEn ? "Exporting: " : "Sẽ xuất: "}
               <strong className="text-slate-900">
-                {finalSessions.length} kỳ
+                {finalSessions.length}{" "}
+                {isEn
+                  ? finalSessions.length === 1
+                    ? "session"
+                    : "sessions"
+                  : "kỳ"}
               </strong>{" "}
               •{" "}
               <strong className="text-slate-900">
-                {summaryStats.shopCount} gian hàng
+                {summaryStats.shopCount}{" "}
+                {isEn
+                  ? summaryStats.shopCount === 1
+                    ? "shop"
+                    : "shops"
+                  : "gian hàng"}
               </strong>
               {summaryStats.unassignedSessionCount > 0 && (
                 <span className="text-slate-500">
                   {" "}
                   (
-                  {summaryStats.shopCount > 0
-                    ? `+ ${summaryStats.unassignedSessionCount} kỳ chưa gắn shop`
-                    : `${summaryStats.unassignedSessionCount} kỳ chưa gắn shop`}
+                  {isEn
+                    ? `${summaryStats.shopCount > 0 ? "+ " : ""}${summaryStats.unassignedSessionCount} unassigned`
+                    : summaryStats.shopCount > 0
+                      ? `+ ${summaryStats.unassignedSessionCount} kỳ chưa gắn shop`
+                      : `${summaryStats.unassignedSessionCount} kỳ chưa gắn shop`}
                   )
                 </span>
               )}{" "}
               •{" "}
               <strong className="text-slate-900">
-                {summaryStats.totalOrders.toLocaleString("vi-VN")} đơn
+                {formatNumber(summaryStats.totalOrders, locale)}{" "}
+                {isEn ? "orders" : "đơn"}
               </strong>
             </span>
             <span className="tabular-nums">
               GMV:{" "}
               <strong className="text-slate-900">
-                {formatVnd(summaryStats.totalGmv)}
+                {formatVnd(summaryStats.totalGmv, locale)}
               </strong>{" "}
-              • Lãi ròng:{" "}
+              • {isEn ? "Net Profit: " : "Lãi ròng: "}
               <strong
                 className={
                   summaryStats.totalProfit >= 0
@@ -603,7 +697,7 @@ export function AgencyConsolidatedExportModal({
                     : "text-rose-600"
                 }
               >
-                {formatVnd(summaryStats.totalProfit)}
+                {formatVnd(summaryStats.totalProfit, locale)}
               </strong>
             </span>
           </div>
@@ -615,7 +709,7 @@ export function AgencyConsolidatedExportModal({
               onClick={onClose}
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
             >
-              Đóng
+              {isEn ? "Close" : "Đóng"}
             </button>
             <button
               type="button"
@@ -625,8 +719,12 @@ export function AgencyConsolidatedExportModal({
             >
               <Download className="h-3.5 w-3.5" />
               {exporting
-                ? "Đang tạo file Excel..."
-                : `Xuất Excel Gộp (${finalSessions.length} kỳ)`}
+                ? isEn
+                  ? "Generating Excel..."
+                  : "Đang tạo file Excel..."
+                : isEn
+                  ? `Export Consolidated Excel (${finalSessions.length})`
+                  : `Xuất Excel Gộp (${finalSessions.length} kỳ)`}
             </button>
           </div>
         </div>

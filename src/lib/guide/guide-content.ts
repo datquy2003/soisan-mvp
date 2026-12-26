@@ -940,7 +940,7 @@ const FAQ_GROUPS_EN: FaqGroup[] = [
         id: "faq-proration",
         groupId: "billing",
         q: "If I upgrade from Pro to Agency mid-cycle, do I lose my remaining Pro balance?",
-        a: "No. SoiSàn automatically calculates the unused cash value of your active Pro plan (including stacked Pro renewals) and deducts it directly from your Agency upgrade price. If your unused Pro balance exceeds a short cycle, Pricing warns you and suggests the smallest cycle that applies 100% credit.",
+        a: "No. SoiSàn automatically calculates your prorated credit (unused cash value of your active Pro plan, including stacked Pro renewals) and deducts it directly from your Agency upgrade price. If your unused Pro credit exceeds a short cycle, Pricing warns you and suggests the smallest cycle that applies 100% credit.",
       },
       {
         id: "faq-expiry",

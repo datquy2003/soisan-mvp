@@ -60,7 +60,6 @@ import {
   type SessionClaimDeadlineAlert,
 } from "@/lib/reconcile/claim-deadline";
 import { compareAuditSessions } from "@/lib/reconcile/report-summary";
-import { formatDecimalVi } from "@/lib/reconcile/formatters";
 import {
   countShopsByPlatform,
   filterShopsByPlatform,
@@ -77,6 +76,13 @@ import type {
 import type { Platform } from "@/lib/reconcile/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { inferPlanCycleInfo, PLANS } from "@/lib/payments/vietqr";
+import { useLocale } from "@/components/LocaleProvider";
+import {
+  formatDate,
+  formatDateTime,
+  formatDecimal,
+  formatNumber,
+} from "@/lib/i18n/format";
 
 const HISTORY_PAGE_SIZE = 10;
 
@@ -93,6 +99,8 @@ export function DashboardPageClient({
 }: {
   initialIsGuest?: boolean;
 }) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const initialHeader = useInitialHeaderSnapshot();
   const cachedProfile = peekCachedProfile();
   const cachedShops = peekCachedShops();
@@ -316,7 +324,11 @@ export function DashboardPageClient({
       await refreshData(true);
     } catch (err) {
       setShopError(
-        err instanceof Error ? err.message : "Không thể tạo gian hàng."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to create shop."
+            : "Không thể tạo gian hàng."
       );
       setShopErrorCode(
         err instanceof ShopActionError ? err.code : "UNKNOWN"
@@ -342,7 +354,9 @@ export function DashboardPageClient({
     e?.preventDefault();
     const trimmed = editShopName.trim();
     if (!trimmed) {
-      setEditShopError("Vui lòng nhập tên gian hàng.");
+      setEditShopError(
+        isEn ? "Please enter a shop name." : "Vui lòng nhập tên gian hàng."
+      );
       return;
     }
     if (trimmed === shop.name && editShopPlatform === shop.platform) {
@@ -372,13 +386,17 @@ export function DashboardPageClient({
       );
       setEditingShopId(null);
       flashShopNotice(
-        `Đã cập nhật gian hàng "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
+        isEn
+          ? `Updated shop "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
+          : `Đã cập nhật gian hàng "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
       );
     } catch (err) {
       setEditShopError(
         err instanceof Error
           ? err.message
-          : "Không thể cập nhật thông tin gian hàng."
+          : isEn
+            ? "Unable to update shop details."
+            : "Không thể cập nhật thông tin gian hàng."
       );
     } finally {
       setSavingShopEdit(false);
@@ -402,7 +420,11 @@ export function DashboardPageClient({
       await refreshData(true);
     } catch (err) {
       setShopError(
-        err instanceof Error ? err.message : "Không thể xóa gian hàng lúc này."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to delete this shop right now."
+            : "Không thể xóa gian hàng lúc này."
       );
     }
   };
@@ -436,7 +458,11 @@ export function DashboardPageClient({
         .catch(() => undefined);
     } catch (err) {
       setSessionActionError(
-        err instanceof Error ? err.message : "Không thể xóa phiên đối soát."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to delete reconciliation session."
+            : "Không thể xóa phiên đối soát."
       );
     }
   };
@@ -452,14 +478,22 @@ export function DashboardPageClient({
       setSessions((prev) => prev.filter((s) => !idSet.has(s.id)));
       setSelectedSessionIds(new Set());
       setConfirmBulkDelete(false);
-      setSessionActionNotice(`Đã xóa ${ids.length} phiên đối soát khỏi lịch sử.`);
+      setSessionActionNotice(
+        isEn
+          ? `Deleted ${ids.length} reconciliation ${ids.length === 1 ? "session" : "sessions"} from history.`
+          : `Đã xóa ${ids.length} phiên đối soát khỏi lịch sử.`
+      );
       window.setTimeout(() => setSessionActionNotice(null), 2800);
       void fetchRecoveredTicketStats({ forceRefresh: true })
         .then(setRecoveredStats)
         .catch(() => undefined);
     } catch (err) {
       setSessionActionError(
-        err instanceof Error ? err.message : "Không thể xóa các phiên đã chọn."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to delete selected sessions."
+            : "Không thể xóa các phiên đã chọn."
       );
     } finally {
       setBulkDeleting(false);
@@ -482,11 +516,19 @@ export function DashboardPageClient({
         prev.map((s) => (s.id === sessionId ? { ...s, fileName: updated.fileName } : s))
       );
       setEditingSessionId(null);
-      setSessionActionNotice("Đã đổi tên phiên đối soát!");
+      setSessionActionNotice(
+        isEn
+          ? "Reconciliation session renamed!"
+          : "Đã đổi tên phiên đối soát!"
+      );
       window.setTimeout(() => setSessionActionNotice(null), 2500);
     } catch (err) {
       setSessionActionError(
-        err instanceof Error ? err.message : "Không thể đổi tên phiên."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Unable to rename session."
+            : "Không thể đổi tên phiên."
       );
     } finally {
       setSavingSessionRename(false);
@@ -497,7 +539,11 @@ export function DashboardPageClient({
     e.preventDefault();
     const trimmed = brandInput.trim();
     if (trimmed.length > 120) {
-      setBrandError("Tên thương hiệu White-label tối đa 120 ký tự.");
+      setBrandError(
+        isEn
+          ? "White-label brand name can be at most 120 characters."
+          : "Tên thương hiệu White-label tối đa 120 ký tự."
+      );
       return;
     }
     setSavingBrand(true);
@@ -508,13 +554,19 @@ export function DashboardPageClient({
       setProfile((prev) =>
         prev ? { ...prev, agencyBrandName: trimmed } : prev
       );
-      setBrandSavedMsg("Đã lưu tên thương hiệu in lên file Excel!");
+      setBrandSavedMsg(
+        isEn
+          ? "Brand name saved for Excel exports!"
+          : "Đã lưu tên thương hiệu in lên file Excel!"
+      );
       setTimeout(() => setBrandSavedMsg(null), 2500);
     } catch (err) {
       setBrandError(
         err instanceof Error
           ? err.message
-          : "Không thể lưu tên thương hiệu lúc này."
+          : isEn
+            ? "Unable to save brand name right now."
+            : "Không thể lưu tên thương hiệu lúc này."
       );
     } finally {
       setSavingBrand(false);
@@ -617,8 +669,14 @@ export function DashboardPageClient({
     const sessA = filteredSessions.find((s) => s.id === compareSessionAId);
     const sessB = filteredSessions.find((s) => s.id === compareSessionBId);
     if (!sessA || !sessB) return null;
-    return compareAuditSessions(sessA, sessB);
-  }, [showComparison, filteredSessions, compareSessionAId, compareSessionBId]);
+    return compareAuditSessions(sessA, sessB, locale);
+  }, [
+    showComparison,
+    filteredSessions,
+    compareSessionAId,
+    compareSessionBId,
+    locale,
+  ]);
 
   const recoveredScopeStats = useMemo(() => {
     if (selectedShopFilter === "ALL") {
@@ -704,23 +762,31 @@ export function DashboardPageClient({
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900">
-              Bảng điều khiển &amp; Lịch sử Đối soát
+              {isEn
+                ? "Dashboard & Reconciliation History"
+                : "Bảng điều khiển & Lịch sử Đối soát"}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
               {activeShopObj
-                ? `Đang lọc số liệu riêng cho gian hàng: ${activeShopObj.name} (${activeShopObj.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})`
-                : "Quản lý các gian hàng Shopee / TikTok Shop, bảng giá vốn SKU và lịch sử các kỳ đã đối soát."}
+                ? isEn
+                  ? `Filtered metrics for shop: ${activeShopObj.name} (${activeShopObj.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})`
+                  : `Đang lọc số liệu riêng cho gian hàng: ${activeShopObj.name} (${activeShopObj.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})`
+                : isEn
+                  ? "Manage your Shopee / TikTok Shop stores, SKU COGS tables, and saved reconciliation history."
+                  : "Quản lý các gian hàng Shopee / TikTok Shop, bảng giá vốn SKU và lịch sử các kỳ đã đối soát."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
               href="/pricing"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
             >
               <Crown className="h-4 w-4" />
-              Gói hiện tại: {tier.toUpperCase()}
+              {isEn ? "Current plan: " : "Gói hiện tại: "}
+              {tier.toUpperCase()}
               {tier !== "free" && profile?.planExpiresAt
-                ? ` (${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt).label})`
+                ? ` (${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt, locale).label})`
                 : ""}
             </Link>
             <Link
@@ -729,10 +795,17 @@ export function DashboardPageClient({
                   ? `/?shopId=${encodeURIComponent(activeShopObj.id)}&platform=${activeShopObj.platform}`
                   : "/"
               }
+              prefetch={false}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
             >
               <FileSpreadsheet className="h-4 w-4" />
-              {activeShopObj ? `Tải file mới (${activeShopObj.name})` : "Đối soát file mới"}
+              {activeShopObj
+                ? isEn
+                  ? `Audit new file (${activeShopObj.name})`
+                  : `Tải file mới (${activeShopObj.name})`
+                : isEn
+                  ? "Audit new file"
+                  : "Đối soát file mới"}
             </Link>
           </div>
         </div>
@@ -743,16 +816,22 @@ export function DashboardPageClient({
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
               <span>
                 {activeShopObj
-                  ? `DOANH THU (${activeShopObj.name.toUpperCase()})`
-                  : "TỔNG DOANH THU ĐÃ ĐỐI SOÁT"}
+                  ? isEn
+                    ? `GMV (${activeShopObj.name.toUpperCase()})`
+                    : `DOANH THU (${activeShopObj.name.toUpperCase()})`
+                  : isEn
+                    ? "TOTAL AUDITED GMV"
+                    : "TỔNG DOANH THU ĐÃ ĐỐI SOÁT"}
               </span>
               <Wallet className="h-4 w-4 shrink-0 text-slate-500" />
             </div>
             <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
-              {formatVnd(totalGmvAudited)}
+              {formatVnd(totalGmvAudited, locale)}
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              Qua {filteredSessions.length} phiên đã lưu ({shops.length} gian hàng)
+              {isEn
+                ? `Across ${filteredSessions.length} saved sessions (${shops.length} shops)`
+                : `Qua ${filteredSessions.length} phiên đã lưu (${shops.length} gian hàng)`}
             </div>
           </div>
 
@@ -760,8 +839,12 @@ export function DashboardPageClient({
             <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
               <span>
                 {activeShopObj
-                  ? `LỢI NHUẬN RÒNG (${activeShopObj.name.toUpperCase()})`
-                  : "TỔNG LỢI NHUẬN RÒNG"}
+                  ? isEn
+                    ? `NET PROFIT (${activeShopObj.name.toUpperCase()})`
+                    : `LỢI NHUẬN RÒNG (${activeShopObj.name.toUpperCase()})`
+                  : isEn
+                    ? "TOTAL NET PROFIT"
+                    : "TỔNG LỢI NHUẬN RÒNG"}
               </span>
               <TrendingUp className="h-4 w-4 text-emerald-600" />
             </div>
@@ -770,38 +853,54 @@ export function DashboardPageClient({
                 totalProfitAudited >= 0 ? "text-emerald-600" : "text-rose-600"
               }`}
             >
-              {formatVnd(totalProfitAudited)}
+              {formatVnd(totalProfitAudited, locale)}
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              Tổng hợp sau phí sàn, thuế, giá vốn &amp; Ads
+              {isEn
+                ? "Net after platform fees, tax, COGS & Ads"
+                : "Tổng hợp sau phí sàn, thuế, giá vốn & Ads"}
             </div>
           </div>
 
           <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs">
             <div className="flex items-center justify-between text-xs font-bold text-rose-700">
-              <span>TỔNG THẤT THOÁT PHÁT HIỆN</span>
+              <span>
+                {isEn
+                  ? "TOTAL DISCREPANCIES CAUGHT"
+                  : "TỔNG THẤT THOÁT PHÁT HIỆN"}
+              </span>
               <AlertOctagon className="h-4 w-4 text-rose-600" />
             </div>
             <div className="mt-2 text-2xl font-extrabold text-rose-700 tabular-nums">
-              {formatVnd(totalLeakCaught)}
+              {formatVnd(totalLeakCaught, locale)}
             </div>
             <div className="mt-1 text-xs text-rose-600">
-              Bấm vào từng phiên bên dưới để cập nhật tiến độ Ticket hoàn tiền
+              {isEn
+                ? "Open any session below to track claim ticket refunds"
+                : "Bấm vào từng phiên bên dưới để cập nhật tiến độ Ticket hoàn tiền"}
             </div>
           </div>
 
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-xs">
             <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
-              <span>ĐÃ ĐÒI LẠI TỪ SÀN (ROI)</span>
+              <span>
+                {isEn
+                  ? "RECOVERED FROM PLATFORMS (ROI)"
+                  : "ĐÃ ĐÒI LẠI TỪ SÀN (ROI)"}
+              </span>
               <BadgeDollarSign className="h-4 w-4 text-emerald-600" />
             </div>
             <div className="mt-2 text-2xl font-extrabold text-emerald-700 tabular-nums">
-              {formatVnd(recoveredScopeStats.amount)}
+              {formatVnd(recoveredScopeStats.amount, locale)}
             </div>
             <div className="mt-1 text-xs text-emerald-700">
               {recoveredScopeStats.count > 0
-                ? `${recoveredScopeStats.count} đơn sàn đã đền bù (khiếu nại thành công)`
-                : "Đánh dấu 'Đã được hoàn tiền' ở Tab 3 để ghi nhận tiền đòi về"}
+                ? isEn
+                  ? `${recoveredScopeStats.count} orders refunded by platform (successful claims)`
+                  : `${recoveredScopeStats.count} đơn sàn đã đền bù (khiếu nại thành công)`
+                : isEn
+                  ? 'Mark orders as "Refunded" in Tab 3 to track recovered cash'
+                  : "Đánh dấu 'Đã được hoàn tiền' ở Tab 3 để ghi nhận tiền đòi về"}
             </div>
           </div>
         </div>
@@ -809,7 +908,11 @@ export function DashboardPageClient({
         {/* 7-Day Claim Deadline Alert Banner ("Đua hạn 7 ngày") */}
         {scopedClaimDeadlines.totalActiveCount > 0 && (
           <section
-            aria-label="Cảnh báo đua hạn khiếu nại 7 ngày"
+            aria-label={
+              isEn
+                ? "7-day claim deadline alerts"
+                : "Cảnh báo đua hạn khiếu nại 7 ngày"
+            }
             className={`rounded-2xl border p-4 shadow-xs sm:p-5 ${
               scopedClaimDeadlines.totalUrgentCount > 0
                 ? "border-rose-300 bg-rose-50/70"
@@ -830,22 +933,30 @@ export function DashboardPageClient({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-sm font-extrabold text-slate-900">
-                      Đua hạn khiếu nại {claimDeadlineAlerts.windowDays} ngày: Còn{" "}
-                      {scopedClaimDeadlines.totalActiveCount} đơn chưa gửi Ticket
+                      {isEn
+                        ? `${claimDeadlineAlerts.windowDays}-day claim deadline: ${scopedClaimDeadlines.totalActiveCount} orders not yet claimed`
+                        : `Đua hạn khiếu nại ${claimDeadlineAlerts.windowDays} ngày: Còn ${scopedClaimDeadlines.totalActiveCount} đơn chưa gửi Ticket`}
                     </h2>
                     {scopedClaimDeadlines.totalUrgentCount > 0 && (
                       <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                        Khẩn ≤2 ngày: {scopedClaimDeadlines.totalUrgentCount} đơn
+                        {isEn
+                          ? `Urgent ≤2d: ${scopedClaimDeadlines.totalUrgentCount}`
+                          : `Khẩn ≤2 ngày: ${scopedClaimDeadlines.totalUrgentCount} đơn`}
                       </span>
                     )}
                     <span className="rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 tabular-nums">
-                      Ước tính đòi về {formatVnd(scopedClaimDeadlines.totalActiveAmount)}
+                      {isEn ? "Est. claimable " : "Ước tính đòi về "}
+                      {formatVnd(scopedClaimDeadlines.totalActiveAmount, locale)}
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-slate-700">
                     {scopedClaimDeadlines.nearestDaysRemaining === 0
-                      ? "Có đơn cờ đỏ hết hạn khiếu nại ngay hôm nay — hãy mở phiên tương ứng để Copy Ticket gửi sàn ngay trước khi quá hạn."
-                      : `Đơn gấp nhất còn ${scopedClaimDeadlines.nearestDaysRemaining} ngày kể từ ngày quyết toán. Đánh dấu "Đã gửi sàn" ở Tab 3 để tự động tắt nhắc.`}
+                      ? isEn
+                        ? "Flagged orders expire for claims today — open the session to copy a claim ticket before the deadline closes."
+                        : "Có đơn cờ đỏ hết hạn khiếu nại ngay hôm nay — hãy mở phiên tương ứng để Copy Ticket gửi sàn ngay trước khi quá hạn."
+                      : isEn
+                        ? `Most urgent order has ${scopedClaimDeadlines.nearestDaysRemaining} days left from settlement. Mark as "Claim Sent" in Tab 3 to dismiss alerts automatically.`
+                        : `Đơn gấp nhất còn ${scopedClaimDeadlines.nearestDaysRemaining} ngày kể từ ngày quyết toán. Đánh dấu "Đã gửi sàn" ở Tab 3 để tự động tắt nhắc.`}
                   </p>
                 </div>
               </div>
@@ -853,9 +964,10 @@ export function DashboardPageClient({
               {scopedClaimDeadlines.items[0] && (
                 <Link
                   href={`/audit/${scopedClaimDeadlines.items[0].session.id}?tab=flags&deadline=soon`}
+                  prefetch={false}
                   className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700"
                 >
-                  Xử lý phiên gấp nhất
+                  {isEn ? "Handle most urgent session" : "Xử lý phiên gấp nhất"}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
@@ -867,6 +979,7 @@ export function DashboardPageClient({
                 <Link
                   key={session.id}
                   href={`/audit/${session.id}?tab=flags&deadline=soon`}
+                  prefetch={false}
                   className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-rose-300 hover:bg-rose-50/40"
                 >
                   <div className="min-w-0">
@@ -882,11 +995,16 @@ export function DashboardPageClient({
                         }`}
                       >
                         {alert.nearestDaysRemaining === 0
-                          ? "Hạn chót hôm nay"
-                          : `Còn ${alert.nearestDaysRemaining} ngày`}
+                          ? isEn
+                            ? "Due today"
+                            : "Hạn chót hôm nay"
+                          : isEn
+                            ? `${alert.nearestDaysRemaining}d left`
+                            : `Còn ${alert.nearestDaysRemaining} ngày`}
                       </span>
                       <span className="tabular-nums">
-                        {alert.activeCount} đơn • {formatVnd(alert.activeAmount)}
+                        {alert.activeCount} {isEn ? "orders" : "đơn"} •{" "}
+                        {formatVnd(alert.activeAmount, locale)}
                       </span>
                     </div>
                   </div>
@@ -896,7 +1014,9 @@ export function DashboardPageClient({
             </div>
             {scopedClaimDeadlines.items.length > 3 && (
               <p className="mt-2 text-[11px] font-medium text-slate-600">
-                Đang hiện 3 / {scopedClaimDeadlines.items.length} phiên gấp nhất — các phiên còn lại hiển thị đầy đủ trong bảng lịch sử bên dưới.
+                {isEn
+                  ? `Showing 3 of ${scopedClaimDeadlines.items.length} most urgent sessions — all remaining sessions are listed in the history table below.`
+                  : `Đang hiện 3 / ${scopedClaimDeadlines.items.length} phiên gấp nhất — các phiên còn lại hiển thị đầy đủ trong bảng lịch sử bên dưới.`}
               </p>
             )}
           </section>
@@ -924,19 +1044,27 @@ export function DashboardPageClient({
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-extrabold text-slate-900">
-                    Bộ công cụ Kế toán / Agency (Độc quyền gói {formatVnd(PLANS.agency.priceVnd)})
+                    {isEn
+                      ? `Accountant / Agency Toolkit (Agency ${formatVnd(PLANS.agency.priceVnd, locale)} Exclusive)`
+                      : `Bộ công cụ Kế toán / Agency (Độc quyền gói ${formatVnd(PLANS.agency.priceVnd, locale)})`}
                   </h2>
                   {!canUseAgencyFeatures && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
                       <Lock className="h-3 w-3" />
-                      Chỉ gói Agency
+                      {isEn ? "Agency only" : "Chỉ gói Agency"}
                     </span>
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Xuất <strong>Báo cáo Excel Gộp 3 Sheet</strong> (chọn gộp toàn
-                  bộ hoặc tách riêng từng nhóm gian hàng / tháng cho từng khách)
-                  và bật <strong>White-label</strong> in tên công ty lên file.
+                  {isEn ? (
+                    <>
+                      Export a <strong>3-Sheet Consolidated Excel Report</strong> (combine all shops or select specific client shops / months) and enable <strong>White-label</strong> branding on every exported sheet.
+                    </>
+                  ) : (
+                    <>
+                      Xuất <strong>Báo cáo Excel Gộp 3 Sheet</strong> (chọn gộp toàn bộ hoặc tách riêng từng nhóm gian hàng / tháng cho từng khách) và bật <strong>White-label</strong> in tên công ty lên file.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -949,15 +1077,20 @@ export function DashboardPageClient({
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
-                Chọn Gian hàng &amp; Xuất Excel Gộp ({sessions.length} kỳ)
+                {isEn
+                  ? `Select Shops & Export Consolidated Excel (${sessions.length})`
+                  : `Chọn Gian hàng & Xuất Excel Gộp (${sessions.length} kỳ)`}
               </button>
             ) : (
               <Link
                 href="/pricing"
+                prefetch={false}
                 className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 sm:min-h-0"
               >
                 <Crown className="h-3.5 w-3.5" />
-                Mở khóa gói Agency ({formatVnd(PLANS.agency.priceVnd)}/tháng)
+                {isEn
+                  ? `Unlock Agency (${formatVnd(PLANS.agency.priceVnd, locale)}/mo)`
+                  : `Mở khóa gói Agency (${formatVnd(PLANS.agency.priceVnd, locale)}/tháng)`}
               </Link>
             )}
           </div>
@@ -968,18 +1101,28 @@ export function DashboardPageClient({
               className="mt-4 flex flex-col gap-2.5 border-t border-indigo-100 pt-4 sm:flex-row sm:items-center"
             >
               <label className="text-xs font-semibold text-slate-700 shrink-0">
-                Tên thương hiệu White-label trên file Excel:
+                {isEn
+                  ? "White-label brand name on Excel exports:"
+                  : "Tên thương hiệu White-label trên file Excel:"}
               </label>
               <input
                 type="text"
-                aria-label="Tên thương hiệu White-label trên file Excel"
+                aria-label={
+                  isEn
+                    ? "White-label brand name on Excel exports"
+                    : "Tên thương hiệu White-label trên file Excel"
+                }
                 maxLength={120}
                 value={brandInput}
                 onChange={(e) => {
                   setBrandInput(e.target.value);
                   if (brandError) setBrandError(null);
                 }}
-                placeholder="VD: CÔNG TY KẾ TOÁN THUẾ MINH ANH"
+                placeholder={
+                  isEn
+                    ? "e.g., MINH ANH TAX & ACCOUNTING CO."
+                    : "VD: CÔNG TY KẾ TOÁN THUẾ MINH ANH"
+                }
                 className="min-h-[40px] flex-1 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-indigo-600 focus:outline-none sm:min-h-0"
               />
               <button
@@ -987,7 +1130,13 @@ export function DashboardPageClient({
                 disabled={savingBrand}
                 className="min-h-[40px] rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 sm:min-h-0"
               >
-                {savingBrand ? "Đang lưu..." : "Lưu thương hiệu"}
+                {savingBrand
+                  ? isEn
+                    ? "Saving..."
+                    : "Đang lưu..."
+                  : isEn
+                    ? "Save brand"
+                    : "Lưu thương hiệu"}
               </button>
               {brandSavedMsg && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
@@ -1034,21 +1183,29 @@ export function DashboardPageClient({
                         : "text-sm font-extrabold text-slate-900"
                     }`}
                   >
-                    Gian hàng của bạn (Shopee &amp; TikTok Shop)
+                    {isEn
+                      ? "Your Shops (Shopee & TikTok Shop)"
+                      : "Gian hàng của bạn (Shopee & TikTok Shop)"}
                   </h2>
                   {spotlightCreateShop && (
                     <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
-                      Quản lý &amp; thêm shop tại đây
+                      {isEn
+                        ? "Manage & add shops here"
+                        : "Quản lý & thêm shop tại đây"}
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  Mỗi gian hàng sẽ lưu riêng bảng giá vốn SKU và lịch sử đối soát để không bị lẫn số liệu.
+                  {isEn
+                    ? "Each shop keeps its own SKU COGS table and reconciliation history so data never mixes."
+                    : "Mỗi gian hàng sẽ lưu riêng bảng giá vốn SKU và lịch sử đối soát để không bị lẫn số liệu."}
                 </p>
               </div>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700">
-              Đang dùng {shops.length} / {maxShops === 999 ? "∞" : maxShops} gian hàng
+              {isEn
+                ? `Using ${shops.length} / ${maxShops === 999 ? "∞" : maxShops} shops`
+                : `Đang dùng ${shops.length} / ${maxShops === 999 ? "∞" : maxShops} gian hàng`}
             </span>
           </div>
 
@@ -1059,11 +1216,15 @@ export function DashboardPageClient({
             <input
               ref={shopInputRef}
               type="text"
-              aria-label="Tên gian hàng"
+              aria-label={isEn ? "Shop name" : "Tên gian hàng"}
               value={newShopName}
               maxLength={MAX_SHOP_NAME_LENGTH}
               onChange={(e) => setNewShopName(e.target.value)}
-              placeholder="Tên gian hàng (VD: LocalBrand Fashion Shopee)"
+              placeholder={
+                isEn
+                  ? "Shop name (e.g., LocalBrand Fashion Shopee)"
+                  : "Tên gian hàng (VD: LocalBrand Fashion Shopee)"
+              }
               className={`flex-1 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-900 focus:outline-none transition ${
                 spotlightCreateShop
                   ? "border-2 border-slate-900 bg-slate-50/70 placeholder:text-slate-500"
@@ -1071,7 +1232,9 @@ export function DashboardPageClient({
               }`}
             />
             <select
-              aria-label="Chọn sàn thương mại điện tử"
+              aria-label={
+                isEn ? "Select e-commerce platform" : "Chọn sàn thương mại điện tử"
+              }
               value={newShopPlatform}
               onChange={(e) => setNewShopPlatform(e.target.value as Platform)}
               className={`rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-800 transition ${
@@ -1089,7 +1252,13 @@ export function DashboardPageClient({
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              {creatingShop ? "Đang tạo..." : "Thêm gian hàng"}
+              {creatingShop
+                ? isEn
+                  ? "Creating..."
+                  : "Đang tạo..."
+                : isEn
+                  ? "Add shop"
+                  : "Thêm gian hàng"}
             </button>
           </form>
 
@@ -1098,7 +1267,7 @@ export function DashboardPageClient({
               <div className="flex items-center gap-2 font-bold">
                 <Sparkles className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  Đã tạo thành công gian hàng{" "}
+                  {isEn ? "Created shop " : "Đã tạo thành công gian hàng "}
                   <strong className="text-emerald-800">
                     {newlyCreatedShop.name}
                   </strong>
@@ -1107,9 +1276,12 @@ export function DashboardPageClient({
               </div>
               <Link
                 href={`/?shopId=${encodeURIComponent(newlyCreatedShop.id)}&platform=${newlyCreatedShop.platform}`}
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700"
               >
-                Quay lại Soi file cho shop này ngay
+                {isEn
+                  ? "Audit files for this shop now"
+                  : "Quay lại Soi file cho shop này ngay"}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -1121,15 +1293,20 @@ export function DashboardPageClient({
               {shopErrorCode === "UNAUTHENTICATED" ? (
                 <Link
                   href="/login?next=%2Fdashboard"
+                  prefetch={false}
                   className="font-bold underline"
                 >
-                  Đăng nhập ngay →
+                  {isEn ? "Sign in now →" : "Đăng nhập ngay →"}
                 </Link>
               ) : shopErrorCode === "PLAN_LIMIT_REACHED" &&
                 tier !== "agency" &&
                 profile?.role !== "superadmin" ? (
-                <Link href="/pricing" className="font-bold underline">
-                  Xem bảng giá nâng cấp →
+                <Link
+                  href="/pricing"
+                  prefetch={false}
+                  className="font-bold underline"
+                >
+                  {isEn ? "View upgrade plans →" : "Xem bảng giá nâng cấp →"}
                 </Link>
               ) : null}
             </div>
@@ -1144,7 +1321,9 @@ export function DashboardPageClient({
 
           {shops.length === 0 ? (
             <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-              Chưa có gian hàng nào. Thêm gian hàng đầu tiên để đồng bộ bảng giá vốn SKU riêng biệt.
+              {isEn
+                ? "No shops yet. Add your first shop to keep a dedicated SKU COGS table and history."
+                : "Chưa có gian hàng nào. Thêm gian hàng đầu tiên để đồng bộ bảng giá vốn SKU riêng biệt."}
             </p>
           ) : (
             <>
@@ -1152,7 +1331,9 @@ export function DashboardPageClient({
                 <div
                   className="flex flex-wrap items-center gap-1.5"
                   role="tablist"
-                  aria-label="Lọc gian hàng theo sàn"
+                  aria-label={
+                    isEn ? "Filter shops by platform" : "Lọc gian hàng theo sàn"
+                  }
                 >
                   <button
                     type="button"
@@ -1165,7 +1346,7 @@ export function DashboardPageClient({
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                     }`}
                   >
-                    Tất cả ({shopPlatformCounts.all})
+                    {isEn ? "All" : "Tất cả"} ({shopPlatformCounts.all})
                   </button>
                   <button
                     type="button"
@@ -1211,14 +1392,14 @@ export function DashboardPageClient({
 
                 {shopPlatformFilter !== "all" && (
                   <span className="text-[11px] font-medium text-slate-500">
-                    Đang lọc{" "}
+                    {isEn ? "Showing " : "Đang lọc "}
                     <strong className="text-slate-800">
                       {filteredShops.length}
                     </strong>{" "}
-                    gian hàng{" "}
                     {shopPlatformFilter === "shopee"
                       ? "Shopee VN"
-                      : "TikTok Shop VN"}
+                      : "TikTok Shop VN"}{" "}
+                    {isEn ? "shops" : "gian hàng"}
                   </span>
                 )}
               </div>
@@ -1226,20 +1407,34 @@ export function DashboardPageClient({
               {filteredShops.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">
                   <p>
-                    Chưa có gian hàng{" "}
-                    <strong>
-                      {shopPlatformFilter === "shopee"
-                        ? "Shopee VN"
-                        : "TikTok Shop VN"}
-                    </strong>{" "}
-                    nào.
+                    {isEn ? (
+                      <>
+                        No{" "}
+                        <strong>
+                          {shopPlatformFilter === "shopee"
+                            ? "Shopee VN"
+                            : "TikTok Shop VN"}
+                        </strong>{" "}
+                        shops yet.
+                      </>
+                    ) : (
+                      <>
+                        Chưa có gian hàng{" "}
+                        <strong>
+                          {shopPlatformFilter === "shopee"
+                            ? "Shopee VN"
+                            : "TikTok Shop VN"}
+                        </strong>{" "}
+                        nào.
+                      </>
+                    )}
                   </p>
                   <button
                     type="button"
                     onClick={() => handleShopPlatformFilterChange("all")}
                     className="mt-2 inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
                   >
-                    Xem tất cả gian hàng
+                    {isEn ? "View all shops" : "Xem tất cả gian hàng"}
                   </button>
                 </div>
               ) : (
@@ -1262,14 +1457,16 @@ export function DashboardPageClient({
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
-                              Chỉnh sửa gian hàng
+                              {isEn ? "Edit shop" : "Chỉnh sửa gian hàng"}
                             </span>
                             <button
                               type="button"
                               onClick={handleCancelEditShop}
                               disabled={savingShopEdit}
-                              title="Hủy chỉnh sửa"
-                              aria-label="Hủy chỉnh sửa gian hàng"
+                              title={isEn ? "Cancel edit" : "Hủy chỉnh sửa"}
+                              aria-label={
+                                isEn ? "Cancel editing shop" : "Hủy chỉnh sửa gian hàng"
+                              }
                               className="rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-50"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -1289,15 +1486,21 @@ export function DashboardPageClient({
                                 handleCancelEditShop();
                               }
                             }}
-                            placeholder="Nhập tên gian hàng..."
-                            aria-label="Tên gian hàng"
+                            placeholder={
+                              isEn ? "Enter shop name..." : "Nhập tên gian hàng..."
+                            }
+                            aria-label={isEn ? "Shop name" : "Tên gian hàng"}
                             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
                           />
 
                           <div
                             className="grid grid-cols-2 gap-1.5"
                             role="radiogroup"
-                            aria-label="Chọn sàn thương mại điện tử"
+                            aria-label={
+                              isEn
+                                ? "Select e-commerce platform"
+                                : "Chọn sàn thương mại điện tử"
+                            }
                           >
                             <button
                               type="button"
@@ -1332,7 +1535,9 @@ export function DashboardPageClient({
                           {hasSavedTemplate &&
                             editShopPlatform !== shop.platform && (
                               <p className="text-[10px] leading-snug text-amber-700">
-                                Đổi sàn sẽ đặt lại mẫu ghép cột Excel cũ của shop này.
+                                {isEn
+                                  ? "Switching platform will reset this shop's saved Excel column mapping."
+                                  : "Đổi sàn sẽ đặt lại mẫu ghép cột Excel cũ của shop này."}
                               </p>
                             )}
 
@@ -1350,7 +1555,13 @@ export function DashboardPageClient({
                             className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-50"
                           >
                             <Check className="h-3.5 w-3.5" />
-                            {savingShopEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                            {savingShopEdit
+                              ? isEn
+                                ? "Saving..."
+                                : "Đang lưu..."
+                              : isEn
+                                ? "Save changes"
+                                : "Lưu thay đổi"}
                           </button>
                           <button
                             type="button"
@@ -1358,7 +1569,7 @@ export function DashboardPageClient({
                             disabled={savingShopEdit}
                             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                           >
-                            Hủy
+                            {isEn ? "Cancel" : "Hủy"}
                           </button>
                         </div>
                       </form>
@@ -1394,16 +1605,25 @@ export function DashboardPageClient({
                             </span>
                           </div>
                           <div className="mt-1 text-[11px] text-slate-500">
-                            {shopSessionCount} kỳ đã đối soát • Tạo ngày{" "}
-                            {new Date(shop.createdAt).toLocaleDateString("vi-VN")}
+                            {isEn
+                              ? `${shopSessionCount} audited sessions • Created ${formatDate(shop.createdAt, locale)}`
+                              : `${shopSessionCount} kỳ đã đối soát • Tạo ngày ${formatDate(shop.createdAt, locale)}`}
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-0.5">
                           <button
                             type="button"
                             onClick={() => handleStartEditShop(shop)}
-                            title="Sửa tên hoặc đổi sàn (Shopee / TikTok)"
-                            aria-label={`Sửa gian hàng ${shop.name}`}
+                            title={
+                              isEn
+                                ? "Rename or switch platform (Shopee / TikTok)"
+                                : "Sửa tên hoặc đổi sàn (Shopee / TikTok)"
+                            }
+                            aria-label={
+                              isEn
+                                ? `Edit shop ${shop.name}`
+                                : `Sửa gian hàng ${shop.name}`
+                            }
                             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-900"
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -1411,8 +1631,12 @@ export function DashboardPageClient({
                           <button
                             type="button"
                             onClick={() => void handleDeleteShop(shop.id)}
-                            title="Xóa gian hàng"
-                            aria-label={`Xóa gian hàng ${shop.name}`}
+                            title={isEn ? "Delete shop" : "Xóa gian hàng"}
+                            aria-label={
+                              isEn
+                                ? `Delete shop ${shop.name}`
+                                : `Xóa gian hàng ${shop.name}`
+                            }
                             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -1423,9 +1647,12 @@ export function DashboardPageClient({
                       <div className="flex items-center gap-2 border-t border-slate-100 pt-2.5">
                         <Link
                           href={`/shops/${shop.id}`}
+                          prefetch={false}
                           className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
                         >
-                          Quản lý shop &amp; Giá vốn
+                          {isEn
+                            ? "Manage shop & COGS"
+                            : "Quản lý shop & Giá vốn"}
                           <ArrowRight className="h-3 w-3" />
                         </Link>
                         <button
@@ -1440,7 +1667,13 @@ export function DashboardPageClient({
                           }`}
                         >
                           <Filter className="h-3 w-3" />
-                          {isFiltered ? "Đang lọc" : "Lọc lịch sử"}
+                          {isFiltered
+                            ? isEn
+                              ? "Filtered"
+                              : "Đang lọc"
+                            : isEn
+                              ? "Filter history"
+                              : "Lọc lịch sử"}
                         </button>
                       </div>
                     </div>
@@ -1455,7 +1688,7 @@ export function DashboardPageClient({
                     currentPage={paginatedShops.page}
                     totalItems={filteredShops.length}
                     pageSize={SHOPS_PAGE_SIZE}
-                    itemUnit="gian hàng"
+                    itemUnit={isEn ? "shops" : "gian hàng"}
                     onPageChange={handleShopsPageChange}
                   />
                 </div>
@@ -1472,14 +1705,14 @@ export function DashboardPageClient({
                 <History className="h-5 w-5 text-slate-700" />
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    Lịch sử các kỳ đã đối soát ({searchedSessions.length}
-                    {historyQuery.trim()
-                      ? ` / ${filteredSessions.length}`
-                      : ""}
-                    )
+                    {isEn
+                      ? `Reconciliation Session History (${searchedSessions.length}${historyQuery.trim() ? ` / ${filteredSessions.length}` : ""})`
+                      : `Lịch sử các kỳ đã đối soát (${searchedSessions.length}${historyQuery.trim() ? ` / ${filteredSessions.length}` : ""})`}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Chỉ lưu số liệu tổng hợp và danh sách đơn đã chuẩn hóa — không lưu file Excel thô.
+                    {isEn
+                      ? "Only summary metrics and normalized order rows are saved — raw Excel files are never stored."
+                      : "Chỉ lưu số liệu tổng hợp và danh sách đơn đã chuẩn hóa — không lưu file Excel thô."}
                   </p>
                 </div>
               </div>
@@ -1489,17 +1722,25 @@ export function DashboardPageClient({
                   <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 sm:top-2.5" />
                   <input
                     type="text"
-                    aria-label="Tìm kiếm lịch sử đối soát"
+                    aria-label={
+                      isEn
+                        ? "Search reconciliation history"
+                        : "Tìm kiếm lịch sử đối soát"
+                    }
                     value={historyQuery}
                     onChange={(e) => setHistoryQuery(e.target.value)}
-                    placeholder="Tìm tên file, shop, kỳ..."
+                    placeholder={
+                      isEn
+                        ? "Search filename, shop, period..."
+                        : "Tìm tên file, shop, kỳ..."
+                    }
                     className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-7 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:min-h-0 sm:py-1.5"
                   />
                   {historyQuery && (
                     <button
                       type="button"
                       onClick={() => setHistoryQuery("")}
-                      aria-label="Xóa từ khóa tìm kiếm"
+                      aria-label={isEn ? "Clear search" : "Xóa từ khóa tìm kiếm"}
                       className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -1518,7 +1759,7 @@ export function DashboardPageClient({
                     }`}
                   >
                     <GitCompareArrows className="h-3.5 w-3.5" />
-                    So sánh 2 kỳ
+                    {isEn ? "Compare 2 periods" : "So sánh 2 kỳ"}
                   </button>
                 )}
               </div>
@@ -1535,7 +1776,7 @@ export function DashboardPageClient({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  Tất cả ({sessions.length})
+                  {isEn ? "All" : "Tất cả"} ({sessions.length})
                 </button>
                 {shops.map((shop) => {
                   const count = shopSessionCounts.byShop.get(shop.id) ?? 0;
@@ -1583,7 +1824,8 @@ export function DashboardPageClient({
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    Chưa gắn shop ({shopSessionCounts.unassigned})
+                    {isEn ? "Unassigned" : "Chưa gắn shop"} (
+                    {shopSessionCounts.unassigned})
                   </button>
                 )}
               </div>
@@ -1610,17 +1852,21 @@ export function DashboardPageClient({
                 <div className="flex items-center gap-2">
                   <GitCompareArrows className="h-4 w-4 text-indigo-600" />
                   <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
-                    So sánh hiệu quả giữa 2 kỳ đối soát
+                    {isEn
+                      ? "Performance Comparison Between 2 Periods"
+                      : "So sánh hiệu quả giữa 2 kỳ đối soát"}
                   </h3>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
                     <span className="shrink-0 rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-extrabold text-slate-900">
-                      Kỳ A
+                      {isEn ? "Period A" : "Kỳ A"}
                     </span>
                     <select
-                      aria-label="Chọn Kỳ A (gốc)"
+                      aria-label={
+                        isEn ? "Select Period A (baseline)" : "Chọn Kỳ A (gốc)"
+                      }
                       value={compareSessionAId}
                       onChange={(e) => setCompareSessionAId(e.target.value)}
                       className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
@@ -1640,7 +1886,11 @@ export function DashboardPageClient({
                       setCompareSessionAId(compareSessionBId);
                       setCompareSessionBId(prevA);
                     }}
-                    title="Đổi chiều so sánh Kỳ A ↔ Kỳ B"
+                    title={
+                      isEn
+                        ? "Swap comparison direction A ↔ B"
+                        : "Đổi chiều so sánh Kỳ A ↔ Kỳ B"
+                    }
                     className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -1648,10 +1898,12 @@ export function DashboardPageClient({
 
                   <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
                     <span className="shrink-0 rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-extrabold text-white">
-                      Kỳ B
+                      {isEn ? "Period B" : "Kỳ B"}
                     </span>
                     <select
-                      aria-label="Chọn Kỳ B (so sánh)"
+                      aria-label={
+                        isEn ? "Select Period B (target)" : "Chọn Kỳ B (so sánh)"
+                      }
                       value={compareSessionBId}
                       onChange={(e) => setCompareSessionBId(e.target.value)}
                       className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
@@ -1670,17 +1922,17 @@ export function DashboardPageClient({
                 {comparisonResult.metrics.map((m) => {
                   const fmtVal = (v: number) =>
                     m.unit === "vnd"
-                      ? formatVnd(v)
+                      ? formatVnd(v, locale)
                       : m.unit === "pct"
-                        ? `${formatDecimalVi(v, 1)}%`
-                        : `${v} đơn`;
+                        ? `${formatDecimal(v, 1, locale)}%`
+                        : `${formatNumber(v, locale)} ${isEn ? "orders" : "đơn"}`;
                   const deltaSign = m.delta > 0 ? "+" : "";
                   const deltaFormatted =
                     m.unit === "vnd"
-                      ? `${deltaSign}${formatVnd(m.delta)}`
+                      ? `${deltaSign}${formatVnd(m.delta, locale)}`
                       : m.unit === "pct"
-                        ? `${deltaSign}${formatDecimalVi(m.delta, 1)} điểm %`
-                        : `${deltaSign}${m.delta} đơn`;
+                        ? `${deltaSign}${formatDecimal(m.delta, 1, locale)} ${isEn ? "pp" : "điểm %"}`
+                        : `${deltaSign}${formatNumber(m.delta, locale)} ${isEn ? "orders" : "đơn"}`;
                   const badgeTone =
                     m.isImprovement === null
                       ? "bg-slate-100 text-slate-600"
@@ -1702,7 +1954,7 @@ export function DashboardPageClient({
                         >
                           {deltaFormatted}
                           {m.unit !== "pct" && m.pctChange !== null
-                            ? ` (${deltaSign}${formatDecimalVi(m.pctChange, 1)}%)`
+                            ? ` (${deltaSign}${formatDecimal(m.pctChange, 1, locale)}%)`
                             : ""}
                         </span>
                       </div>
@@ -1728,7 +1980,9 @@ export function DashboardPageClient({
           {selectedSessionIds.size > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-amber-50/70 px-5 py-2.5 text-xs">
               <span className="font-bold text-slate-800">
-                Đã chọn {selectedSessionIds.size} phiên đối soát
+                {isEn
+                  ? `${selectedSessionIds.size} ${selectedSessionIds.size === 1 ? "session" : "sessions"} selected`
+                  : `Đã chọn ${selectedSessionIds.size} phiên đối soát`}
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {confirmBulkDelete ? (
@@ -1740,8 +1994,12 @@ export function DashboardPageClient({
                       className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                     >
                       {bulkDeleting
-                        ? "Đang xóa..."
-                        : `Xác nhận xóa (${selectedSessionIds.size})`}
+                        ? isEn
+                          ? "Deleting..."
+                          : "Đang xóa..."
+                        : isEn
+                          ? `Confirm delete (${selectedSessionIds.size})`
+                          : `Xác nhận xóa (${selectedSessionIds.size})`}
                     </button>
                     <button
                       type="button"
@@ -1749,7 +2007,7 @@ export function DashboardPageClient({
                       onClick={() => setConfirmBulkDelete(false)}
                       className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
-                      Hủy
+                      {isEn ? "Cancel" : "Hủy"}
                     </button>
                   </>
                 ) : (
@@ -1759,7 +2017,7 @@ export function DashboardPageClient({
                       onClick={() => setSelectedSessionIds(new Set())}
                       className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
-                      Bỏ chọn
+                      {isEn ? "Clear selection" : "Bỏ chọn"}
                     </button>
                     <button
                       type="button"
@@ -1767,7 +2025,9 @@ export function DashboardPageClient({
                       className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Xóa đã chọn ({selectedSessionIds.size})
+                      {isEn
+                        ? `Delete selected (${selectedSessionIds.size})`
+                        : `Xóa đã chọn (${selectedSessionIds.size})`}
                     </button>
                   </>
                 )}
@@ -1785,15 +2045,25 @@ export function DashboardPageClient({
             <div className="p-10 text-center">
               <p className="text-sm font-bold text-slate-800">
                 {historyQuery.trim()
-                  ? `Không tìm thấy phiên đối soát nào khớp "${historyQuery.trim()}"`
+                  ? isEn
+                    ? `No reconciliation sessions match "${historyQuery.trim()}"`
+                    : `Không tìm thấy phiên đối soát nào khớp "${historyQuery.trim()}"`
                   : activeShopObj
-                    ? `Gian hàng "${activeShopObj.name}" chưa có kỳ đối soát nào`
-                    : "Chưa có phiên đối soát nào được lưu"}
+                    ? isEn
+                      ? `Shop "${activeShopObj.name}" has no reconciliation sessions yet`
+                      : `Gian hàng "${activeShopObj.name}" chưa có kỳ đối soát nào`
+                    : isEn
+                      ? "No saved reconciliation sessions yet"
+                      : "Chưa có phiên đối soát nào được lưu"}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {historyQuery.trim()
-                  ? "Thử xóa bộ lọc tìm kiếm để xem toàn bộ lịch sử."
-                  : "Hãy chạy thử file mẫu hoặc tải file Excel Shopee/TikTok rồi bấm nút Lưu phiên đối soát."}
+                  ? isEn
+                    ? "Try clearing the search query to see all saved history."
+                    : "Thử xóa bộ lọc tìm kiếm để xem toàn bộ lịch sử."
+                  : isEn
+                    ? 'Try a demo dataset or upload a Shopee/TikTok Excel file, then click "Save session".'
+                    : "Hãy chạy thử file mẫu hoặc tải file Excel Shopee/TikTok rồi bấm nút Lưu phiên đối soát."}
               </p>
               {historyQuery.trim() ? (
                 <button
@@ -1801,7 +2071,7 @@ export function DashboardPageClient({
                   onClick={() => setHistoryQuery("")}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
                 >
-                  Xóa tìm kiếm
+                  {isEn ? "Clear search" : "Xóa tìm kiếm"}
                 </button>
               ) : (
                 <Link
@@ -1810,11 +2080,16 @@ export function DashboardPageClient({
                       ? `/?shopId=${encodeURIComponent(activeShopObj.id)}&platform=${activeShopObj.platform}`
                       : "/"
                   }
+                  prefetch={false}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
                 >
                   {activeShopObj
-                    ? `Tải file kỳ mới cho ${activeShopObj.name}`
-                    : "Đi tới màn hình Soi file"}
+                    ? isEn
+                      ? `Upload new file for ${activeShopObj.name}`
+                      : `Tải file kỳ mới cho ${activeShopObj.name}`
+                    : isEn
+                      ? "Go to Audit Workspace"
+                      : "Đi tới màn hình Soi file"}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
@@ -1838,7 +2113,11 @@ export function DashboardPageClient({
                           <label className="-m-2 inline-flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center p-2">
                             <input
                               type="checkbox"
-                              aria-label={`Chọn phiên ${s.fileName}`}
+                              aria-label={
+                                isEn
+                                  ? `Select session ${s.fileName}`
+                                  : `Chọn phiên ${s.fileName}`
+                              }
                               checked={isChecked}
                               onChange={(e) => {
                                 const checked = e.target.checked;
@@ -1858,7 +2137,11 @@ export function DashboardPageClient({
                                 <input
                                   type="text"
                                   autoFocus
-                                  aria-label="Tên phiên đối soát mới"
+                                  aria-label={
+                                    isEn
+                                      ? "New session name"
+                                      : "Tên phiên đối soát mới"
+                                  }
                                   value={editSessionName}
                                   maxLength={120}
                                   onChange={(e) =>
@@ -1880,7 +2163,9 @@ export function DashboardPageClient({
                                   onClick={() =>
                                     void handleSaveRenameSession(s.id)
                                   }
-                                  aria-label="Lưu tên mới"
+                                  aria-label={
+                                    isEn ? "Save new name" : "Lưu tên mới"
+                                  }
                                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
                                 >
                                   <Check className="h-4 w-4" />
@@ -1888,7 +2173,9 @@ export function DashboardPageClient({
                                 <button
                                   type="button"
                                   onClick={() => setEditingSessionId(null)}
-                                  aria-label="Hủy đổi tên"
+                                  aria-label={
+                                    isEn ? "Cancel rename" : "Hủy đổi tên"
+                                  }
                                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
                                 >
                                   <X className="h-4 w-4" />
@@ -1915,8 +2202,8 @@ export function DashboardPageClient({
                               {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                             </div>
                             <div className="text-[10px] text-slate-400">
-                              Lưu lúc{" "}
-                              {new Date(s.createdAt).toLocaleString("vi-VN")}
+                              {isEn ? "Saved at " : "Lưu lúc "}
+                              {formatDateTime(s.createdAt, locale)}
                             </div>
                           </div>
                         </div>
@@ -1925,8 +2212,16 @@ export function DashboardPageClient({
                           <button
                             type="button"
                             onClick={() => startRenameSession(s)}
-                            aria-label={`Đổi tên phiên ${s.fileName}`}
-                            title="Đổi tên phiên đối soát"
+                            aria-label={
+                              isEn
+                                ? `Rename session ${s.fileName}`
+                                : `Đổi tên phiên ${s.fileName}`
+                            }
+                            title={
+                              isEn
+                                ? "Rename reconciliation session"
+                                : "Đổi tên phiên đối soát"
+                            }
                             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -1937,15 +2232,16 @@ export function DashboardPageClient({
                       <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 tabular-nums">
                         <div>
                           <div className="text-[10px] font-semibold uppercase text-slate-400">
-                            GMV ({s.totalOrders} đơn)
+                            GMV ({formatNumber(s.totalOrders, locale)}{" "}
+                            {isEn ? "orders" : "đơn"})
                           </div>
                           <div className="font-bold text-slate-800">
-                            {formatVnd(s.totalGmv)}
+                            {formatVnd(s.totalGmv, locale)}
                           </div>
                         </div>
                         <div>
                           <div className="text-[10px] font-semibold uppercase text-slate-400">
-                            Lãi ròng
+                            {isEn ? "Net Profit" : "Lãi ròng"}
                           </div>
                           <div
                             className={`font-bold ${
@@ -1954,15 +2250,17 @@ export function DashboardPageClient({
                                 : "text-emerald-700"
                             }`}
                           >
-                            {formatVnd(s.totalNetProfit)}
+                            {formatVnd(s.totalNetProfit, locale)}
                           </div>
                         </div>
                         <div className="col-span-2 flex items-center justify-between border-t border-slate-200/70 pt-2">
                           <span className="text-[11px] text-slate-500">
-                            Cờ đỏ / Lệch ({s.flaggedOrdersCount} đơn)
+                            {isEn
+                              ? `Red Flags / Discrepancy (${s.flaggedOrdersCount} orders)`
+                              : `Cờ đỏ / Lệch (${s.flaggedOrdersCount} đơn)`}
                           </span>
                           <span className="font-extrabold text-rose-700">
-                            {formatVnd(s.potentialLeakAmount)}
+                            {formatVnd(s.potentialLeakAmount, locale)}
                           </span>
                         </div>
                       </div>
@@ -1970,16 +2268,21 @@ export function DashboardPageClient({
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/audit/${s.id}`}
+                          prefetch={false}
                           className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
                         >
-                          Mở báo cáo
+                          {isEn ? "Open report" : "Mở báo cáo"}
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                         <button
                           type="button"
                           onClick={() => void handleDeleteSession(s.id)}
-                          aria-label={`Xóa phiên ${s.fileName}`}
-                          title="Xóa phiên"
+                          aria-label={
+                            isEn
+                              ? `Delete session ${s.fileName}`
+                              : `Xóa phiên ${s.fileName}`
+                          }
+                          title={isEn ? "Delete session" : "Xóa phiên"}
                           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -1998,7 +2301,11 @@ export function DashboardPageClient({
                       <th className="w-10 px-4 py-3 text-center">
                         <input
                           type="checkbox"
-                          aria-label="Chọn tất cả phiên trong trang này"
+                          aria-label={
+                            isEn
+                              ? "Select all sessions on this page"
+                              : "Chọn tất cả phiên trong trang này"
+                          }
                           checked={allPagedSelected}
                           onChange={(e) => {
                             const checked = e.target.checked;
@@ -2014,13 +2321,25 @@ export function DashboardPageClient({
                           className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
                         />
                       </th>
-                      <th className="px-4 py-3">Sàn / File / Shop</th>
-                      <th className="px-4 py-3">Kỳ quyết toán</th>
-                      <th className="px-4 py-3 text-right">Số đơn</th>
+                      <th className="px-4 py-3">
+                        {isEn ? "Platform / File / Shop" : "Sàn / File / Shop"}
+                      </th>
+                      <th className="px-4 py-3">
+                        {isEn ? "Settlement Period" : "Kỳ quyết toán"}
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        {isEn ? "Orders" : "Số đơn"}
+                      </th>
                       <th className="px-4 py-3 text-right">GMV</th>
-                      <th className="px-4 py-3 text-right">Lãi ròng</th>
-                      <th className="px-4 py-3 text-right">Cờ đỏ / Lệch</th>
-                      <th className="px-4 py-3 text-right">Thao tác</th>
+                      <th className="px-4 py-3 text-right">
+                        {isEn ? "Net Profit" : "Lãi ròng"}
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        {isEn ? "Red Flags / Loss" : "Cờ đỏ / Lệch"}
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        {isEn ? "Actions" : "Thao tác"}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2035,7 +2354,11 @@ export function DashboardPageClient({
                           <td className="px-4 py-3 text-center">
                             <input
                               type="checkbox"
-                              aria-label={`Chọn phiên ${s.fileName}`}
+                              aria-label={
+                                isEn
+                                  ? `Select session ${s.fileName}`
+                                  : `Chọn phiên ${s.fileName}`
+                              }
                               checked={isChecked}
                               onChange={(e) => {
                                 const checked = e.target.checked;
@@ -2072,7 +2395,7 @@ export function DashboardPageClient({
                                   type="button"
                                   disabled={savingSessionRename}
                                   onClick={() => void handleSaveRenameSession(s.id)}
-                                  title="Lưu tên mới"
+                                  title={isEn ? "Save new name" : "Lưu tên mới"}
                                   className="rounded-lg bg-slate-900 p-1.5 text-white hover:bg-slate-800 disabled:opacity-50"
                                 >
                                   <Check className="h-3.5 w-3.5" />
@@ -2080,7 +2403,7 @@ export function DashboardPageClient({
                                 <button
                                   type="button"
                                   onClick={() => setEditingSessionId(null)}
-                                  title="Hủy"
+                                  title={isEn ? "Cancel" : "Hủy"}
                                   className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
                                 >
                                   <X className="h-3.5 w-3.5" />
@@ -2103,7 +2426,11 @@ export function DashboardPageClient({
                                 <button
                                   type="button"
                                   onClick={() => startRenameSession(s)}
-                                  title="Đổi tên phiên đối soát"
+                                  title={
+                                    isEn
+                                      ? "Rename reconciliation session"
+                                      : "Đổi tên phiên đối soát"
+                                  }
                                   className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
                                 >
                                   <Pencil className="h-3 w-3" />
@@ -2121,15 +2448,15 @@ export function DashboardPageClient({
                               {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                             </div>
                             <div className="text-[10px] text-slate-400">
-                              Lưu lúc{" "}
-                              {new Date(s.createdAt).toLocaleString("vi-VN")}
+                              {isEn ? "Saved at " : "Lưu lúc "}
+                              {formatDateTime(s.createdAt, locale)}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                            {s.totalOrders}
+                            {formatNumber(s.totalOrders, locale)}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums text-slate-700">
-                            {formatVnd(s.totalGmv)}
+                            {formatVnd(s.totalGmv, locale)}
                           </td>
                           <td
                             className={`px-4 py-3 text-right font-bold tabular-nums ${
@@ -2138,29 +2465,32 @@ export function DashboardPageClient({
                                 : "text-emerald-700"
                             }`}
                           >
-                            {formatVnd(s.totalNetProfit)}
+                            {formatVnd(s.totalNetProfit, locale)}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums">
                             <div className="font-extrabold text-rose-700">
-                              {formatVnd(s.potentialLeakAmount)}
+                              {formatVnd(s.potentialLeakAmount, locale)}
                             </div>
                             <div className="text-[10px] text-slate-500">
-                              {s.flaggedOrdersCount} đơn cờ đỏ
+                              {isEn
+                                ? `${s.flaggedOrdersCount} red flags`
+                                : `${s.flaggedOrdersCount} đơn cờ đỏ`}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-2">
                               <Link
                                 href={`/audit/${s.id}`}
+                                prefetch={false}
                                 className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
                               >
-                                Mở báo cáo
+                                {isEn ? "Open report" : "Mở báo cáo"}
                                 <ArrowRight className="h-3 w-3" />
                               </Link>
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteSession(s.id)}
-                                title="Xóa phiên"
+                                title={isEn ? "Delete session" : "Xóa phiên"}
                                 className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -2178,7 +2508,7 @@ export function DashboardPageClient({
                 currentPage={historyPage}
                 totalItems={searchedSessions.length}
                 pageSize={HISTORY_PAGE_SIZE}
-                itemUnit="phiên đối soát"
+                itemUnit={isEn ? "sessions" : "phiên đối soát"}
                 onPageChange={setHistoryPage}
               />
             </>

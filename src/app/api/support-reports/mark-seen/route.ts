@@ -3,11 +3,13 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import { persistUserRepliesSeenInDb } from "@/lib/support/server-read-state";
+import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 export async function POST(request: Request) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
+  const isEn = getRequestLocale(request) === "en";
   const supabase = await getSupabaseServerClient();
   const admin = getSupabaseAdminClient();
   if (!supabase || !admin) {
@@ -20,7 +22,7 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Vui lòng đăng nhập." },
+      { ok: false, error: isEn ? "Please sign in." : "Vui lòng đăng nhập." },
       { status: 401 }
     );
   }

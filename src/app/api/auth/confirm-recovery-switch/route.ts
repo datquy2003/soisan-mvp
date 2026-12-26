@@ -19,6 +19,7 @@ import {
   signGateToken,
   verifyGateToken,
 } from "@/lib/security/auth-gates";
+import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 /**
  * Item 12B confirmation endpoint:
@@ -40,8 +41,14 @@ export async function POST(request: NextRequest) {
   const admin = getSupabaseAdminClient();
 
   if (!secret || !stateless) {
+    const isEn = getRequestLocale(request) === "en";
     return NextResponse.json(
-      { ok: false, error: "Hệ thống xác thực chưa được cấu hình đầy đủ." },
+      {
+        ok: false,
+        error: isEn
+          ? "Authentication service is not fully configured."
+          : "Hệ thống xác thực chưa được cấu hình đầy đủ.",
+      },
       { status: 503 }
     );
   }

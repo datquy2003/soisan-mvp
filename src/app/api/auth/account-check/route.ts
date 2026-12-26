@@ -10,6 +10,7 @@ import {
   rejectCrossOriginRequest,
   validateAndNormalizeEmail,
 } from "@/lib/security/request-guards";
+import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 // Bounded per-IP rate limit (max 15 checks per 60s) to deter abuse
 const ipRateLimiter = createBoundedRateLimiter({
@@ -21,13 +22,17 @@ export async function POST(request: Request) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
+  const locale = getRequestLocale(request);
+  const isEn = locale === "en";
   const clientIp = getTrustedClientIp(request);
 
   if (!ipRateLimiter.check(clientIp)) {
     return NextResponse.json(
       {
         ok: false,
-        error: "Bạn thao tác quá nhanh. Vui lòng đợi 1 phút rồi thử lại.",
+        error: isEn
+          ? "Too many attempts. Please wait 1 minute and try again."
+          : "Bạn thao tác quá nhanh. Vui lòng đợi 1 phút rồi thử lại.",
       },
       { status: 429 }
     );
@@ -36,7 +41,12 @@ export async function POST(request: Request) {
   const admin = getSupabaseAdminClient();
   if (!admin) {
     return NextResponse.json(
-      { ok: false, error: "Hệ thống xác thực chưa được cấu hình đầy đủ." },
+      {
+        ok: false,
+        error: isEn
+          ? "Authentication service is not fully configured."
+          : "Hệ thống xác thực chưa được cấu hình đầy đủ.",
+      },
       { status: 503 }
     );
   }
@@ -46,12 +56,12 @@ export async function POST(request: Request) {
     body = (await request.json()) as { email?: string };
   } catch {
     return NextResponse.json(
-      { ok: false, error: "Yêu cầu không hợp lệ." },
+      { ok: false, error: isEn ? "Invalid request." : "Yêu cầu không hợp lệ." },
       { status: 400 }
     );
   }
 
-  const emailCheck = validateAndNormalizeEmail(body.email);
+  const emailCheck = validateAndNormalizeEmail(body.email, locale);
   if (!emailCheck.ok) {
     return NextResponse.json(
       { ok: false, error: emailCheck.error },
@@ -68,7 +78,12 @@ export async function POST(request: Request) {
 
   if (profErr) {
     return NextResponse.json(
-      { ok: false, error: "Không thể kiểm tra trạng thái tài khoản lúc này." },
+      {
+        ok: false,
+        error: isEn
+          ? "Unable to check account status right now."
+          : "Không thể kiểm tra trạng thái tài khoản lúc này.",
+      },
       { status: 500 }
     );
   }

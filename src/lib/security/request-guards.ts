@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getRequestLocale } from "@/lib/i18n/locale-manager";
+import type { Locale } from "@/lib/i18n/types";
 
 const STRICT_EMAIL_REGEX =
   /^[^\s@%*\\"'<>,;()[\]]+@[^\s@%*\\"'<>,;()[\]]+\.[^\s@%*\\"'<>,;()[\]]{2,}$/;
@@ -8,7 +10,8 @@ const STRICT_EMAIL_REGEX =
  * where `%`, `_`, and `\` are escaped so they can NEVER act as SQL pattern wildcards.
  */
 export function validateAndNormalizeEmail(
-  raw: unknown
+  raw: unknown,
+  locale: Locale = "vi"
 ):
   | { ok: true; email: string; ilikePattern: string }
   | { ok: false; error: string } {
@@ -17,7 +20,13 @@ export function validateAndNormalizeEmail(
     .toLowerCase();
 
   if (!email || email.length > 254 || !STRICT_EMAIL_REGEX.test(email)) {
-    return { ok: false, error: "Vui lòng nhập địa chỉ email hợp lệ." };
+    return {
+      ok: false,
+      error:
+        locale === "en"
+          ? "Please enter a valid email address."
+          : "Vui lòng nhập địa chỉ email hợp lệ.",
+    };
   }
 
   const ilikePattern = email.replace(/[\\%_]/g, (ch) => `\\${ch}`);
@@ -96,10 +105,14 @@ export function verifySameOriginRequest(
 export function rejectCrossOriginRequest(request: Request): NextResponse | null {
   const check = verifySameOriginRequest(request);
   if (check.ok) return null;
+  const locale = getRequestLocale(request);
   return NextResponse.json(
     {
       ok: false,
-      error: "Yêu cầu bị từ chối vì lý do bảo mật (nguồn gốc không hợp lệ).",
+      error:
+        locale === "en"
+          ? "Request rejected for security reasons (invalid origin)."
+          : "Yêu cầu bị từ chối vì lý do bảo mật (nguồn gốc không hợp lệ).",
     },
     { status: 403 }
   );

@@ -14,6 +14,8 @@ import {
   ListChecks,
 } from "lucide-react";
 import {
+  getSupportCategoryLabel,
+  getSupportStatusLabel,
   SUPPORT_CATEGORY_META,
   SUPPORT_STATUS_META,
   type SupportReportCategory,
@@ -33,6 +35,7 @@ import {
   markUserRepliesSeen,
 } from "@/lib/support/inbox-helpers";
 import { formatExactDateTimeVn } from "@/lib/payments/vietqr";
+import { useLocale } from "@/components/LocaleProvider";
 
 interface IssueReportModalProps {
   open: boolean;
@@ -68,6 +71,8 @@ export function IssueReportModal({
   initialReports,
   onReportSubmitted,
 }: IssueReportModalProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [activeTab, setActiveTab] = useState<"new" | "mine">(initialTab);
   const [category, setCategory] =
     useState<SupportReportCategory>("excel_parse");
@@ -176,7 +181,10 @@ export function IssueReportModal({
       const payload = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !payload.ok) {
         throw new Error(
-          payload.error ?? "Không thể gửi báo cáo sự cố lúc này."
+          payload.error ??
+            (isEn
+              ? "Unable to submit issue report right now."
+              : "Không thể gửi báo cáo sự cố lúc này.")
         );
       }
       invalidateMyReportsCache();
@@ -187,7 +195,11 @@ export function IssueReportModal({
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Lỗi kết nối khi gửi báo cáo."
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Connection error while submitting report."
+            : "Lỗi kết nối khi gửi báo cáo."
       );
     } finally {
       setSubmitting(false);
@@ -218,17 +230,21 @@ export function IssueReportModal({
                 id="issue-report-modal-title"
                 className="text-sm font-extrabold text-slate-900"
               >
-                Báo cáo sự cố &amp; Phản hồi
+                {isEn
+                  ? "Report Issue & Feedback"
+                  : "Báo cáo sự cố & Phản hồi"}
               </h2>
               <p className="text-[11px] text-slate-500">
-                Gửi trực tiếp Admin &amp; theo dõi tiến độ xử lý ngay tại đây.
+                {isEn
+                  ? "Send directly to Admin & track resolution status right here."
+                  : "Gửi trực tiếp Admin & theo dõi tiến độ xử lý ngay tại đây."}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng hộp thoại"
+            aria-label={isEn ? "Close dialog" : "Đóng hộp thoại"}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
@@ -255,7 +271,7 @@ export function IssueReportModal({
             }`}
           >
             <Send className="h-3.5 w-3.5" />
-            Gửi báo cáo mới
+            {isEn ? "New report" : "Gửi báo cáo mới"}
           </button>
           <button
             type="button"
@@ -276,10 +292,14 @@ export function IssueReportModal({
             }`}
           >
             <ListChecks className="h-3.5 w-3.5" />
-            <span>Báo cáo của tôi ({myReports.length})</span>
+            <span>
+              {isEn
+                ? `My reports (${myReports.length})`
+                : `Báo cáo của tôi (${myReports.length})`}
+            </span>
             {unreadRepliesCount > 0 && (
               <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                {unreadRepliesCount} mới
+                {unreadRepliesCount} {isEn ? "new" : "mới"}
               </span>
             )}
           </button>
@@ -295,10 +315,12 @@ export function IssueReportModal({
               </div>
               <div className="space-y-1">
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Đã gửi báo cáo tới Admin!
+                  {isEn ? "Report sent to Admin!" : "Đã gửi báo cáo tới Admin!"}
                 </h3>
                 <p className="text-xs leading-relaxed text-slate-600">
-                  Cảm ơn bạn đã phản hồi. Admin đã nhận được báo cáo kèm thông tin tài khoản của bạn và sẽ kiểm tra xử lý sớm nhất.
+                  {isEn
+                    ? "Thank you for your feedback. Admin has received your report along with your account details and will follow up promptly."
+                    : "Cảm ơn bạn đã phản hồi. Admin đã nhận được báo cáo kèm thông tin tài khoản của bạn và sẽ kiểm tra xử lý sớm nhất."}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
@@ -313,14 +335,16 @@ export function IssueReportModal({
                   }}
                   className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
-                  Theo dõi trong &quot;Báo cáo của tôi&quot;
+                  {isEn
+                    ? 'Track in "My reports"'
+                    : 'Theo dõi trong "Báo cáo của tôi"'}
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800"
                 >
-                  Quay lại làm việc
+                  {isEn ? "Back to workspace" : "Quay lại làm việc"}
                 </button>
               </div>
             </div>
@@ -328,7 +352,7 @@ export function IssueReportModal({
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-5">
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  Loại sự cố
+                  {isEn ? "Issue category" : "Loại sự cố"}
                 </label>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   {CATEGORY_ORDER.map((cat) => {
@@ -344,7 +368,7 @@ export function IssueReportModal({
                             : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                         }`}
                       >
-                        {SUPPORT_CATEGORY_META[cat].label}
+                        {getSupportCategoryLabel(cat, locale)}
                       </button>
                     );
                   })}
@@ -353,7 +377,8 @@ export function IssueReportModal({
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Tiêu đề ngắn <span className="text-rose-500">*</span>
+                  {isEn ? "Short title" : "Tiêu đề ngắn"}{" "}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -362,7 +387,11 @@ export function IssueReportModal({
                   maxLength={150}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="VD: File Excel Shopee tháng 12 bị thiếu cột phí dịch vụ"
+                  placeholder={
+                    isEn
+                      ? "e.g., Dec Shopee Excel file missing service fee column"
+                      : "VD: File Excel Shopee tháng 12 bị thiếu cột phí dịch vụ"
+                  }
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
@@ -370,7 +399,8 @@ export function IssueReportModal({
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700">
-                    Mô tả chi tiết <span className="text-rose-500">*</span>
+                    {isEn ? "Detailed description" : "Mô tả chi tiết"}{" "}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <span className="text-[11px] text-slate-400">
                     {description.length}/2000
@@ -383,20 +413,25 @@ export function IssueReportModal({
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Mô tả bước bạn đã thao tác, mã đơn hàng bị lệch (nếu có) hoặc thông báo lỗi gặp phải để Admin xử lý nhanh nhất..."
+                  placeholder={
+                    isEn
+                      ? "Describe the steps you took, affected order IDs (if any), or the error message so Admin can resolve it quickly..."
+                      : "Mô tả bước bạn đã thao tác, mã đơn hàng bị lệch (nếu có) hoặc thông báo lỗi gặp phải để Admin xử lý nhanh nhất..."
+                  }
                   className="w-full resize-none rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
 
               {profile && (
                 <div className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-                  Tự động đính kèm:{" "}
+                  {isEn ? "Auto-attached: " : "Tự động đính kèm: "}
                   <strong className="text-slate-700">{profile.email}</strong>
-                  {profile.phone ? ` • ${profile.phone}` : ""} • Gói{" "}
+                  {profile.phone ? ` • ${profile.phone}` : ""} •{" "}
+                  {isEn ? "Plan " : "Gói "}
                   <strong className="uppercase text-slate-700">
                     {profile.planTier}
                   </strong>{" "}
-                  • Trang{" "}
+                  • {isEn ? "Page " : "Trang "}
                   <code className="text-slate-700">{currentPath || "/"}</code>
                 </div>
               )}
@@ -414,7 +449,7 @@ export function IssueReportModal({
                   onClick={onClose}
                   className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
-                  Hủy
+                  {isEn ? "Cancel" : "Hủy"}
                 </button>
                 <button
                   type="submit"
@@ -426,7 +461,13 @@ export function IssueReportModal({
                   ) : (
                     <Send className="h-3.5 w-3.5" />
                   )}
-                  {submitting ? "Đang gửi..." : "Gửi báo cáo cho Admin"}
+                  {submitting
+                    ? isEn
+                      ? "Sending..."
+                      : "Đang gửi..."
+                    : isEn
+                      ? "Submit Report to Admin"
+                      : "Gửi báo cáo cho Admin"}
                 </button>
               </div>
             </form>
@@ -438,16 +479,22 @@ export function IssueReportModal({
             {loadingMine && myReports.length === 0 ? (
               <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Đang tải lịch sử báo cáo...
+                {isEn
+                  ? "Loading report history..."
+                  : "Đang tải lịch sử báo cáo..."}
               </div>
             ) : myReports.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-10 text-center">
                 <LifeBuoy className="mx-auto h-8 w-8 text-slate-300" />
                 <p className="mt-2 text-xs font-bold text-slate-700">
-                  Bạn chưa gửi báo cáo sự cố nào
+                  {isEn
+                    ? "You haven't submitted any issue reports yet"
+                    : "Bạn chưa gửi báo cáo sự cố nào"}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Khi gặp lỗi đọc file hay góp ý tính năng, bạn có thể gửi ngay ở tab bên cạnh.
+                  {isEn
+                    ? "If you encounter a file parsing issue or have a feature request, submit it in the next tab."
+                    : "Khi gặp lỗi đọc file hay góp ý tính năng, bạn có thể gửi ngay ở tab bên cạnh."}
                 </p>
               </div>
             ) : (
@@ -465,17 +512,17 @@ export function IssueReportModal({
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${stMeta.badgeClass}`}
                         >
-                          {stMeta.label}
+                          {getSupportStatusLabel(r.status, locale)}
                         </span>
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${catMeta.badgeClass}`}
                         >
-                          {catMeta.label}
+                          {getSupportCategoryLabel(r.category, locale)}
                         </span>
                       </div>
                       <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
                         <Clock className="h-3 w-3" />
-                        {formatExactDateTimeVn(r.createdAt)}
+                        {formatExactDateTimeVn(r.createdAt, locale)}
                       </span>
                     </div>
 
@@ -486,7 +533,7 @@ export function IssueReportModal({
                     {/* Compact 3-Step Timeline */}
                     <div className="flex items-center gap-1.5 text-[10px] font-semibold">
                       <span className="rounded-md bg-slate-900 px-2 py-0.5 text-white">
-                        1. Đã gửi
+                        {isEn ? "1. Submitted" : "1. Đã gửi"}
                       </span>
                       <span className="text-slate-300">→</span>
                       <span
@@ -496,7 +543,7 @@ export function IssueReportModal({
                             : "bg-slate-100 text-slate-400"
                         }`}
                       >
-                        2. Đang xử lý
+                        {isEn ? "2. In Progress" : "2. Đang xử lý"}
                       </span>
                       <span className="text-slate-300">→</span>
                       <span
@@ -506,7 +553,7 @@ export function IssueReportModal({
                             : "bg-slate-100 text-slate-400"
                         }`}
                       >
-                        3. Đã giải quyết
+                        {isEn ? "3. Resolved" : "3. Đã giải quyết"}
                       </span>
                     </div>
 
@@ -519,11 +566,13 @@ export function IssueReportModal({
                         <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-800">
                           <span className="inline-flex items-center gap-1">
                             <MessageSquareText className="h-3.5 w-3.5" />
-                            Phản hồi từ Admin SoiSàn
+                            {isEn
+                              ? "Reply from SoiSàn Admin"
+                              : "Phản hồi từ Admin SoiSàn"}
                           </span>
                           {r.repliedAt && (
                             <span className="text-[10px] font-medium text-emerald-700">
-                              {formatExactDateTimeVn(r.repliedAt)}
+                              {formatExactDateTimeVn(r.repliedAt, locale)}
                             </span>
                           )}
                         </div>
@@ -533,7 +582,9 @@ export function IssueReportModal({
                       </div>
                     ) : (
                       <p className="text-[11px] italic text-slate-400">
-                        Đang chờ Admin kiểm tra và phản hồi...
+                        {isEn
+                          ? "Waiting for Admin review and response..."
+                          : "Đang chờ Admin kiểm tra và phản hồi..."}
                       </p>
                     )}
                   </div>
