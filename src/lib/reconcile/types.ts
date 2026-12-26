@@ -259,7 +259,7 @@ export const FIELD_LABELS: Record<
   completedDate: { label: "Thời gian hoàn thành đơn hàng", group: "basic" },
   settlementDate: { label: "Ngày quyết toán / thanh toán", group: "basic" },
   orderStatus: { label: "Trạng thái / Loại giao dịch", group: "basic" },
-  gmv: { label: "Doanh thu / Giá sản phẩm (GMV)", required: true, group: "money" },
+  gmv: { label: "Doanh thu (GMV)", required: true, group: "money" },
   sellerVoucher: { label: "Mã giảm giá của Shop", group: "money" },
   platformSubsidy: { label: "Sàn trợ giá / Hoàn bù từ sàn", group: "money" },
   netPayout: { label: "Tổng tiền thực nhận về ví", required: true, group: "money" },

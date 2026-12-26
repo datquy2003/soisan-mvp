@@ -189,3 +189,121 @@ export function serializeShopColumnMap(
   }
   return out;
 }
+
+const ENGLISH_HEADER_VI_HINTS: Record<string, string> = {
+  "order/adjustment id": "Mã đơn hàng / Điều chỉnh",
+  "order/adjustment": "Mã đơn hàng / Điều chỉnh",
+  "order id": "Mã đơn hàng",
+  "order sn": "Mã đơn hàng",
+  "seller sku": "Mã SKU phân loại",
+  "sku id": "Mã SKU phân loại",
+  sku: "Mã SKU phân loại",
+  "sku reference no": "Mã SKU phân loại",
+  "product name": "Tên sản phẩm",
+  "sku name": "Tên phân loại hàng",
+  quantity: "Số lượng",
+  "order created time": "Ngày đặt hàng",
+  "created time": "Ngày đặt hàng",
+  "order creation date": "Ngày đặt hàng",
+  "delivered time": "Thời gian hoàn thành đơn",
+  "order completed time": "Thời gian hoàn thành đơn",
+  "completed time": "Thời gian hoàn thành đơn",
+  "delivery time": "Thời gian giao hàng",
+  "rts time": "Thời gian bàn giao vận chuyển",
+  "order settled time": "Ngày quyết toán",
+  "statement date": "Ngày quyết toán",
+  "settled time": "Ngày quyết toán",
+  "payout completed date": "Ngày hoàn thành thanh toán",
+  type: "Loại giao dịch",
+  "order status": "Trạng thái đơn hàng",
+  "order substatus": "Trạng thái chi tiết đơn",
+  "subtotal after seller discounts": "Doanh thu sau giảm giá Shop",
+  "subtotal before discounts": "Doanh thu gốc trước giảm giá",
+  "sku subtotal after discount": "Doanh thu SKU sau giảm giá",
+  "sku subtotal before discount": "Doanh thu SKU trước giảm giá",
+  "gross sales": "Tổng doanh thu bán hàng",
+  "product price": "Giá sản phẩm",
+  "order amount": "Tổng giá trị đơn hàng",
+  "seller discounts": "Mã giảm giá của Shop",
+  "seller voucher": "Mã giảm giá của Shop",
+  "seller coin cashback": "Hoàn xu người bán",
+  "coin cashback": "Hoàn xu người bán",
+  "return fee": "Phí hoàn hàng",
+  "customer paid return shipping fee": "Phí vận chuyển hoàn hàng",
+  "platform discounts": "Sàn trợ giá / Hoàn bù",
+  "platform discount": "Sàn trợ giá / Hoàn bù",
+  "tiktok shop subsidy": "TikTok Shop trợ giá",
+  "platform subsidy": "Sàn trợ giá / Hoàn bù",
+  "tiktok shop commission fee": "Phí hoa hồng TikTok Shop",
+  "platform commission fee": "Phí hoa hồng sàn",
+  "commission fee": "Phí cố định / Hoa hồng",
+  "transaction fee": "Phí thanh toán / Giao dịch",
+  "sfp service fee": "Phí dịch vụ SFP",
+  "shipping fee program service fee": "Phí dịch vụ gói Freeship",
+  "voucher xtra service fee": "Phí dịch vụ Voucher Xtra",
+  "service fee": "Phí dịch vụ sàn",
+  "order processing fee": "Phí xử lý đơn hàng",
+  "infrastructure fee": "Phí hạ tầng",
+  "affiliate commission": "Hoa hồng Affiliate",
+  "affiliate partner commission": "Hoa hồng đối tác Affiliate",
+  "affiliate shop ads commission": "Hoa hồng Affiliate Quảng cáo",
+  "shipping fee difference": "Chênh lệch phí vận chuyển",
+  "actual shipping fee": "Phí vận chuyển thực tế",
+  "seller shipping fee": "Phí vận chuyển Shop chịu",
+  "return shipping fee": "Phí vận chuyển hoàn hàng",
+  "tax withheld": "Thuế sàn khấu trừ hộ",
+  "vat and pit withheld": "Thuế GTGT & TNCN khấu trừ hộ",
+  "withholding tax": "Thuế sàn khấu trừ hộ",
+  "total settlement amount": "Tổng tiền thực nhận về ví",
+  "settlement amount": "Số tiền quyết toán",
+  "total released amount": "Tổng tiền đã thanh toán",
+};
+
+const VIETNAMESE_DIACRITIC_RE =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+function normalizeEnglishHeaderLookupKey(header: string): string {
+  return header
+    .trim()
+    .replace(/\s*\(\d+\)\s*$/, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/\.+$/, "")
+    .trim();
+}
+
+/**
+ * Returns a Vietnamese explanation for known English marketplace Excel headers
+ * (e.g. TikTok Shop native English exports) while returning null for already-Vietnamese headers.
+ */
+export function getVietnameseHeaderHint(header: string): string | null {
+  const trimmed = header.trim();
+  if (!trimmed || VIETNAMESE_DIACRITIC_RE.test(trimmed)) return null;
+  const key = normalizeEnglishHeaderLookupKey(trimmed);
+  return ENGLISH_HEADER_VI_HINTS[key] ?? null;
+}
+
+/**
+ * Formats an Excel column header for dropdown display in ColumnMapperModal:
+ * - Already Vietnamese headers -> displayed verbatim.
+ * - Known English TikTok/Shopee headers -> "Tiếng Việt (Original English)"
+ *   while keeping `<option value={header}>` untouched.
+ */
+export function formatExcelHeaderOptionLabel(header: string): string {
+  const hint = getVietnameseHeaderHint(header);
+  if (!hint) return header;
+  return `${hint} (${header})`;
+}
+
+/**
+ * Counts how many headers in the current Excel sheet have English->Vietnamese annotations.
+ */
+export function countTranslatedEnglishHeaders(
+  headers: readonly string[]
+): number {
+  let count = 0;
+  for (const h of headers) {
+    if (getVietnameseHeaderHint(h)) count++;
+  }
+  return count;
+}

@@ -1150,11 +1150,11 @@ export function ReconciliationApp() {
       <button
         type="button"
         onClick={() => setShowMapper(true)}
-        aria-label="Sửa ánh xạ cột"
-        title="Sửa ánh xạ cột"
-        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:min-h-0 sm:min-w-0"
+        aria-label="Sửa ánh xạ cột Excel"
+        title="Mở bảng chọn & sửa ánh xạ cột Excel"
+        className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-100 sm:min-h-0 sm:min-w-0 sm:px-3"
       >
-        <Table2 className="h-3.5 w-3.5" />
+        <Table2 className="h-3.5 w-3.5 shrink-0" />
         <span className="hidden sm:inline">Sửa cột</span>
       </button>
     ) : null;
@@ -1324,6 +1324,17 @@ export function ReconciliationApp() {
                 <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" />
                 <span>Quay lại</span>
               </button>
+
+              {!mergeMeta && (
+                <button
+                  type="button"
+                  onClick={() => setShowMapper(true)}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-100 sm:hidden"
+                >
+                  <Table2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>Sửa cột</span>
+                </button>
+              )}
 
               <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
 

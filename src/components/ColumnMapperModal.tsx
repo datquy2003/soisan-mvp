@@ -14,6 +14,7 @@ import {
   Clock,
   CheckCircle2,
   Bookmark,
+  Info,
 } from "lucide-react";
 import {
   FIELD_LABELS,
@@ -24,8 +25,10 @@ import {
 import {
   ADVANCED_MAPPER_FIELDS,
   CORE_OPTIONAL_MAPPER_FIELDS,
+  countTranslatedEnglishHeaders,
   extractColumnSampleValues,
   findDuplicateMappedColumns,
+  formatExcelHeaderOptionLabel,
   getMapperSummary,
   looksLikeOrderListReport,
   REQUIRED_MAPPER_FIELDS,
@@ -81,6 +84,11 @@ export function ColumnMapperModal({
   const isLikelyOrderList = useMemo(
     () => looksLikeOrderListReport(draftMapping),
     [draftMapping]
+  );
+
+  const translatedEnglishHeaderCount = useMemo(
+    () => countTranslatedEnglishHeaders(preview.headers),
+    [preview.headers]
   );
 
   const advancedMatchedCount = useMemo(
@@ -217,7 +225,7 @@ export function ColumnMapperModal({
           <option value="">-- Không có / Bỏ qua --</option>
           {preview.headers.map((h) => (
             <option key={h} value={h}>
-              {h}
+              {formatExcelHeaderOptionLabel(h)}
             </option>
           ))}
         </select>
@@ -424,6 +432,16 @@ export function ColumnMapperModal({
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {/* Helpful Vietnamese translation note when file uses English marketplace headers (e.g. TikTok Shop) */}
+          {translatedEnglishHeaderCount > 0 && (
+            <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-950">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+              <span className="leading-relaxed">
+                File Excel gốc từ sàn đang dùng tiêu đề cột tiếng Anh ({translatedEnglishHeaderCount} cột). SoiSàn đã chú thích sẵn <strong>tiếng Việt ở đầu mỗi lựa chọn</strong> — tên cột gốc trong file nằm trong ngoặc để bạn dễ đối chiếu.
+              </span>
             </div>
           )}
 

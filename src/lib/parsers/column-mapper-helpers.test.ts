@@ -8,9 +8,12 @@ import {
   ADVANCED_MAPPER_FIELDS,
   applySavedShopColumnMap,
   CORE_OPTIONAL_MAPPER_FIELDS,
+  countTranslatedEnglishHeaders,
   extractColumnSampleValues,
   findDuplicateMappedColumns,
+  formatExcelHeaderOptionLabel,
   getMapperSummary,
+  getVietnameseHeaderHint,
   looksLikeOrderListReport,
   REQUIRED_MAPPER_FIELDS,
   serializeShopColumnMap,
@@ -233,5 +236,46 @@ describe("Column Mapper Helpers", () => {
     expect(
       looksLikeOrderListReport(tiktokSettlementPreview.suggestedMapping)
     ).toBe(false);
+  });
+
+  it("annotates English TikTok Shop headers with Vietnamese labels while keeping Vietnamese Shopee headers verbatim", () => {
+    // English TikTok headers get crisp Vietnamese prefix + original column name in parentheses
+    expect(formatExcelHeaderOptionLabel("Order/adjustment ID")).toBe(
+      "Mã đơn hàng / Điều chỉnh (Order/adjustment ID)"
+    );
+    expect(formatExcelHeaderOptionLabel("Subtotal after seller discounts")).toBe(
+      "Doanh thu sau giảm giá Shop (Subtotal after seller discounts)"
+    );
+    expect(formatExcelHeaderOptionLabel("Total settlement amount")).toBe(
+      "Tổng tiền thực nhận về ví (Total settlement amount)"
+    );
+    expect(formatExcelHeaderOptionLabel("Platform commission fee (2)")).toBe(
+      "Phí hoa hồng sàn (Platform commission fee (2))"
+    );
+
+    // Vietnamese Shopee headers stay untouched (no redundant parentheses)
+    expect(getVietnameseHeaderHint("Mã đơn hàng")).toBeNull();
+    expect(formatExcelHeaderOptionLabel("Mã đơn hàng")).toBe("Mã đơn hàng");
+    expect(formatExcelHeaderOptionLabel("Tổng số tiền đã thanh toán")).toBe(
+      "Tổng số tiền đã thanh toán"
+    );
+
+    // Every single header in the built-in TikTok sample workbook is translated cleanly
+    const tiktokPreview = parseExcelWorkbook(
+      generateTikTokSampleWorkbookBytes(false),
+      "Mau_Settlement_TikTokShop_VN.xlsx",
+      "tiktok"
+    );
+    expect(countTranslatedEnglishHeaders(tiktokPreview.headers)).toBe(
+      tiktokPreview.headers.length
+    );
+
+    // Built-in Vietnamese Shopee sample workbook triggers 0 English translation banner
+    const shopeePreview = parseExcelWorkbook(
+      generateShopeeSampleWorkbookBytes(false),
+      "Mau_DoanhThu_Shopee_VN.xlsx",
+      "shopee"
+    );
+    expect(countTranslatedEnglishHeaders(shopeePreview.headers)).toBe(0);
   });
 });
