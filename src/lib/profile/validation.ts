@@ -1,3 +1,5 @@
+import type { Locale } from "@/lib/i18n/types";
+
 export type SupportReportCategory =
   | "excel_parse"
   | "reconcile_math"
@@ -64,6 +66,40 @@ export const SUPPORT_STATUS_META: Record<
   },
 };
 
+const SUPPORT_CATEGORY_LABELS_EN: Record<SupportReportCategory, string> = {
+  excel_parse: "Excel Parsing Error",
+  reconcile_math: "Fee / Math Discrepancy",
+  billing_payment: "Billing / Pro Plan",
+  account_auth: "Account / Sign-In",
+  feature_request: "Feature Request",
+  other: "Other Issue",
+};
+
+const SUPPORT_STATUS_LABELS_EN: Record<SupportReportStatus, string> = {
+  open: "Received",
+  in_progress: "In Progress",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+export function getSupportCategoryLabel(
+  category: SupportReportCategory,
+  locale: Locale = "vi"
+): string {
+  return locale === "en"
+    ? SUPPORT_CATEGORY_LABELS_EN[category]
+    : SUPPORT_CATEGORY_META[category].label;
+}
+
+export function getSupportStatusLabel(
+  status: SupportReportStatus,
+  locale: Locale = "vi"
+): string {
+  return locale === "en"
+    ? SUPPORT_STATUS_LABELS_EN[status]
+    : SUPPORT_STATUS_META[status].label;
+}
+
 export const VALID_SUPPORT_CATEGORIES = new Set<SupportReportCategory>([
   "excel_parse",
   "reconcile_math",
@@ -123,15 +159,24 @@ export function getInitials(fullName?: string | null, email?: string | null): st
 
 export function sanitizeShopUrl(
   rawInput: string | null | undefined,
-  label = "Link gian hàng"
+  label = "Link gian hàng",
+  locale: Locale = "vi"
 ): { ok: true; value: string } | { ok: false; error: string } {
+  const isEn = locale === "en";
+  const effectiveLabel =
+    isEn && label === "Link gian hàng" ? "Shop link" : label;
   const trimmed = (rawInput ?? "").trim();
   if (!trimmed) {
     return { ok: true, value: "" };
   }
 
   if (trimmed.length > 500) {
-    return { ok: false, error: `${label} quá dài (tối đa 500 ký tự).` };
+    return {
+      ok: false,
+      error: isEn
+        ? `${effectiveLabel} is too long (max 500 characters).`
+        : `${effectiveLabel} quá dài (tối đa 500 ký tự).`,
+    };
   }
 
   const lower = trimmed.toLowerCase();
@@ -141,7 +186,12 @@ export function sanitizeShopUrl(
     lower.startsWith("vbscript:") ||
     lower.startsWith("file:")
   ) {
-    return { ok: false, error: `${label} không hợp lệ vì lý do bảo mật.` };
+    return {
+      ok: false,
+      error: isEn
+        ? `${effectiveLabel} is not allowed for security reasons.`
+        : `${effectiveLabel} không hợp lệ vì lý do bảo mật.`,
+    };
   }
 
   const withScheme = /^https?:\/\//i.test(trimmed)
@@ -151,26 +201,37 @@ export function sanitizeShopUrl(
   try {
     const parsed = new URL(withScheme);
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return { ok: false, error: `${label} phải sử dụng giao thức http/https.` };
+      return {
+        ok: false,
+        error: isEn
+          ? `${effectiveLabel} must use http/https.`
+          : `${effectiveLabel} phải sử dụng giao thức http/https.`,
+      };
     }
     if (!parsed.hostname || !parsed.hostname.includes(".")) {
       return {
         ok: false,
-        error: `${label} chưa đúng định dạng tên miền (VD: https://shopee.vn/ten_shop).`,
+        error: isEn
+          ? `${effectiveLabel} has an invalid domain format (e.g. https://shopee.vn/my_shop).`
+          : `${effectiveLabel} chưa đúng định dạng tên miền (VD: https://shopee.vn/ten_shop).`,
       };
     }
     return { ok: true, value: parsed.toString() };
   } catch {
     return {
       ok: false,
-      error: `${label} không đúng định dạng URL hợp lệ.`,
+      error: isEn
+        ? `${effectiveLabel} is not a valid URL.`
+        : `${effectiveLabel} không đúng định dạng URL hợp lệ.`,
     };
   }
 }
 
 export function sanitizePhoneNumber(
-  rawInput: string | null | undefined
+  rawInput: string | null | undefined,
+  locale: Locale = "vi"
 ): { ok: true; value: string } | { ok: false; error: string } {
+  const isEn = locale === "en";
   const trimmed = (rawInput ?? "").trim();
   if (!trimmed) {
     return { ok: true, value: "" };
@@ -181,8 +242,9 @@ export function sanitizePhoneNumber(
   if (!/^\+?\d{9,15}$/.test(compact)) {
     return {
       ok: false,
-      error:
-        "Số điện thoại không hợp lệ (nhập 9–15 chữ số, VD: 0912345678 hoặc bỏ trống).",
+      error: isEn
+        ? "Invalid phone number (enter 9–15 digits, e.g. 0912345678, or leave blank)."
+        : "Số điện thoại không hợp lệ (nhập 9–15 chữ số, VD: 0912345678 hoặc bỏ trống).",
     };
   }
 
@@ -190,8 +252,10 @@ export function sanitizePhoneNumber(
 }
 
 export function validateAvatarUrl(
-  rawInput: string | null | undefined
+  rawInput: string | null | undefined,
+  locale: Locale = "vi"
 ): { ok: true; value: string | null } | { ok: false; error: string } {
+  const isEn = locale === "en";
   if (rawInput === null || rawInput === undefined) {
     return { ok: true, value: null };
   }
@@ -203,8 +267,9 @@ export function validateAvatarUrl(
   if (trimmed.length > MAX_AVATAR_DATA_URL_LENGTH) {
     return {
       ok: false,
-      error:
-        "Ảnh đại diện vượt quá dung lượng cho phép. Vui lòng chọn ảnh nhẹ hơn.",
+      error: isEn
+        ? "Avatar image exceeds the maximum allowed size. Please choose a smaller image."
+        : "Ảnh đại diện vượt quá dung lượng cho phép. Vui lòng chọn ảnh nhẹ hơn.",
     };
   }
 
@@ -221,22 +286,30 @@ export function validateAvatarUrl(
         return { ok: true, value: parsed.toString() };
       }
     } catch {
-      return { ok: false, error: "Đường dẫn ảnh đại diện không hợp lệ." };
+      return {
+        ok: false,
+        error: isEn ? "Invalid avatar image URL." : "Đường dẫn ảnh đại diện không hợp lệ.",
+      };
     }
   }
 
   return {
     ok: false,
-    error: "Định dạng ảnh đại diện không được hỗ trợ (chỉ nhận JPG, PNG, WebP).",
+    error: isEn
+      ? "Unsupported avatar format (only JPG, PNG, WebP are accepted)."
+      : "Định dạng ảnh đại diện không được hỗ trợ (chỉ nhận JPG, PNG, WebP).",
   };
 }
 
-export function validateSupportReportInput(input: {
-  category?: unknown;
-  title?: unknown;
-  description?: unknown;
-  pagePath?: unknown;
-}):
+export function validateSupportReportInput(
+  input: {
+    category?: unknown;
+    title?: unknown;
+    description?: unknown;
+    pagePath?: unknown;
+  },
+  locale: Locale = "vi"
+):
   | {
       ok: true;
       data: {
@@ -247,16 +320,22 @@ export function validateSupportReportInput(input: {
       };
     }
   | { ok: false; error: string } {
+  const isEn = locale === "en";
   const category = String(input.category ?? "other") as SupportReportCategory;
   if (!VALID_SUPPORT_CATEGORIES.has(category)) {
-    return { ok: false, error: "Loại sự cố không hợp lệ." };
+    return {
+      ok: false,
+      error: isEn ? "Invalid issue category." : "Loại sự cố không hợp lệ.",
+    };
   }
 
   const title = String(input.title ?? "").trim();
   if (title.length < 4 || title.length > 150) {
     return {
       ok: false,
-      error: "Tiêu đề báo cáo cần từ 4 đến 150 ký tự.",
+      error: isEn
+        ? "Report title must be between 4 and 150 characters."
+        : "Tiêu đề báo cáo cần từ 4 đến 150 ký tự.",
     };
   }
 
@@ -264,7 +343,9 @@ export function validateSupportReportInput(input: {
   if (description.length < 10 || description.length > 2000) {
     return {
       ok: false,
-      error: "Mô tả chi tiết cần từ 10 đến 2.000 ký tự để Admin dễ kiểm tra.",
+      error: isEn
+        ? "Description must be between 10 and 2,000 characters so our team can investigate."
+        : "Mô tả chi tiết cần từ 10 đến 2.000 ký tự để Admin dễ kiểm tra.",
     };
   }
 
@@ -291,20 +372,24 @@ export const AUTH_PASSWORD_MAX = 128;
 const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
- * Pure Vietnamese form validator for /login (login, signup, forgot-password) so
- * validation messages stay 100% localized instead of relying on browser-locale HTML5 tooltips.
+ * Pure localized form validator for /login (login, signup, forgot-password) so
+ * validation messages stay 100% consistent instead of relying on browser-locale HTML5 tooltips.
  */
-export function validateAuthFormInput(input: {
-  mode: "login" | "signup" | "forgot";
-  fullName?: string;
-  email: string;
-  password?: string;
-}):
+export function validateAuthFormInput(
+  input: {
+    mode: "login" | "signup" | "forgot";
+    fullName?: string;
+    email: string;
+    password?: string;
+  },
+  locale: Locale = "vi"
+):
   | {
       ok: true;
       data: { fullName: string; email: string; password: string };
     }
   | { ok: false; error: string } {
+  const isEn = locale === "en";
   const trimmedName = (input.fullName ?? "").trim();
   const trimmedEmail = input.email.trim();
   const rawPassword = input.password ?? "";
@@ -313,7 +398,9 @@ export function validateAuthFormInput(input: {
     if (!trimmedName) {
       return {
         ok: false,
-        error: "Vui lòng nhập Tên chủ shop / Kế toán.",
+        error: isEn
+          ? "Please enter your Shop Owner / Accountant name."
+          : "Vui lòng nhập Tên chủ shop / Kế toán.",
       };
     }
     if (
@@ -322,7 +409,9 @@ export function validateAuthFormInput(input: {
     ) {
       return {
         ok: false,
-        error: `Tên chủ shop / Kế toán cần từ ${AUTH_FULL_NAME_MIN} đến ${AUTH_FULL_NAME_MAX} ký tự.`,
+        error: isEn
+          ? `Name must be between ${AUTH_FULL_NAME_MIN} and ${AUTH_FULL_NAME_MAX} characters.`
+          : `Tên chủ shop / Kế toán cần từ ${AUTH_FULL_NAME_MIN} đến ${AUTH_FULL_NAME_MAX} ký tự.`,
       };
     }
   }
@@ -330,13 +419,15 @@ export function validateAuthFormInput(input: {
   if (!trimmedEmail) {
     return {
       ok: false,
-      error: "Vui lòng nhập địa chỉ email.",
+      error: isEn ? "Please enter your email address." : "Vui lòng nhập địa chỉ email.",
     };
   }
   if (trimmedEmail.length > 254 || !SIMPLE_EMAIL_REGEX.test(trimmedEmail)) {
     return {
       ok: false,
-      error: "Địa chỉ email không đúng định dạng (VD: ten@gmail.com).",
+      error: isEn
+        ? "Please enter a valid email address (e.g. name@gmail.com)."
+        : "Địa chỉ email không đúng định dạng (VD: ten@gmail.com).",
     };
   }
 
@@ -344,19 +435,23 @@ export function validateAuthFormInput(input: {
     if (!rawPassword) {
       return {
         ok: false,
-        error: "Vui lòng nhập mật khẩu.",
+        error: isEn ? "Please enter your password." : "Vui lòng nhập mật khẩu.",
       };
     }
     if (rawPassword.length < AUTH_PASSWORD_MIN) {
       return {
         ok: false,
-        error: `Mật khẩu cần tối thiểu ${AUTH_PASSWORD_MIN} ký tự.`,
+        error: isEn
+          ? `Password must be at least ${AUTH_PASSWORD_MIN} characters.`
+          : `Mật khẩu cần tối thiểu ${AUTH_PASSWORD_MIN} ký tự.`,
       };
     }
     if (rawPassword.length > AUTH_PASSWORD_MAX) {
       return {
         ok: false,
-        error: `Mật khẩu tối đa ${AUTH_PASSWORD_MAX} ký tự.`,
+        error: isEn
+          ? `Password can be at most ${AUTH_PASSWORD_MAX} characters.`
+          : `Mật khẩu tối đa ${AUTH_PASSWORD_MAX} ký tự.`,
       };
     }
   }

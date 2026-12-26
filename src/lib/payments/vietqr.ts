@@ -3,6 +3,8 @@ import type {
   PaidPlanCode,
   PlanTier,
 } from "@/lib/db/types";
+import { getIntlLocale } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/types";
 
 export const BILLING_CYCLES: readonly BillingCycleMonths[] = [1, 3, 6, 12];
 
@@ -125,6 +127,135 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
   },
 };
 
+export interface PlanFeatureItem {
+  text: string;
+  isHot?: boolean;
+  isNew?: boolean;
+  isExclusive?: boolean;
+}
+
+export interface LocalizedPlanCopy {
+  name: string;
+  tagline: string;
+  features: PlanFeatureItem[];
+}
+
+const LOCALIZED_PLANS_EN: Record<PlanTier, LocalizedPlanCopy> = {
+  free: {
+    name: "Free",
+    tagline: "Quick error detection for new and growing shops",
+    features: [
+      { text: "Reconcile up to 50 orders/run with all 7 Red Flag loss rules" },
+      {
+        text: "Catch delivered orders held unpaid >15 days & check pending payouts",
+        isHot: true,
+      },
+      {
+        text: "7-day Claim Deadline tracker & 1-tap platform claim ticket templates",
+        isNew: true,
+      },
+      {
+        text: "Per-order invoice breakdown & platform-withheld tax summary (Decree 117)",
+      },
+      {
+        text: "Break-even & target-margin pricing calculator to stop hidden losses",
+      },
+      {
+        text: "Manage 1 shop, save 2 sessions • 100% browser-side, raw Excel never stored",
+      },
+    ],
+  },
+  pro: {
+    name: "Seller Pro",
+    tagline: "For active Shopee & TikTok Shop sellers reconciling every month",
+    features: [
+      { text: "Unlimited orders & unlimited Cloud audit history" },
+      {
+        text: "Catch delivered orders held unpaid >15 days (unlimited orders)",
+        isHot: true,
+      },
+      {
+        text: "7/14-day Claim Deadline tracker + bulk claim Excel export",
+        isNew: true,
+      },
+      { text: "Manage up to 5 independent shops (Shopee + TikTok Shop)" },
+      {
+        text: "Merge up to 12 files/run (same shop) & batch-run up to 5 shops at once",
+      },
+      { text: "Save separate SKU COGS & custom Excel column maps per shop" },
+      {
+        text: "Compare 2 periods A ↔ B & track recovered refund ROI from platforms",
+      },
+      { text: "Track claim ticket progress (Submitted / Refunded) per order" },
+      {
+        text: "Export 4-sheet Excel & 21-column accounting ledger ready for tax filing",
+      },
+    ],
+  },
+  agency: {
+    name: "Accountant / Agency",
+    tagline: "For e-commerce accounting services & multi-store operators",
+    features: [
+      { text: "Everything in Pro with unlimited orders & Cloud audit history" },
+      {
+        text: "Catch delivered orders held unpaid >15 days across every store",
+        isHot: true,
+      },
+      {
+        text: "7/14-day Claim Deadline centralized alerts across multiple stores",
+        isNew: true,
+      },
+      {
+        text: "Manage up to 15 independent shops across multiple clients / brands",
+      },
+      {
+        text: "Merge up to 12 files/run (same shop) & batch-run up to 15 shops at once",
+      },
+      {
+        text: "Separate SKU COGS & custom Excel column mappings for all 15 shops",
+      },
+      {
+        text: "Exclusive: Export 3-Sheet Consolidated Multi-Shop Excel (filter by client / month)",
+        isExclusive: true,
+      },
+      {
+        text: "Exclusive: White-label your company / accounting firm name on client Excel exports",
+        isExclusive: true,
+      },
+    ],
+  },
+};
+
+export function getLocalizedPlan(
+  code: PlanTier,
+  locale: Locale = "vi"
+): LocalizedPlanCopy {
+  if (locale === "en") {
+    return LOCALIZED_PLANS_EN[code];
+  }
+  const base = PLANS[code];
+  return {
+    name: base.name,
+    tagline: base.tagline,
+    features: base.features.map((text) => ({
+      text,
+      isHot: text.includes("giam tiền quá 15 ngày"),
+      isNew: text.includes("Đua hạn khiếu nại"),
+      isExclusive: text.startsWith("Độc quyền:"),
+    })),
+  };
+}
+
+export function getCycleLabel(
+  months: BillingCycleMonths,
+  locale: Locale = "vi"
+): string {
+  if (locale === "en") {
+    return months === 1 ? "1 Month" : `${months} Months`;
+  }
+  return `${months} Tháng`;
+}
+
 export interface ActiveProSegment {
   paidAmountVnd: number;
   startsAt: string | null | undefined;
@@ -237,8 +368,10 @@ export function calculateCyclePrice(
   planCode: PaidPlanCode,
   billingMonths: BillingCycleMonths,
   eligibleForFirstMonthPromo: boolean,
-  prorationCtx?: ActiveProProrationContext | null
+  prorationCtx?: ActiveProProrationContext | null,
+  locale: Locale = "vi"
 ): CyclePriceQuote {
+  const isEn = locale === "en";
   const baseMonthlyVnd = PLANS[planCode].priceVnd;
   const originalTotalVnd = baseMonthlyVnd * billingMonths;
 
@@ -250,12 +383,16 @@ export function calculateCyclePrice(
     if (eligibleForFirstMonthPromo) {
       discountPct = FIRST_TIME_ONE_MONTH_DISCOUNT_PCT;
       isFirstMonthPromo = true;
-      promoLabel = `Sale -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% lần đăng ký đầu tiên`;
+      promoLabel = isEn
+        ? `-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% First-Time Welcome Sale`
+        : `Sale -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% lần đăng ký đầu tiên`;
     }
   } else {
     discountPct = MULTI_MONTH_DISCOUNT_PCT[billingMonths];
     isFirstMonthPromo = false;
-    promoLabel = `Tiết kiệm ${discountPct}% gói ${billingMonths} tháng`;
+    promoLabel = isEn
+      ? `Save ${discountPct}% on ${billingMonths}-month cycle`
+      : `Tiết kiệm ${discountPct}% gói ${billingMonths} tháng`;
   }
 
   // Floor discounted totals cleanly to 1.000₫ using pure integer arithmetic (zero IEEE-754 drift)
@@ -540,11 +677,14 @@ export function evaluatePlanExpiry(params: {
   };
 }
 
-export function formatExactDateTimeVn(iso: string | null | undefined): string {
-  if (!iso) return "Không giới hạn";
+export function formatExactDateTimeVn(
+  iso: string | null | undefined,
+  locale: Locale = "vi"
+): string {
+  if (!iso) return locale === "en" ? "Unlimited" : "Không giới hạn";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "N/A";
-  return d.toLocaleString("vi-VN", {
+  return d.toLocaleString(getIntlLocale(locale), {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -555,21 +695,27 @@ export function formatExactDateTimeVn(iso: string | null | undefined): string {
   });
 }
 
-export function formatRemainingDurationVn(ms: number): string {
-  if (ms <= 0) return "Đã hết hạn";
+export function formatRemainingDurationVn(
+  ms: number,
+  locale: Locale = "vi"
+): string {
+  const isEn = locale === "en";
+  if (ms <= 0) return isEn ? "Expired" : "Đã hết hạn";
   const totalMinutes = Math.floor(ms / 60_000);
   const days = Math.floor(totalMinutes / (60 * 24));
   const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
   const minutes = totalMinutes % 60;
 
   if (days > 0) {
-    return `${days} ngày ${hours} giờ`;
+    return isEn ? `${days}d ${hours}h` : `${days} ngày ${hours} giờ`;
   }
   if (hours > 0) {
-    return `${hours} giờ ${minutes} phút`;
+    return isEn ? `${hours}h ${minutes}m` : `${hours} giờ ${minutes} phút`;
   }
-  return `${Math.max(1, minutes)} phút`;
+  return isEn ? `${Math.max(1, minutes)}m` : `${Math.max(1, minutes)} phút`;
 }
+
+export const formatRemainingTime = formatRemainingDurationVn;
 
 /**
  * Infers the human-readable billing cycle duration (e.g. "12 tháng", "24 tháng",
@@ -578,37 +724,51 @@ export function formatRemainingDurationVn(ms: number): string {
  */
 export function inferPlanCycleInfo(
   startedAt: string | null | undefined,
-  expiresAt: string | null | undefined
+  expiresAt: string | null | undefined,
+  locale: Locale = "vi"
 ): { months: number | null; extraDays?: number; label: string } {
+  const isEn = locale === "en";
   if (!expiresAt) {
-    return { months: null, label: "Không thời hạn" };
+    return { months: null, label: isEn ? "Lifetime" : "Không thời hạn" };
   }
   const end = new Date(expiresAt);
   if (Number.isNaN(end.getTime())) {
-    return { months: null, label: "Không xác định" };
+    return { months: null, label: isEn ? "Unknown" : "Không xác định" };
   }
   if (!startedAt) {
-    return { months: null, label: "Có thời hạn" };
+    return { months: null, label: isEn ? "Fixed-term" : "Có thời hạn" };
   }
   const start = new Date(startedAt);
   if (Number.isNaN(start.getTime())) {
-    return { months: null, label: "Có thời hạn" };
+    return { months: null, label: isEn ? "Fixed-term" : "Có thời hạn" };
   }
 
   const diffMs = end.getTime() - start.getTime();
   if (diffMs <= 0) {
-    return { months: null, label: "Đã hết hạn" };
+    return { months: null, label: isEn ? "Expired" : "Đã hết hạn" };
   }
 
   // Short QA windows (< 48 hours)
   const diffMinutes = Math.round(diffMs / 60_000);
   if (diffMinutes < 90) {
-    return { months: null, label: `${Math.max(1, diffMinutes)} phút (QA)` };
+    const m = Math.max(1, diffMinutes);
+    return {
+      months: null,
+      label: isEn ? `${m} min (QA)` : `${m} phút (QA)`,
+    };
   }
   const diffHours = Math.round(diffMs / 3_600_000);
   if (diffHours < 48) {
-    return { months: null, label: `${diffHours} giờ (QA)` };
+    return {
+      months: null,
+      label: isEn ? `${diffHours}h (QA)` : `${diffHours} giờ (QA)`,
+    };
   }
+
+  const formatMonths = (m: number) =>
+    isEn ? (m === 1 ? "1 month" : `${m} months`) : `${m} tháng`;
+  const formatDays = (d: number) =>
+    isEn ? (d === 1 ? "1 day" : `${d} days`) : `${d} ngày`;
 
   const rawApproxMonths =
     (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
@@ -626,7 +786,7 @@ export function inferPlanCycleInfo(
       return {
         months: roundedMonths,
         extraDays: 0,
-        label: `${roundedMonths} tháng`,
+        label: formatMonths(roundedMonths),
       };
     }
   }
@@ -650,18 +810,22 @@ export function inferPlanCycleInfo(
     (end.getTime() - baseTarget.getTime()) / 86_400_000
   );
   if (extraDays === 0) {
-    return { months: baseMonths, extraDays: 0, label: `${baseMonths} tháng` };
+    return {
+      months: baseMonths,
+      extraDays: 0,
+      label: formatMonths(baseMonths),
+    };
   }
   if (extraDays >= 1 && extraDays <= 27) {
     return {
       months: baseMonths,
       extraDays,
-      label: `${baseMonths} tháng + ${extraDays} ngày`,
+      label: `${formatMonths(baseMonths)} + ${formatDays(extraDays)}`,
     };
   }
 
   const totalDays = Math.max(1, Math.round(diffMs / 86_400_000));
-  return { months: null, label: `${totalDays} ngày` };
+  return { months: null, label: formatDays(totalDays) };
 }
 
 /**

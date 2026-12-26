@@ -1,3 +1,5 @@
+import type { Locale } from "@/lib/i18n/types";
+
 export type AccountAuthStatus =
   | "not_found"
   | "banned"
@@ -115,12 +117,15 @@ export function classifyAccountAuthState(input: {
 
 export function getAccountGuidance(
   status: AccountAuthStatus,
-  intent: "signup" | "login_failed"
+  intent: "signup" | "login_failed",
+  locale: Locale = "vi"
 ): AccountGuidance | null {
+  const isEn = locale === "en";
   if (status === "banned") {
     return {
-      message:
-        "Tài khoản gắn với email này đang bị khóa. Vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
+      message: isEn
+        ? "The account associated with this email has been suspended. Please contact support for assistance."
+        : "Tài khoản gắn với email này đang bị khóa. Vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
       suggestedAction: "none",
     };
   }
@@ -129,26 +134,30 @@ export function getAccountGuidance(
     switch (status) {
       case "exists_google_only":
         return {
-          message:
-            "Gmail này đã tồn tại và đang liên kết với Google. Bạn không cần đăng ký lại — hãy bấm Đăng nhập nhanh với Google để vào ngay, hoặc chọn Quên mật khẩu? nếu muốn tạo thêm mật khẩu đăng nhập riêng.",
+          message: isEn
+            ? "This Gmail account already exists and is linked with Google. No need to sign up again — click Quick Sign in with Google, or use Forgot Password to set a separate password."
+            : "Gmail này đã tồn tại và đang liên kết với Google. Bạn không cần đăng ký lại — hãy bấm Đăng nhập nhanh với Google để vào ngay, hoặc chọn Quên mật khẩu? nếu muốn tạo thêm mật khẩu đăng nhập riêng.",
           suggestedAction: "google_signin",
         };
       case "exists_linked_both":
         return {
-          message:
-            "Email này đã tồn tại trên hệ thống (đã liên kết cả mật khẩu và Google). Vui lòng chuyển sang tab Đăng nhập bằng Google hoặc mật khẩu của bạn.",
+          message: isEn
+            ? "This email already exists on SoiSàn (linked with both password and Google). Please switch to the Sign In tab."
+            : "Email này đã tồn tại trên hệ thống (đã liên kết cả mật khẩu và Google). Vui lòng chuyển sang tab Đăng nhập bằng Google hoặc mật khẩu của bạn.",
           suggestedAction: "switch_login",
         };
       case "exists_email_verified":
         return {
-          message:
-            "Email này đã được đăng ký tài khoản trên SoiSàn. Vui lòng chuyển sang tab Đăng nhập (hoặc chọn Quên mật khẩu nếu bạn không nhớ mật khẩu).",
+          message: isEn
+            ? "This email is already registered on SoiSàn. Please switch to the Sign In tab (or use Forgot Password if you don't remember your password)."
+            : "Email này đã được đăng ký tài khoản trên SoiSàn. Vui lòng chuyển sang tab Đăng nhập (hoặc chọn Quên mật khẩu nếu bạn không nhớ mật khẩu).",
           suggestedAction: "switch_login",
         };
       case "exists_email_unverified":
         return {
-          message:
-            "Email này đã được đăng ký trước đó nhưng CHƯA xác minh hộp thư. Vui lòng kiểm tra Gmail (cả mục Spam) hoặc bấm nút Gửi lại email xác minh ngay bên dưới.",
+          message: isEn
+            ? "This email was registered earlier but has NOT been verified yet. Please check your Gmail inbox (including Spam) or click Resend Verification Email below."
+            : "Email này đã được đăng ký trước đó nhưng CHƯA xác minh hộp thư. Vui lòng kiểm tra Gmail (cả mục Spam) hoặc bấm nút Gửi lại email xác minh ngay bên dưới.",
           suggestedAction: "resend_verification",
         };
       case "not_found":
@@ -161,28 +170,32 @@ export function getAccountGuidance(
   switch (status) {
     case "exists_google_only":
       return {
-        message:
-          "Gmail này được tạo bằng Google và chưa đặt mật khẩu riêng. Hãy bấm Đăng nhập nhanh với Google ở trên, hoặc chọn Quên mật khẩu? để thiết lập thêm mật khẩu.",
+        message: isEn
+          ? "This Gmail account was created via Google and does not have a password yet. Click Quick Sign in with Google above, or choose Forgot Password to set one."
+          : "Gmail này được tạo bằng Google và chưa đặt mật khẩu riêng. Hãy bấm Đăng nhập nhanh với Google ở trên, hoặc chọn Quên mật khẩu? để thiết lập thêm mật khẩu.",
         suggestedAction: "google_signin",
       };
     case "exists_email_unverified":
       return {
-        message:
-          "Tài khoản này chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) hoặc bấm Gửi lại email xác minh bên dưới.",
+        message: isEn
+          ? "This account's email is not verified yet! Please check your Gmail inbox (including Spam) or click Resend Verification Email below."
+          : "Tài khoản này chưa xác minh email! Vui lòng mở hộp thư Gmail (kiểm tra cả mục Spam) hoặc bấm Gửi lại email xác minh bên dưới.",
         suggestedAction: "resend_verification",
       };
     case "exists_email_verified":
     case "exists_linked_both":
       return {
-        message:
-          "Mật khẩu không chính xác. Vui lòng kiểm tra lại hoặc bấm Quên mật khẩu? để đặt lại mật khẩu mới.",
+        message: isEn
+          ? "Incorrect password. Please double-check or click Forgot Password to reset it."
+          : "Mật khẩu không chính xác. Vui lòng kiểm tra lại hoặc bấm Quên mật khẩu? để đặt lại mật khẩu mới.",
         suggestedAction: "forgot_password",
       };
     case "not_found":
     default:
       return {
-        message:
-          "Email hoặc mật khẩu không chính xác (hoặc tài khoản chưa được đăng ký).",
+        message: isEn
+          ? "Incorrect email or password (or this account has not been registered yet)."
+          : "Email hoặc mật khẩu không chính xác (hoặc tài khoản chưa được đăng ký).",
         suggestedAction: "none",
       };
   }

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CheckCircle2, LogOut, LayoutDashboard, Loader2 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { useLocale } from "@/components/LocaleProvider";
 import { signOutUser } from "@/lib/db/audit-service";
 
 export function AuthNoticeClient({
@@ -12,6 +13,8 @@ export function AuthNoticeClient({
   targetEmail: string;
   currentEmail: string;
 }) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [busyAction, setBusyAction] = useState<"switch" | "stay" | null>(null);
 
   const handleSwitchAccount = async () => {
@@ -54,19 +57,40 @@ export function AuthNoticeClient({
           </div>
 
           <h1 className="text-lg font-extrabold text-slate-900">
-            Xác thực email thành công!
+            {isEn ? "Email Verified Successfully!" : "Xác thực email thành công!"}
           </h1>
 
           <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
-            Tài khoản{" "}
-            <strong className="text-slate-900">{targetEmail || "mới"}</strong> đã
-            được xác thực email hoàn tất và sẵn sàng đăng nhập.
+            {isEn ? (
+              <>
+                Account{" "}
+                <strong className="text-slate-900">{targetEmail || "new"}</strong>{" "}
+                has completed email verification and is ready to sign in.
+              </>
+            ) : (
+              <>
+                Tài khoản{" "}
+                <strong className="text-slate-900">{targetEmail || "mới"}</strong> đã
+                được xác thực email hoàn tất và sẵn sàng đăng nhập.
+              </>
+            )}
           </p>
 
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-[11px] leading-relaxed text-slate-600">
-            Trình duyệt hiện vẫn đang giữ an toàn phiên đăng nhập của{" "}
-            <strong className="text-slate-900">{currentEmail}</strong> để không
-            làm gián đoạn công việc ở các tab khác. Bạn muốn tiếp tục thế nào?
+            {isEn ? (
+              <>
+                Your browser is still keeping{" "}
+                <strong className="text-slate-900">{currentEmail}</strong> signed
+                in so work in other tabs is not interrupted. How would you like
+                to continue?
+              </>
+            ) : (
+              <>
+                Trình duyệt hiện vẫn đang giữ an toàn phiên đăng nhập của{" "}
+                <strong className="text-slate-900">{currentEmail}</strong> để không
+                làm gián đoạn công việc ở các tab khác. Bạn muốn tiếp tục thế nào?
+              </>
+            )}
           </div>
 
           <div className="mt-6 flex flex-col gap-2.5">
@@ -82,8 +106,9 @@ export function AuthNoticeClient({
                 <LogOut className="h-4 w-4" />
               )}
               <span>
-                Đăng xuất {currentEmail} để đăng nhập{" "}
-                {targetEmail || "tài khoản mới"}
+                {isEn
+                  ? `Sign out ${currentEmail} & sign in as ${targetEmail || "new account"}`
+                  : `Đăng xuất ${currentEmail} để đăng nhập ${targetEmail || "tài khoản mới"}`}
               </span>
             </button>
 
@@ -98,7 +123,11 @@ export function AuthNoticeClient({
               ) : (
                 <LayoutDashboard className="h-4 w-4" />
               )}
-              <span>Tiếp tục dùng tài khoản {currentEmail}</span>
+              <span>
+                {isEn
+                  ? `Continue using ${currentEmail}`
+                  : `Tiếp tục dùng tài khoản ${currentEmail}`}
+              </span>
             </button>
           </div>
         </div>

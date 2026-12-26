@@ -3,6 +3,7 @@
 import React from "react";
 import { Loader2 } from "lucide-react";
 import { getGoogleButtonLabel } from "@/lib/auth/google-gsi";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function GoogleLogoSvg() {
   return (
@@ -46,7 +47,8 @@ export function GoogleSignInButton({
   loading,
   onClick,
 }: GoogleSignInButtonProps) {
-  const label = getGoogleButtonLabel(mode);
+  const { locale } = useLocale();
+  const label = getGoogleButtonLabel(mode, locale);
 
   return (
     <button
@@ -60,7 +62,13 @@ export function GoogleSignInButton({
       ) : (
         <GoogleLogoSvg />
       )}
-      <span>{loading ? "Đang chuyển sang Google..." : label}</span>
+      <span>
+        {loading
+          ? locale === "en"
+            ? "Redirecting to Google..."
+            : "Đang chuyển sang Google..."
+          : label}
+      </span>
     </button>
   );
 }
