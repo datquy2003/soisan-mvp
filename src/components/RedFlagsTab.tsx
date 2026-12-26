@@ -14,6 +14,7 @@ import {
   Eye,
   FileSpreadsheet,
   ListChecks,
+  AlarmClock,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
@@ -21,6 +22,14 @@ import {
   exportBulkClaimExcel,
   selectClaimableOrders,
 } from "@/lib/reconcile/bulk-claim";
+import {
+  CLAIM_WINDOW_OPTIONS,
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  formatIsoDateVi,
+  getClaimOrderKey,
+  summarizeClaimDeadlines,
+  type ClaimWindowDays,
+} from "@/lib/reconcile/claim-deadline";
 import {
   generateClaimTicket,
   generateOverdueUnsettledTicket,
@@ -47,9 +56,10 @@ interface RedFlagsTabProps {
   ticketStatusByOrderId?: Record<string, TicketStatus>;
   canTrackTicketStatus?: boolean;
   onUpdateTicketStatus?: (orderId: string, status: TicketStatus) => void;
+  initialDeadlineFilter?: boolean;
 }
 
-type FilterKey = FlagCode | "ALL" | "ADJUSTMENTS";
+type FilterKey = FlagCode | "ALL" | "ADJUSTMENTS" | "DEADLINE_SOON";
 
 const FILTER_OPTIONS: { code: FlagCode | "ALL"; label: string }[] = [
   { code: "ALL", label: "Tất cả cờ đỏ" },
@@ -77,19 +87,32 @@ export function RedFlagsTab({
   ticketStatusByOrderId,
   canTrackTicketStatus = true,
   onUpdateTicketStatus,
+  initialDeadlineFilter = false,
 }: RedFlagsTabProps) {
-  const [selectedFilter, setSelectedFilter] = useState<FilterKey>("ALL");
+  const [selectedFilter, setSelectedFilter] = useState<FilterKey>(() =>
+    initialDeadlineFilter ? "DEADLINE_SOON" : "ALL"
+  );
+  const [claimWindowDays, setClaimWindowDays] = useState<ClaimWindowDays>(
+    DEFAULT_CLAIM_WINDOW_DAYS
+  );
   const [page, setPage] = useState(1);
   const [overduePage, setOverduePage] = useState(1);
   const [copied, setCopied] = useState(false);
   const [copiedIds, setCopiedIds] = useState(false);
+  const [copiedDeadlineTicket, setCopiedDeadlineTicket] = useState(false);
   const [exportingClaim, setExportingClaim] = useState(false);
   const [onlyOpenTickets, setOnlyOpenTickets] = useState(true);
   const [copiedOverdue, setCopiedOverdue] = useState(false);
 
   useEffect(() => {
+    if (initialDeadlineFilter) {
+      setSelectedFilter("DEADLINE_SOON");
+    }
+  }, [initialDeadlineFilter]);
+
+  useEffect(() => {
     setPage(1);
-  }, [selectedFilter, flaggedOrders, adjustmentOrders]);
+  }, [selectedFilter, claimWindowDays, flaggedOrders, adjustmentOrders]);
 
   const hasTicketTracking = Boolean(ticketStatusByOrderId);
   const overdueOrders = unsettledResult?.overdueOrders ?? [];
@@ -114,13 +137,40 @@ export function RedFlagsTab({
     return counts;
   }, [flaggedOrders]);
 
+  const deadlineSummary = useMemo(
+    () =>
+      summarizeClaimDeadlines(flaggedOrders, {
+        ticketStatusByOrderId,
+        windowDays: claimWindowDays,
+      }),
+    [flaggedOrders, ticketStatusByOrderId, claimWindowDays]
+  );
+
+  // If pre-selected DEADLINE_SOON has 0 active orders (e.g. user resolved them all), fall back cleanly to ALL
+  useEffect(() => {
+    if (
+      selectedFilter === "DEADLINE_SOON" &&
+      deadlineSummary.activeDeadlineOrders.length === 0
+    ) {
+      setSelectedFilter("ALL");
+    }
+  }, [selectedFilter, deadlineSummary.activeDeadlineOrders.length]);
+
   const visibleOrders = useMemo(() => {
     if (selectedFilter === "ADJUSTMENTS") return adjustmentOrders;
+    if (selectedFilter === "DEADLINE_SOON") {
+      return deadlineSummary.activeDeadlineOrders;
+    }
     if (selectedFilter === "ALL") return flaggedOrders;
     return flaggedOrders.filter((o) =>
       o.flags.some((f) => f.code === selectedFilter)
     );
-  }, [flaggedOrders, adjustmentOrders, selectedFilter]);
+  }, [
+    flaggedOrders,
+    adjustmentOrders,
+    selectedFilter,
+    deadlineSummary.activeDeadlineOrders,
+  ]);
 
   const pagedOrders = useMemo(() => {
     const start = (page - 1) * FLAGS_PAGE_SIZE;
@@ -144,25 +194,38 @@ export function RedFlagsTab({
   }, [flaggedOrders, ticketStatusByOrderId]);
 
   const activeFlagFilter =
-    selectedFilter === "ALL" || selectedFilter === "ADJUSTMENTS"
+    selectedFilter === "ALL" ||
+    selectedFilter === "ADJUSTMENTS" ||
+    selectedFilter === "DEADLINE_SOON"
       ? undefined
       : selectedFilter;
 
-  const claimOrders = useMemo(
-    () =>
-      selectClaimableOrders({
-        flaggedOrders,
-        filterCode: activeFlagFilter,
-        ticketStatusByOrderId,
-        onlyOpenTickets: hasTicketTracking && onlyOpenTickets,
-      }),
-    [
+  const claimOrders = useMemo(() => {
+    if (selectedFilter === "DEADLINE_SOON") {
+      return deadlineSummary.activeDeadlineOrders;
+    }
+    return selectClaimableOrders({
       flaggedOrders,
-      activeFlagFilter,
+      filterCode: activeFlagFilter,
       ticketStatusByOrderId,
-      hasTicketTracking,
-      onlyOpenTickets,
-    ]
+      onlyOpenTickets: hasTicketTracking && onlyOpenTickets,
+    });
+  }, [
+    selectedFilter,
+    deadlineSummary.activeDeadlineOrders,
+    flaggedOrders,
+    activeFlagFilter,
+    ticketStatusByOrderId,
+    hasTicketTracking,
+    onlyOpenTickets,
+  ]);
+
+  const deadlineTicket = useMemo(
+    () =>
+      deadlineSummary.activeDeadlineOrders.length > 0
+        ? generateClaimTicket(platform, deadlineSummary.activeDeadlineOrders)
+        : null,
+    [platform, deadlineSummary.activeDeadlineOrders]
   );
 
   const ticket = useMemo(
@@ -352,10 +415,167 @@ export function RedFlagsTab({
         </div>
       )}
 
+      {/* Claim Deadline Tracker ("Đua hạn 7 ngày / 14 ngày") */}
+      {(deadlineSummary.activeDeadlineOrders.length > 0 ||
+        deadlineSummary.expiredOrders.length > 0) && (
+        <div
+          className={`rounded-2xl border p-4 shadow-xs sm:p-5 ${
+            deadlineSummary.urgentOrders.length > 0
+              ? "border-rose-300 bg-rose-50/70"
+              : deadlineSummary.activeDeadlineOrders.length > 0
+                ? "border-amber-300 bg-amber-50/70"
+                : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlarmClock
+                className={`mt-0.5 h-5 w-5 shrink-0 ${
+                  deadlineSummary.urgentOrders.length > 0
+                    ? "text-rose-600"
+                    : deadlineSummary.activeDeadlineOrders.length > 0
+                      ? "text-amber-700"
+                      : "text-slate-500"
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    {deadlineSummary.activeDeadlineOrders.length > 0
+                      ? `Đua hạn khiếu nại (${claimWindowDays} ngày): Có ${deadlineSummary.activeDeadlineOrders.length} đơn cần gửi sớm`
+                      : `Hạn khiếu nại (${claimWindowDays} ngày): ${deadlineSummary.expiredOrders.length} đơn cờ đỏ đã quá mốc ${claimWindowDays} ngày`}
+                  </h3>
+                  {deadlineSummary.urgentOrders.length > 0 && (
+                    <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                      Khẩn ≤2 ngày: {deadlineSummary.urgentOrders.length} đơn
+                    </span>
+                  )}
+                  {deadlineSummary.activeDeadlineOrders.length > 0 && (
+                    <span className="rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 tabular-nums">
+                      Ước tính {formatVnd(deadlineSummary.activeAmount)}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                  {deadlineSummary.activeDeadlineOrders.length > 0 ? (
+                    <>
+                      Tính theo mốc <strong>Ngày quyết toán</strong> (tự ẩn đơn đã gửi Ticket / đã hoàn tiền).{" "}
+                      {deadlineSummary.nearestDaysRemaining === 0
+                        ? "Có đơn hết hạn ngay hôm nay — nên copy mẫu Ticket gửi sàn liền!"
+                        : `Đơn gấp nhất còn ${deadlineSummary.nearestDaysRemaining} ngày trước khi sàn đóng cổng khiếu nại.`}
+                    </>
+                  ) : (
+                    <>
+                      Toàn bộ đơn có thể khiếu nại trong kỳ này đã qua mốc {claimWindowDays} ngày từ ngày quyết toán. Bạn có thể đổi sang mốc 14 ngày hoặc vẫn gửi Ticket kiểm tra với sàn.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* 7-day / 14-day window toggle */}
+              <div
+                role="group"
+                aria-label="Chọn khung hạn khiếu nại"
+                className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5"
+              >
+                {CLAIM_WINDOW_OPTIONS.map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setClaimWindowDays(days)}
+                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                      claimWindowDays === days
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {days} ngày
+                  </button>
+                ))}
+              </div>
+
+              {deadlineSummary.activeDeadlineOrders.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedFilter((prev) =>
+                        prev === "DEADLINE_SOON" ? "ALL" : "DEADLINE_SOON"
+                      )
+                    }
+                    className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      selectedFilter === "DEADLINE_SOON"
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                    }`}
+                  >
+                    <AlarmClock className="h-3.5 w-3.5" />
+                    {selectedFilter === "DEADLINE_SOON"
+                      ? "Đang lọc đơn sắp hết hạn"
+                      : `Lọc đơn sắp hết hạn (${deadlineSummary.activeDeadlineOrders.length})`}
+                  </button>
+
+                  {deadlineTicket && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyToClipboard(
+                          `${deadlineTicket.title}\n\n${deadlineTicket.body}`,
+                          setCopiedDeadlineTicket
+                        )
+                      }
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-rose-700"
+                    >
+                      {copiedDeadlineTicket ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Đã Copy Ticket khẩn!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy Ticket khẩn cấp
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Filter Pills */}
       {(flaggedOrders.length > 0 || adjustmentOrders.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
+            {deadlineSummary.activeDeadlineOrders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedFilter("DEADLINE_SOON")}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition sm:min-h-0 ${
+                  selectedFilter === "DEADLINE_SOON"
+                    ? "border-rose-700 bg-rose-600 text-white"
+                    : "border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
+                }`}
+              >
+                <AlarmClock className="h-3.5 w-3.5" />
+                <span>Sắp hết hạn (≤{claimWindowDays} ngày)</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+                    selectedFilter === "DEADLINE_SOON"
+                      ? "bg-white/20 text-white"
+                      : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {deadlineSummary.activeDeadlineOrders.length}
+                </span>
+              </button>
+            )}
+
             {FILTER_OPTIONS.map((opt) => {
               const count = flagCountsByCode[opt.code] ?? 0;
 
@@ -458,6 +678,9 @@ export function RedFlagsTab({
                 {pagedOrders.map((order, idx) => {
                   const status: TicketStatus =
                     ticketStatusByOrderId?.[order.orderId] ?? "open";
+                  const deadlineInfo = deadlineSummary.deadlineByOrderKey.get(
+                    getClaimOrderKey(order)
+                  );
                   return (
                     <tr
                       key={`${order.orderId}::${order.skuCode}::${(page - 1) * FLAGS_PAGE_SIZE + idx}`}
@@ -477,6 +700,23 @@ export function RedFlagsTab({
                         <div className="mt-0.5 font-sans text-[11px] font-normal text-slate-400">
                           {order.settlementDate || order.orderDate || "N/A"}
                         </div>
+                        {deadlineInfo && (
+                          <div className="mt-1">
+                            <span
+                              title={`Hạn dự kiến (${deadlineInfo.windowDays} ngày từ ${deadlineInfo.anchorLabel}): ${formatIsoDateVi(deadlineInfo.deadlineDate)}`}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-sans text-[11px] font-bold ${
+                                deadlineInfo.tier === "urgent"
+                                  ? "bg-rose-600 text-white"
+                                  : deadlineInfo.tier === "soon"
+                                    ? "border border-amber-300 bg-amber-100 text-amber-900"
+                                    : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              <AlarmClock className="h-3 w-3 shrink-0" />
+                              {deadlineInfo.shortLabel}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <div className="font-semibold text-slate-800">
@@ -617,7 +857,7 @@ export function RedFlagsTab({
                   <strong className="text-rose-600">
                     {formatVnd(ticket.totalClaimAmount)}
                   </strong>
-                  ). Nhớ gửi trong vòng 15–30 ngày kể từ ngày quyết toán!
+                  ). Nên gửi sớm trong vòng <strong>{claimWindowDays} ngày</strong> kể từ ngày quyết toán để tránh sàn đóng cổng khiếu nại!
                 </p>
                 {hasTicketTracking && (
                   <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
@@ -668,7 +908,8 @@ export function RedFlagsTab({
                   void exportBulkClaimExcel(
                     claimOrders,
                     platform,
-                    ticketStatusByOrderId
+                    ticketStatusByOrderId,
+                    claimWindowDays
                   ).finally(() => setExportingClaim(false));
                 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"

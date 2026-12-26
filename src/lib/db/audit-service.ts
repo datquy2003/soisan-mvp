@@ -7,6 +7,12 @@ import {
   FRESH_AUTH_COOKIE_NAME,
 } from "@/lib/auth/session-lifecycle";
 import { extractAuthProviders } from "@/lib/auth/account-status";
+import {
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  summarizeDashboardClaimAlerts,
+  type DashboardClaimDeadlineAlerts,
+  type DashboardDeadlineOrderRow,
+} from "@/lib/reconcile/claim-deadline";
 import type {
   AuditSessionRecord,
   BillingCycleMonths,
@@ -146,6 +152,8 @@ let adminReportsCache: CacheEntry<AdminReportsSnapshot> | null = null;
 let myReportsCache: CacheEntry<SupportReportRecord[]> | null = null;
 let supportUnreadCache: CacheEntry<UnreadSupportSummary> | null = null;
 let recoveredStatsCache: CacheEntry<RecoveredTicketStats> | null = null;
+let dashboardClaimAlertsCache: CacheEntry<DashboardClaimDeadlineAlerts> | null =
+  null;
 const shopSessionsCache = new Map<string, CacheEntry<AuditSessionRecord[]>>();
 const shopSkuRowsCache = new Map<string, CacheEntry<ShopSkuCostRow[]>>();
 const shopSkuMapCache = new Map<string, CacheEntry<Record<string, number>>>();
@@ -185,6 +193,7 @@ export function invalidateAllClientCaches(): void {
   myReportsCache = null;
   supportUnreadCache = null;
   recoveredStatsCache = null;
+  dashboardClaimAlertsCache = null;
   shopSessionsCache.clear();
   shopSkuRowsCache.clear();
   shopSkuMapCache.clear();
@@ -214,6 +223,19 @@ function seedGuestCaches(): void {
   sessionsCache = { value: [], fetchedAt: now };
   recoveredStatsCache = {
     value: { totalAmount: 0, totalCount: 0, bySessionId: {} },
+    fetchedAt: now,
+  };
+  dashboardClaimAlertsCache = {
+    value: {
+      windowDays: DEFAULT_CLAIM_WINDOW_DAYS,
+      totalUrgentCount: 0,
+      totalSoonCount: 0,
+      totalActiveCount: 0,
+      totalActiveAmount: 0,
+      nearestDaysRemaining: null,
+      bySession: [],
+      bySessionId: {},
+    },
     fetchedAt: now,
   };
 }
@@ -1777,6 +1799,7 @@ export async function saveAuditSession(params: {
   if (shopId) {
     shopSessionsCache.delete(shopId);
   }
+  dashboardClaimAlertsCache = null;
 
   return createdRecord;
 }
@@ -1875,6 +1898,7 @@ export async function deleteAuditSessions(
     safeWriteJson(LOCAL_SESSIONS_KEY, next);
     sessionsCache = { value: next, fetchedAt: Date.now() };
     recoveredStatsCache = null;
+    dashboardClaimAlertsCache = null;
     for (const id of uniqueIds) {
       sessionDetailCache.delete(id);
       if (typeof window !== "undefined") {
@@ -1908,6 +1932,7 @@ export async function deleteAuditSessions(
     sessionDetailCache.delete(id);
   }
   recoveredStatsCache = null;
+  dashboardClaimAlertsCache = null;
 }
 
 function syncRenamedSessionAcrossCaches(
@@ -2078,6 +2103,135 @@ export async function fetchRecoveredTicketStats(opts?: {
   });
 }
 
+export function peekCachedDashboardClaimAlerts(): DashboardClaimDeadlineAlerts | null {
+  return dashboardClaimAlertsCache?.value ?? null;
+}
+
+/**
+ * Single lightweight query across open flagged orders to power the
+ * Dashboard 7-day Claim Deadline ("Đua hạn 7 ngày") alert banner.
+ */
+export async function fetchDashboardClaimDeadlineAlerts(opts?: {
+  forceRefresh?: boolean;
+  windowDays?: number;
+}): Promise<DashboardClaimDeadlineAlerts> {
+  const windowDays = opts?.windowDays ?? DEFAULT_CLAIM_WINDOW_DAYS;
+  const empty: DashboardClaimDeadlineAlerts = {
+    windowDays,
+    totalUrgentCount: 0,
+    totalSoonCount: 0,
+    totalActiveCount: 0,
+    totalActiveAmount: 0,
+    nearestDaysRemaining: null,
+    bySession: [],
+    bySessionId: {},
+  };
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const localSessions = safeReadJson<AuditSessionRecord[]>(
+      LOCAL_SESSIONS_KEY,
+      []
+    );
+    const rows: DashboardDeadlineOrderRow[] = [];
+    for (const s of localSessions) {
+      const orders = safeReadJson<SavedOrderRecord[]>(
+        `${LOCAL_ORDERS_PREFIX}${s.id}`,
+        []
+      );
+      for (const o of orders) {
+        if (o.ticketStatus !== "open" || (Number(o.estimatedLeakAmount) || 0) <= 0) {
+          continue;
+        }
+        rows.push({
+          sessionId: s.id,
+          orderId: o.orderId,
+          orderDate: o.orderDate,
+          completedDate: o.completedDate,
+          settlementDate: o.settlementDate,
+          flags: o.flags,
+          estimatedLeakAmount: Number(o.estimatedLeakAmount) || 0,
+          ticketStatus: o.ticketStatus,
+        });
+      }
+    }
+    const res = summarizeDashboardClaimAlerts(rows, { windowDays });
+    dashboardClaimAlertsCache = { value: res, fetchedAt: Date.now() };
+    return res;
+  }
+
+  const tabStatus = await ensureActiveTabSession();
+  if (tabStatus === "guest" || tabStatus === "expired") {
+    seedGuestCaches();
+    return empty;
+  }
+
+  if (
+    !opts?.forceRefresh &&
+    dashboardClaimAlertsCache &&
+    dashboardClaimAlertsCache.value.windowDays === windowDays &&
+    isFresh(dashboardClaimAlertsCache)
+  ) {
+    return dashboardClaimAlertsCache.value;
+  }
+
+  return dedupeRequest(`fetchDashboardClaimDeadlineAlerts:${windowDays}`, async () => {
+    const primary = await fetchAllSupabasePages((from, to) =>
+      supabase
+        .from("reconciled_orders")
+        .select(
+          "session_id, order_id, order_date, completed_date, settlement_date, flags, estimated_leak_amount, ticket_status"
+        )
+        .eq("ticket_status", "open")
+        .gt("estimated_leak_amount", 0)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+
+    let rowsRaw: Record<string, unknown>[] = primary.data as Record<
+      string,
+      unknown
+    >[];
+    let err = primary.error;
+
+    if (err && /completed_date/i.test(err.message ?? "")) {
+      const retry = await fetchAllSupabasePages((from, to) =>
+        supabase
+          .from("reconciled_orders")
+          .select(
+            "session_id, order_id, order_date, settlement_date, flags, estimated_leak_amount, ticket_status"
+          )
+          .eq("ticket_status", "open")
+          .gt("estimated_leak_amount", 0)
+          .order("id", { ascending: true })
+          .range(from, to)
+      );
+      rowsRaw = retry.data as Record<string, unknown>[];
+      err = retry.error;
+    }
+
+    if (err) {
+      return dashboardClaimAlertsCache?.value ?? empty;
+    }
+
+    const mapped: DashboardDeadlineOrderRow[] = rowsRaw.map((row) => ({
+      sessionId: String(row.session_id ?? ""),
+      orderId: String(row.order_id ?? ""),
+      orderDate: (row.order_date as string | null | undefined) ?? null,
+      completedDate: (row.completed_date as string | null | undefined) ?? null,
+      settlementDate: (row.settlement_date as string | null | undefined) ?? null,
+      flags: Array.isArray(row.flags) ? (row.flags as { code: string }[]) : [],
+      estimatedLeakAmount: Number(row.estimated_leak_amount ?? 0),
+      ticketStatus:
+        (row.ticket_status as TicketStatus | undefined) ?? "open",
+    }));
+
+    const res = summarizeDashboardClaimAlerts(mapped, { windowDays });
+    dashboardClaimAlertsCache = { value: res, fetchedAt: Date.now() };
+    return res;
+  });
+}
+
 export async function getAuditSessionDetail(
   sessionId: string,
   opts?: { forceRefresh?: boolean }
@@ -2198,6 +2352,7 @@ export async function updateOrderTicketStatus(
     );
     safeWriteJson(`${LOCAL_ORDERS_PREFIX}${sessionId}`, updated);
     recoveredStatsCache = null;
+    dashboardClaimAlertsCache = null;
     return;
   }
 
@@ -2212,6 +2367,7 @@ export async function updateOrderTicketStatus(
   }
 
   recoveredStatsCache = null;
+  dashboardClaimAlertsCache = null;
   const cached = sessionDetailCache.get(sessionId);
   if (cached) {
     sessionDetailCache.set(sessionId, {

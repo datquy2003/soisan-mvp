@@ -120,7 +120,9 @@ describe("bulk-claim helpers", () => {
 
     expect(rows).toHaveLength(3);
     expect(rows[0]["Mã đơn hàng"]).toBe("TT-1");
+    expect(rows[0]["Hạn khiếu nại"]).toContain("22/11/2026");
     expect(rows[0]["Trạng thái Ticket"]).toBe("Chưa gửi Ticket");
+    expect(rows[1]["Hạn khiếu nại"]).toBe("Đã xử lý");
     expect(rows[1]["Trạng thái Ticket"]).toBe("Đã gửi sàn");
     expect(rows[2].STT).toBe("TỔNG");
     expect(rows[2]["Ước tính lệch / Cần đòi"]).toBe(100_000);

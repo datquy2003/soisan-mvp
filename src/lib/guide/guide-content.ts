@@ -275,7 +275,8 @@ export const REPORT_TABS_GUIDE: ReportTabGuideItem[] = [
     goal: "Gom nhanh toàn bộ đơn thất thoát để khiếu nại sàn thu hồi tiền.",
     highlights: [
       "Lọc tự động mọi đơn vi phạm 7 luật Cờ Đỏ + bảng riêng đơn giao xong bị giam tiền >15 ngày.",
-      "Bộ 3 nút gom đơn hàng loạt: Copy toàn bộ mã đơn, Tải Excel khiếu nại (.xlsx), và Copy mẫu Ticket (1 chạm) — có ô tích 'Chỉ gom đơn Chưa gửi Ticket' để tránh gửi trùng.",
+      "Đua hạn khiếu nại 7 ngày (tùy chọn 7 / 14 ngày từ ngày quyết toán): gắn nhãn đếm ngược 'Hạn chót hôm nay' / 'Còn X ngày', lọc nhanh đơn sắp hết hạn, tự tắt nhắc khi đổi trạng thái Ticket và cảnh báo ngay trên Bảng điều khiển.",
+      "Bộ 3 nút gom đơn hàng loạt: Copy toàn bộ mã đơn, Tải Excel khiếu nại (.xlsx kèm cột Hạn khiếu nại), và Copy mẫu Ticket (1 chạm) — có ô tích 'Chỉ gom đơn Chưa gửi Ticket' để tránh gửi trùng.",
       "Bấm vào bất kỳ mã đơn nào để mở Phiếu trượt bóc tách từng khoản thu/trừ (nhấn phím ESC để đóng) và cập nhật tiến độ Ticket (Chưa gửi / Đã gửi sàn / Đã được hoàn tiền).",
     ],
     quickTip:

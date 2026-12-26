@@ -27,6 +27,7 @@ import {
   ArrowLeftRight,
   BadgeDollarSign,
   Wallet,
+  AlarmClock,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
@@ -38,10 +39,12 @@ import {
   deleteAuditSession,
   deleteAuditSessions,
   deleteShop,
+  fetchDashboardClaimDeadlineAlerts,
   fetchRecoveredTicketStats,
   getCurrentProfile,
   listAuditSessions,
   listShops,
+  peekCachedDashboardClaimAlerts,
   peekCachedProfile,
   peekCachedRecoveredStats,
   peekCachedSessions,
@@ -51,6 +54,11 @@ import {
   updateAgencyBrandName,
   updateShop,
 } from "@/lib/db/audit-service";
+import {
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  type DashboardClaimDeadlineAlerts,
+  type SessionClaimDeadlineAlert,
+} from "@/lib/reconcile/claim-deadline";
 import { compareAuditSessions } from "@/lib/reconcile/report-summary";
 import { formatDecimalVi } from "@/lib/reconcile/formatters";
 import {
@@ -147,6 +155,20 @@ export function DashboardPageClient({
         bySessionId: {},
       }
   );
+  const [claimDeadlineAlerts, setClaimDeadlineAlerts] =
+    useState<DashboardClaimDeadlineAlerts>(
+      () =>
+        peekCachedDashboardClaimAlerts() ?? {
+          windowDays: DEFAULT_CLAIM_WINDOW_DAYS,
+          totalUrgentCount: 0,
+          totalSoonCount: 0,
+          totalActiveCount: 0,
+          totalActiveAmount: 0,
+          nearestDaysRemaining: null,
+          bySession: [],
+          bySessionId: {},
+        }
+    );
   const [historyQuery, setHistoryQuery] = useState("");
   const [selectedSessionIds, setSelectedSessionIds] = useState<Set<string>>(
     () => new Set()
@@ -175,17 +197,19 @@ export function DashboardPageClient({
       setLoading(true);
     }
     try {
-      const [p, s, a, rec] = await Promise.all([
+      const [p, s, a, rec, deadlineAlerts] = await Promise.all([
         getCurrentProfile({ forceRefresh: force }),
         listShops({ forceRefresh: force }),
         listAuditSessions({ forceRefresh: force }),
         fetchRecoveredTicketStats({ forceRefresh: force }),
+        fetchDashboardClaimDeadlineAlerts({ forceRefresh: force }),
       ]);
       setProfile(p);
       setBrandInput(p?.agencyBrandName ?? "");
       setShops(s);
       setSessions(a);
       setRecoveredStats(rec);
+      setClaimDeadlineAlerts(deadlineAlerts);
     } finally {
       setLoading(false);
     }
@@ -615,6 +639,41 @@ export function DashboardPageClient({
     return { amount, count };
   }, [selectedShopFilter, filteredSessions, recoveredStats]);
 
+  const scopedClaimDeadlines = useMemo(() => {
+    const sessionById = new Map(filteredSessions.map((s) => [s.id, s]));
+    const items: Array<{
+      alert: SessionClaimDeadlineAlert;
+      session: AuditSessionRecord;
+    }> = [];
+    let totalUrgentCount = 0;
+    let totalActiveCount = 0;
+    let totalActiveAmount = 0;
+    let nearestDaysRemaining: number | null = null;
+
+    for (const alert of claimDeadlineAlerts.bySession) {
+      const sess = sessionById.get(alert.sessionId);
+      if (!sess) continue;
+      items.push({ alert, session: sess });
+      totalUrgentCount += alert.urgentCount;
+      totalActiveCount += alert.activeCount;
+      totalActiveAmount += alert.activeAmount;
+      if (
+        nearestDaysRemaining === null ||
+        alert.nearestDaysRemaining < nearestDaysRemaining
+      ) {
+        nearestDaysRemaining = alert.nearestDaysRemaining;
+      }
+    }
+
+    return {
+      items,
+      totalUrgentCount,
+      totalActiveCount,
+      totalActiveAmount,
+      nearestDaysRemaining,
+    };
+  }, [filteredSessions, claimDeadlineAlerts]);
+
   const allPagedSelected =
     pagedSessions.length > 0 &&
     pagedSessions.every((s) => selectedSessionIds.has(s.id));
@@ -743,6 +802,97 @@ export function DashboardPageClient({
             </div>
           </div>
         </div>
+
+        {/* 7-Day Claim Deadline Alert Banner ("Đua hạn 7 ngày") */}
+        {scopedClaimDeadlines.totalActiveCount > 0 && (
+          <section
+            aria-label="Cảnh báo đua hạn khiếu nại 7 ngày"
+            className={`rounded-2xl border p-4 shadow-xs sm:p-5 ${
+              scopedClaimDeadlines.totalUrgentCount > 0
+                ? "border-rose-300 bg-rose-50/70"
+                : "border-amber-300 bg-amber-50/70"
+            }`}
+          >
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${
+                    scopedClaimDeadlines.totalUrgentCount > 0
+                      ? "bg-rose-600"
+                      : "bg-amber-600"
+                  }`}
+                >
+                  <AlarmClock className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-extrabold text-slate-900">
+                      Đua hạn khiếu nại {claimDeadlineAlerts.windowDays} ngày: Còn{" "}
+                      {scopedClaimDeadlines.totalActiveCount} đơn chưa gửi Ticket
+                    </h2>
+                    {scopedClaimDeadlines.totalUrgentCount > 0 && (
+                      <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                        Khẩn ≤2 ngày: {scopedClaimDeadlines.totalUrgentCount} đơn
+                      </span>
+                    )}
+                    <span className="rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 tabular-nums">
+                      Ước tính đòi về {formatVnd(scopedClaimDeadlines.totalActiveAmount)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                    {scopedClaimDeadlines.nearestDaysRemaining === 0
+                      ? "Có đơn cờ đỏ hết hạn khiếu nại ngay hôm nay — hãy mở phiên tương ứng để Copy Ticket gửi sàn ngay trước khi quá hạn."
+                      : `Đơn gấp nhất còn ${scopedClaimDeadlines.nearestDaysRemaining} ngày kể từ ngày quyết toán. Đánh dấu "Đã gửi sàn" ở Tab 3 để tự động tắt nhắc.`}
+                  </p>
+                </div>
+              </div>
+
+              {scopedClaimDeadlines.items[0] && (
+                <Link
+                  href={`/audit/${scopedClaimDeadlines.items[0].session.id}?tab=flags&deadline=soon`}
+                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700"
+                >
+                  Xử lý phiên gấp nhất
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
+
+            {/* Top urgent sessions list (up to 3) */}
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {scopedClaimDeadlines.items.slice(0, 3).map(({ alert, session }) => (
+                <Link
+                  key={session.id}
+                  href={`/audit/${session.id}?tab=flags&deadline=soon`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-rose-300 hover:bg-rose-50/40"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-bold text-slate-900">
+                      {session.shopName || session.fileName}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-extrabold ${
+                          alert.nearestDaysRemaining <= 2
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-900"
+                        }`}
+                      >
+                        {alert.nearestDaysRemaining === 0
+                          ? "Hạn chót hôm nay"
+                          : `Còn ${alert.nearestDaysRemaining} ngày`}
+                      </span>
+                      <span className="tabular-nums">
+                        {alert.activeCount} đơn • {formatVnd(alert.activeAmount)}
+                      </span>
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Agency Exclusive Toolkit (Consolidated Export + White-label Branding) */}
         <section

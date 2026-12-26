@@ -14,21 +14,32 @@ import {
   TrendingUp,
   TrendingDown,
   FileWarning,
+  Clock,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import {
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  evaluateClaimDeadline,
+  formatIsoDateVi,
+} from "@/lib/reconcile/claim-deadline";
 import { formatDecimalVi, formatPercentVi } from "@/lib/reconcile/formatters";
 import { generateClaimTicket } from "@/lib/reconcile/ticket-templates";
+import type { TicketStatus } from "@/lib/db/types";
 import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
 
 interface OrderDetailDrawerProps {
   order: ReconciledOrder | null;
   platform: Platform;
+  ticketStatus?: TicketStatus;
+  claimWindowDays?: number;
   onClose: () => void;
 }
 
 export function OrderDetailDrawer({
   order,
   platform,
+  ticketStatus = "open",
+  claimWindowDays = DEFAULT_CLAIM_WINDOW_DAYS,
   onClose,
 }: OrderDetailDrawerProps) {
   const [copiedId, setCopiedId] = useState(false);
@@ -71,6 +82,15 @@ export function OrderDetailDrawer({
   const singleTicket = order.hasActionableFlag
     ? generateClaimTicket(platform, [order])
     : null;
+
+  const claimDeadline = evaluateClaimDeadline({
+    settlementDate: order.settlementDate,
+    completedDate: order.completedDate,
+    orderDate: order.orderDate,
+    flags: order.flags,
+    ticketStatus,
+    windowDays: claimWindowDays,
+  });
 
   const copyText = async (text: string, kind: "id" | "ticket") => {
     try {
@@ -243,6 +263,56 @@ export function OrderDetailDrawer({
                   <p className="mt-1 text-[11px] text-slate-600">{flag.detail}</p>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Claim Deadline Callout ("Đua hạn 7 ngày") */}
+          {claimDeadline && (
+            <div
+              className={`rounded-xl border p-3.5 ${
+                claimDeadline.tier === "urgent"
+                  ? "border-rose-300 bg-rose-50/70"
+                  : claimDeadline.tier === "soon"
+                    ? "border-amber-300 bg-amber-50/70"
+                    : "border-slate-200 bg-slate-50"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide ${
+                    claimDeadline.tier === "urgent"
+                      ? "text-rose-800"
+                      : claimDeadline.tier === "soon"
+                        ? "text-amber-800"
+                        : "text-slate-700"
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  Đua hạn khiếu nại ({claimDeadline.windowDays} ngày)
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                    claimDeadline.tier === "urgent"
+                      ? "bg-rose-600 text-white"
+                      : claimDeadline.tier === "soon"
+                        ? "bg-amber-100 text-amber-900 border border-amber-300"
+                        : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {claimDeadline.shortLabel}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-700">
+                Mốc tính: <strong>{claimDeadline.anchorLabel}</strong> (
+                {formatIsoDateVi(claimDeadline.anchorDate)}) • Hạn dự kiến:{" "}
+                <strong className="text-slate-900">
+                  {formatIsoDateVi(claimDeadline.deadlineDate)}
+                </strong>
+                .{" "}
+                {claimDeadline.tier === "expired"
+                  ? "Đã quá mốc tham chiếu nhưng bạn vẫn có thể mở Ticket kiểm tra với sàn nếu chính sách ngành hàng cho phép."
+                  : "Nên copy mẫu Ticket bên dưới gửi sớm trước khi sàn đóng cổng khiếu nại."}
+              </p>
             </div>
           )}
 

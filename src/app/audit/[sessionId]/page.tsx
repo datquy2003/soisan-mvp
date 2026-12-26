@@ -134,6 +134,26 @@ export default function SavedAuditDetailPage() {
   );
   const [loading, setLoading] = useState(() => !initialDetail);
   const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
+  const [initialDeadlineFilter, setInitialDeadlineFilter] = useState(false);
+
+  // Support deep-links from Dashboard 7-day Claim Deadline banner (?tab=flags&deadline=soon)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = sp.get("tab");
+    if (
+      tabParam === "cashflow" ||
+      tabParam === "flags" ||
+      tabParam === "skus" ||
+      tabParam === "tax" ||
+      tabParam === "ledger"
+    ) {
+      setActiveTab(tabParam);
+    }
+    if (sp.get("deadline") === "soon") {
+      setInitialDeadlineFilter(true);
+    }
+  }, []);
   const [adSpend, setAdSpend] = useState(
     () => initialDetail?.session.adSpend ?? 0
   );
@@ -617,6 +637,7 @@ export default function SavedAuditDetailPage() {
                   onUpdateTicketStatus={(orderId, status) =>
                     void handleUpdateTicketStatus(orderId, status)
                   }
+                  initialDeadlineFilter={initialDeadlineFilter}
                 />
               )}
               {activeTab === "skus" && (
@@ -683,6 +704,7 @@ export default function SavedAuditDetailPage() {
         <OrderDetailDrawer
           order={selectedOrder}
           platform={session.platform}
+          ticketStatus={ticketStatusByOrderId[selectedOrder.orderId] ?? "open"}
           onClose={() => setSelectedOrder(null)}
         />
       )}

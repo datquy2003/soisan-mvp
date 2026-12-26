@@ -1,4 +1,9 @@
 import { formatVnd } from "@/lib/reconcile/engine";
+import {
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  evaluateClaimDeadline,
+  formatIsoDateVi,
+} from "@/lib/reconcile/claim-deadline";
 import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
 import { triggerBlobDownload } from "@/lib/files/mobile-file-io";
 import { sanitizeExcelText } from "@/lib/security/excel-safety";
@@ -94,15 +99,32 @@ export interface BulkClaimExcelRow {
   "Thực nhận về ví": number;
   "Ước tính lệch / Cần đòi": number;
   "Lý do Cờ Đỏ": string;
+  "Hạn khiếu nại": string;
   "Trạng thái Ticket": string;
 }
 
 export function buildBulkClaimRows(
   orders: ReconciledOrder[],
-  ticketStatusByOrderId?: Record<string, TicketStatus>
+  ticketStatusByOrderId?: Record<string, TicketStatus>,
+  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS
 ): BulkClaimExcelRow[] {
   const rows: BulkClaimExcelRow[] = orders.map((o, idx) => {
     const statusKey = ticketStatusByOrderId?.[o.orderId] ?? "open";
+    const deadline = evaluateClaimDeadline({
+      settlementDate: o.settlementDate,
+      completedDate: o.completedDate,
+      orderDate: o.orderDate,
+      flags: o.flags,
+      ticketStatus: statusKey,
+      windowDays,
+    });
+    const deadlineCell =
+      statusKey !== "open"
+        ? "Đã xử lý"
+        : deadline
+          ? `${deadline.shortLabel} (${formatIsoDateVi(deadline.deadlineDate)})`
+          : "-";
+
     return {
       STT: idx + 1,
       "Mã đơn hàng": sanitizeExcelText(o.orderId),
@@ -117,6 +139,7 @@ export function buildBulkClaimRows(
       "Thực nhận về ví": o.netPayout,
       "Ước tính lệch / Cần đòi": o.estimatedLeakAmount,
       "Lý do Cờ Đỏ": sanitizeExcelText(o.flags.map((f) => f.title).join("; ")),
+      "Hạn khiếu nại": sanitizeExcelText(deadlineCell),
       "Trạng thái Ticket": TICKET_STATUS_META[statusKey].label,
     };
   });
@@ -142,6 +165,7 @@ export function buildBulkClaimRows(
         0
       ),
       "Lý do Cờ Đỏ": "",
+      "Hạn khiếu nại": "",
       "Trạng thái Ticket": "",
     });
   }
@@ -152,10 +176,11 @@ export function buildBulkClaimRows(
 export async function exportBulkClaimExcel(
   orders: ReconciledOrder[],
   platform: Platform,
-  ticketStatusByOrderId?: Record<string, TicketStatus>
+  ticketStatusByOrderId?: Record<string, TicketStatus>,
+  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS
 ): Promise<{ fileName: string; rowCount: number }> {
   const XLSX = await import("xlsx");
-  const rows = buildBulkClaimRows(orders, ticketStatusByOrderId);
+  const rows = buildBulkClaimRows(orders, ticketStatusByOrderId, windowDays);
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(rows);
   ws["!cols"] = [
@@ -172,6 +197,7 @@ export async function exportBulkClaimExcel(
     { wch: 16 },
     { wch: 22 },
     { wch: 36 },
+    { wch: 26 },
     { wch: 20 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, "Don_Khieu_Nai");
