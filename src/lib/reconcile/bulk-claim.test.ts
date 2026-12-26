@@ -4,6 +4,8 @@ import type { ReconciledOrder } from "@/lib/reconcile/types";
 import {
   buildBulkClaimRows,
   buildBulkOrderIdListText,
+  describeClaimTicketPanelState,
+  describeRedFlagsEmptyFilter,
   selectClaimableOrders,
 } from "@/lib/reconcile/bulk-claim";
 
@@ -127,5 +129,74 @@ describe("bulk-claim helpers", () => {
     expect(rows[2].STT).toBe("TỔNG");
     expect(rows[2]["Ước tính lệch / Cần đòi"]).toBe(100_000);
     expect(rows[2].GMV).toBe(400_000);
+  });
+
+  it("guides sellers to Tab 2 when NEGATIVE_PROFIT is empty due to missing SKU COGS", () => {
+    const missing = describeRedFlagsEmptyFilter({
+      filter: "NEGATIVE_PROFIT",
+      missingCogsSkuCount: 12,
+    });
+    expect(missing.tone).toBe("amber");
+    expect(missing.showJumpToSkus).toBe(true);
+    expect(missing.title).toContain("12 mã SKU");
+
+    const allEntered = describeRedFlagsEmptyFilter({
+      filter: "NEGATIVE_PROFIT",
+      missingCogsSkuCount: 0,
+    });
+    expect(allEntered.tone).toBe("emerald");
+    expect(allEntered.showJumpToSkus).toBe(false);
+    expect(allEntered.title).toContain("Không có đơn bán lỗ");
+
+    const mismatchEmpty = describeRedFlagsEmptyFilter({
+      filter: "PAYOUT_MISMATCH",
+      missingCogsSkuCount: 5,
+    });
+    expect(mismatchEmpty.tone).toBe("emerald");
+    expect(mismatchEmpty.showJumpToSkus).toBe(false);
+    expect(mismatchEmpty.title).toContain("Lệch tiền sàn trả");
+  });
+
+  it("hides empty 0đ claim tickets and separates internal pricing flags from platform refund tickets", () => {
+    const negProfit = describeClaimTicketPanelState({
+      filter: "NEGATIVE_PROFIT",
+      claimableCount: 0,
+      allClaimableCount: 15,
+      hasTicketTracking: false,
+      onlyOpenTickets: true,
+    });
+    expect(negProfit.mode).toBe("internal_advisory");
+    expect(negProfit.showSwitchToAllClaimable).toBe(true);
+    expect(negProfit.showJumpToSkus).toBe(true);
+
+    const highFee = describeClaimTicketPanelState({
+      filter: "HIGH_FEE_RATIO",
+      claimableCount: 10,
+      allClaimableCount: 15,
+      hasTicketTracking: false,
+      onlyOpenTickets: true,
+    });
+    expect(highFee.mode).toBe("internal_advisory");
+    expect(highFee.showSwitchToAllClaimable).toBe(true);
+
+    const emptyClaim = describeClaimTicketPanelState({
+      filter: "PAYOUT_MISMATCH",
+      claimableCount: 0,
+      allClaimableCount: 8,
+      hasTicketTracking: true,
+      onlyOpenTickets: true,
+    });
+    expect(emptyClaim.mode).toBe("empty_claimable");
+    expect(emptyClaim.showSwitchToAllClaimable).toBe(true);
+    expect(emptyClaim.description).toContain("Chưa gửi Ticket");
+
+    const normal = describeClaimTicketPanelState({
+      filter: "ALL",
+      claimableCount: 8,
+      allClaimableCount: 8,
+      hasTicketTracking: false,
+      onlyOpenTickets: true,
+    });
+    expect(normal.mode).toBe("show_ticket");
   });
 });

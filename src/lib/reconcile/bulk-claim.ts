@@ -215,3 +215,169 @@ export async function exportBulkClaimExcel(
 
   return { fileName, rowCount: orders.length };
 }
+
+export type RedFlagsFilterKey =
+  | FlagCode
+  | "ALL"
+  | "ADJUSTMENTS"
+  | "DEADLINE_SOON";
+
+export interface RedFlagsEmptyFilterView {
+  title: string;
+  description: string;
+  tone: "amber" | "emerald" | "slate";
+  showJumpToSkus: boolean;
+}
+
+const FILTER_LABELS_VI: Record<RedFlagsFilterKey, string> = {
+  ALL: "Tất cả cờ đỏ",
+  PAYOUT_MISMATCH: "Lệch tiền sàn trả",
+  RETURN_FEE_LEAK: "Đơn hoàn chưa hoàn phí",
+  NEGATIVE_PAYOUT: "Âm tiền về ví",
+  NEGATIVE_PROFIT: "Đơn bán lỗ",
+  SHIPPING_OVERCHARGE: "Lệch phí ship",
+  HIGH_FEE_RATIO: "Phí sàn + Aff cao",
+  MISSING_COGS: "Thiếu giá vốn",
+  ADJUSTMENTS: "Đền bù / Phạt ngoài đơn",
+  DEADLINE_SOON: "Đơn sắp hết hạn khiếu nại",
+};
+
+/**
+ * Pure empty-state copy helper when a Red Flags filter pill has 0 matching orders.
+ * Explicitly guides sellers to Tab 2 when `NEGATIVE_PROFIT` is 0 because SKU COGS are missing.
+ */
+export function describeRedFlagsEmptyFilter(params: {
+  filter: RedFlagsFilterKey;
+  missingCogsSkuCount: number;
+}): RedFlagsEmptyFilterView {
+  const { filter, missingCogsSkuCount } = params;
+
+  if (filter === "NEGATIVE_PROFIT") {
+    if (missingCogsSkuCount > 0) {
+      return {
+        tone: "amber",
+        title: `Chưa phát hiện đơn bán lỗ — còn ${missingCogsSkuCount} mã SKU chưa nhập Giá vốn`,
+        description:
+          "Cờ 'Đơn bán lỗ' chỉ tính cho đơn giao thành công đã có Giá vốn (Thực nhận < Giá vốn × SL). Hãy sang Tab 2 nhập Giá vốn SKU để hệ thống tự bắt chính xác các đơn đang bán lỗ ròng.",
+        showJumpToSkus: true,
+      };
+    }
+    return {
+      tone: "emerald",
+      title: "Không có đơn bán lỗ trong kỳ này",
+      description:
+        "Toàn bộ đơn giao thành công đã nhập đủ giá vốn và đều có Thực nhận ≥ Giá vốn (đơn hoàn/hủy bị trừ tiền được tách riêng ở mục 'Âm tiền về ví').",
+      showJumpToSkus: false,
+    };
+  }
+
+  if (filter === "HIGH_FEE_RATIO") {
+    return {
+      tone: "emerald",
+      title: "Không có đơn vượt ngưỡng Phí sàn + Affiliate",
+      description:
+        "Toàn bộ đơn giao thành công trong kỳ đều có tỷ lệ tổng phí nằm trong ngưỡng cảnh báo bạn đang cài đặt.",
+      showJumpToSkus: false,
+    };
+  }
+
+  if (filter === "ADJUSTMENTS") {
+    return {
+      tone: "slate",
+      title: "Không có khoản Đền bù / Phạt ngoài đơn",
+      description:
+        "Kỳ đối soát này không phát sinh bút toán đền bù hư hỏng hoặc phạt vi phạm ngoài đơn hàng.",
+      showJumpToSkus: false,
+    };
+  }
+
+  const label = FILTER_LABELS_VI[filter] ?? "bộ lọc này";
+  return {
+    tone: "emerald",
+    title: `Không có đơn nào thuộc mục "${label}"`,
+    description:
+      "Chưa ghi nhận bất thường nào thuộc nhóm này trong kỳ đối soát hiện tại.",
+    showJumpToSkus: false,
+  };
+}
+
+export interface ClaimTicketPanelState {
+  mode: "show_ticket" | "internal_advisory" | "empty_claimable";
+  title?: string;
+  description?: string;
+  showSwitchToAllClaimable: boolean;
+  showJumpToSkus: boolean;
+}
+
+/**
+ * Determines whether to show the full Platform Claim Ticket generator or a compact
+ * contextual notice (prevents rendering nonsensical "0 đơn hàng / 0₫" refund tickets
+ * or suggesting a platform refund ticket for internal COGS/margin flags).
+ */
+export function describeClaimTicketPanelState(params: {
+  filter: RedFlagsFilterKey;
+  claimableCount: number;
+  allClaimableCount: number;
+  hasTicketTracking: boolean;
+  onlyOpenTickets: boolean;
+}): ClaimTicketPanelState {
+  const {
+    filter,
+    claimableCount,
+    allClaimableCount,
+    hasTicketTracking,
+    onlyOpenTickets,
+  } = params;
+
+  if (filter === "NEGATIVE_PROFIT") {
+    return {
+      mode: "internal_advisory",
+      title: "Đơn bán lỗ là lỗ nội bộ sau giá vốn — không dùng mẫu Ticket đòi sàn",
+      description:
+        "Các đơn bán lỗ phát sinh do giá bán sau phí sàn thấp hơn giá vốn nhập hàng. Bạn nên điều chỉnh giá bán bằng Máy tính Điểm hòa vốn ở Tab 2, hoặc chuyển sang 'Tất cả cờ đỏ' nếu muốn tạo Ticket đòi tiền sai phí.",
+      showSwitchToAllClaimable: allClaimableCount > 0,
+      showJumpToSkus: true,
+    };
+  }
+
+  if (filter === "HIGH_FEE_RATIO") {
+    return {
+      mode: "internal_advisory",
+      title: "Phí sàn + Affiliate cao là cảnh báo biên lợi nhuận (chưa mặc định sai phí)",
+      description:
+        "Nhóm này giúp rà soát đơn bị hoa hồng Affiliate hoặc gói dịch vụ ăn sâu vào biên lãi. Để tạo mẫu Ticket khiếu nại tiền sàn tính sai, hãy chọn 'Tất cả cờ đỏ' hoặc từng nhóm lỗi phí cụ thể.",
+      showSwitchToAllClaimable: allClaimableCount > 0,
+      showJumpToSkus: false,
+    };
+  }
+
+  if (filter === "ADJUSTMENTS") {
+    return {
+      mode: "internal_advisory",
+      title: "Đền bù / Phạt ngoài đơn là bút toán điều chỉnh độc lập",
+      description:
+        "Bấm vào từng dòng điều chỉnh để xem chi tiết chứng từ, hoặc chuyển về 'Tất cả cờ đỏ' để gom mẫu Ticket khiếu nại phí theo mã đơn hàng.",
+      showSwitchToAllClaimable: allClaimableCount > 0,
+      showJumpToSkus: false,
+    };
+  }
+
+  if (claimableCount === 0) {
+    return {
+      mode: "empty_claimable",
+      title: "Không có đơn cần tạo mẫu Ticket khiếu nại trong mục đang lọc",
+      description:
+        hasTicketTracking && onlyOpenTickets
+          ? 'Tất cả đơn trong bộ lọc này đã được đánh dấu gửi Ticket / xử lý xong, hoặc mục đang lọc có 0 đơn cần đòi sàn. Bỏ chọn ô "Chỉ gom đơn Chưa gửi Ticket" để xem lại toàn bộ.'
+          : "Mục bạn đang lọc hiện có 0 đơn sai phí cần khiếu nại với sàn.",
+      showSwitchToAllClaimable: filter !== "ALL" && allClaimableCount > 0,
+      showJumpToSkus: false,
+    };
+  }
+
+  return {
+    mode: "show_ticket",
+    showSwitchToAllClaimable: false,
+    showJumpToSkus: false,
+  };
+}

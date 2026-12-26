@@ -649,6 +649,8 @@ export default function SavedAuditDetailPage() {
                   initialDeadlineFilter={initialDeadlineFilter}
                   claimWindowDays={claimWindowDays}
                   onChangeClaimWindowDays={setClaimWindowDays}
+                  missingCogsSkuCount={result.summary.missingCogsSkuCount}
+                  onJumpToSkus={() => setActiveTab("skus")}
                 />
               )}
               {activeTab === "skus" && (

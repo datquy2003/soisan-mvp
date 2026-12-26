@@ -15,12 +15,18 @@ import {
   FileSpreadsheet,
   ListChecks,
   AlarmClock,
+  Package,
+  ArrowRight,
+  Info,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
   buildBulkOrderIdListText,
+  describeClaimTicketPanelState,
+  describeRedFlagsEmptyFilter,
   exportBulkClaimExcel,
   selectClaimableOrders,
+  type RedFlagsFilterKey,
 } from "@/lib/reconcile/bulk-claim";
 import {
   CLAIM_WINDOW_OPTIONS,
@@ -59,9 +65,11 @@ interface RedFlagsTabProps {
   initialDeadlineFilter?: boolean;
   claimWindowDays?: ClaimWindowDays;
   onChangeClaimWindowDays?: (days: ClaimWindowDays) => void;
+  missingCogsSkuCount?: number;
+  onJumpToSkus?: () => void;
 }
 
-type FilterKey = FlagCode | "ALL" | "ADJUSTMENTS" | "DEADLINE_SOON";
+type FilterKey = RedFlagsFilterKey;
 
 const FILTER_OPTIONS: { code: FlagCode | "ALL"; label: string }[] = [
   { code: "ALL", label: "Tất cả cờ đỏ" },
@@ -92,6 +100,8 @@ export function RedFlagsTab({
   initialDeadlineFilter = false,
   claimWindowDays: controlledClaimWindowDays,
   onChangeClaimWindowDays,
+  missingCogsSkuCount = 0,
+  onJumpToSkus,
 }: RedFlagsTabProps) {
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>(() =>
     initialDeadlineFilter ? "DEADLINE_SOON" : "ALL"
@@ -227,6 +237,52 @@ export function RedFlagsTab({
     hasTicketTracking,
     onlyOpenTickets,
   ]);
+
+  const allClaimableCount = useMemo(
+    () =>
+      selectClaimableOrders({
+        flaggedOrders,
+        ticketStatusByOrderId,
+        onlyOpenTickets: hasTicketTracking && onlyOpenTickets,
+      }).length,
+    [flaggedOrders, ticketStatusByOrderId, hasTicketTracking, onlyOpenTickets]
+  );
+
+  const emptyFilterView = useMemo(
+    () =>
+      visibleOrders.length === 0 &&
+      (flaggedOrders.length > 0 || adjustmentOrders.length > 0)
+        ? describeRedFlagsEmptyFilter({
+            filter: selectedFilter,
+            missingCogsSkuCount,
+          })
+        : null,
+    [
+      visibleOrders.length,
+      flaggedOrders.length,
+      adjustmentOrders.length,
+      selectedFilter,
+      missingCogsSkuCount,
+    ]
+  );
+
+  const claimPanelState = useMemo(
+    () =>
+      describeClaimTicketPanelState({
+        filter: selectedFilter,
+        claimableCount: claimOrders.length,
+        allClaimableCount,
+        hasTicketTracking,
+        onlyOpenTickets,
+      }),
+    [
+      selectedFilter,
+      claimOrders.length,
+      allClaimableCount,
+      hasTicketTracking,
+      onlyOpenTickets,
+    ]
+  );
 
   const deadlineTicket = useMemo(
     () =>
@@ -665,7 +721,67 @@ export function RedFlagsTab({
         </div>
       )}
 
-      {/* Table of Flagged / Adjustment Orders */}
+      {/* Table of Flagged / Adjustment Orders (or Contextual Empty Filter Guidance) */}
+      {visibleOrders.length === 0 && emptyFilterView && (
+        <div
+          className={`rounded-2xl border p-5 shadow-xs ${
+            emptyFilterView.tone === "amber"
+              ? "border-amber-200 bg-amber-50/70"
+              : emptyFilterView.tone === "emerald"
+                ? "border-emerald-200 bg-emerald-50/50"
+                : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              {emptyFilterView.tone === "amber" ? (
+                <Package className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              ) : emptyFilterView.tone === "emerald" ? (
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              ) : (
+                <Info className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
+              )}
+              <div>
+                <h3
+                  className={`text-sm font-extrabold ${
+                    emptyFilterView.tone === "amber"
+                      ? "text-amber-950"
+                      : emptyFilterView.tone === "emerald"
+                        ? "text-emerald-950"
+                        : "text-slate-900"
+                  }`}
+                >
+                  {emptyFilterView.title}
+                </h3>
+                <p
+                  className={`mt-1 text-xs leading-relaxed ${
+                    emptyFilterView.tone === "amber"
+                      ? "text-amber-900"
+                      : emptyFilterView.tone === "emerald"
+                        ? "text-emerald-900"
+                        : "text-slate-600"
+                  }`}
+                >
+                  {emptyFilterView.description}
+                </p>
+              </div>
+            </div>
+
+            {emptyFilterView.showJumpToSkus && onJumpToSkus && (
+              <button
+                type="button"
+                onClick={onJumpToSkus}
+                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 sm:min-h-0"
+              >
+                <Package className="h-3.5 w-3.5" />
+                Nhập Giá vốn SKU ở Tab 2
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {visibleOrders.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto [contain:layout_style]">
@@ -893,7 +1009,63 @@ export function RedFlagsTab({
       )}
 
       {/* Claim Ticket Generator Panel + Bulk Claim Pack */}
-      {flaggedOrders.length > 0 && (
+      {flaggedOrders.length > 0 && claimPanelState.mode !== "show_ticket" && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 sm:text-sm">
+                  {claimPanelState.title}
+                </h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                  {claimPanelState.description}
+                </p>
+                {claimPanelState.mode === "empty_claimable" &&
+                  hasTicketTracking && (
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={onlyOpenTickets}
+                        onChange={(e) => setOnlyOpenTickets(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-900"
+                      />
+                      <span>
+                        Chỉ gom đơn &quot;Chưa gửi Ticket&quot; (tránh gửi trùng đơn đã đòi)
+                      </span>
+                    </label>
+                  )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {claimPanelState.showJumpToSkus &&
+                onJumpToSkus &&
+                !emptyFilterView?.showJumpToSkus && (
+                <button
+                  type="button"
+                  onClick={onJumpToSkus}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 sm:min-h-0"
+                >
+                  <Package className="h-3.5 w-3.5" />
+                  Mở Tab 2 Định giá &amp; Giá vốn
+                </button>
+              )}
+              {claimPanelState.showSwitchToAllClaimable && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedFilter("ALL")}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0"
+                >
+                  Về &quot;Tất cả cờ đỏ&quot; tạo Ticket ({allClaimableCount})
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {flaggedOrders.length > 0 && claimPanelState.mode === "show_ticket" && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div className="flex items-start gap-2.5">

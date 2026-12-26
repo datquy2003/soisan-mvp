@@ -1651,6 +1651,8 @@ export function ReconciliationApp() {
                 onSelectOrder={setSelectedOrder}
                 claimWindowDays={claimWindowDays}
                 onChangeClaimWindowDays={setClaimWindowDays}
+                missingCogsSkuCount={result.summary.missingCogsSkuCount}
+                onJumpToSkus={() => setActiveTab("skus")}
               />
             )}
             {activeTab === "skus" && (
