@@ -5,6 +5,7 @@ import type {
   ReconciliationResult,
 } from "@/lib/reconcile/types";
 import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
+import { formatDecimalVi, formatPercentVi } from "@/lib/reconcile/formatters";
 import { sanitizeExcelText } from "@/lib/security/excel-safety";
 
 /**
@@ -35,21 +36,38 @@ export function buildAccountantWorkbook(
     ["Khoản điều chỉnh / Đền bù / Phạt ngoài đơn", summary.adjustmentCount],
     ["", ""],
     ["CHỈ TIÊU TÀI CHÍNH (VNĐ)", "SỐ TIỀN (VNĐ)"],
-    ["1. Tổng doanh thu gộp (GMV)", summary.totalGmv],
-    ["2. Mã giảm giá của Shop", -summary.totalSellerVoucher],
-    ["3. Phí cố định / Hoa hồng sàn", -summary.totalPlatformFeeFixed],
-    ["4. Phí thanh toán", -summary.totalPlatformFeePayment],
-    ["5. Phí dịch vụ (Freeship/Voucher Xtra)", -summary.totalPlatformFeeService],
-    ["6. Phí hạ tầng / Xử lý đơn hàng", -summary.totalPlatformFeeInfra],
-    ["7. Hoa hồng Affiliate", -summary.totalAffiliateFee],
-    ["8. Chênh lệch cước vận chuyển Shop chịu", -summary.totalShippingLoss],
-    ["9. Thuế sàn khấu trừ hộ (GTGT + TNCN)", -summary.totalTaxWithheld],
+    ["1. Tổng doanh thu bán thành công (GMV)", summary.totalGmv],
+    ...(summary.returnedGmv > 0
+      ? [
+          [
+            "   (Tham khảo) Doanh thu đơn hoàn / hủy — không tính vào GMV",
+            summary.returnedGmv,
+          ],
+        ]
+      : []),
+    ...(summary.totalPlatformSubsidy > 0
+      ? [["1b. Sàn trợ giá / Hoàn bù từ sàn [14]", summary.totalPlatformSubsidy]]
+      : []),
+    ["2. Mã giảm giá của Shop [13]", -summary.totalSellerVoucher],
+    ...(summary.totalSellerCoinCashback > 0
+      ? [["2b. Hoàn xu người bán tài trợ [11]", -summary.totalSellerCoinCashback]]
+      : []),
+    ["3. Phí cố định / Hoa hồng sàn [6]", -summary.totalPlatformFeeFixed],
+    ["4. Phí thanh toán [5]", -summary.totalPlatformFeePayment],
+    ["5. Phí dịch vụ (Freeship/Voucher Xtra) [7A]", -summary.totalPlatformFeeService],
+    ["6. Phí hạ tầng / Xử lý đơn hàng [7B]", -summary.totalPlatformFeeInfra],
+    ["7. Hoa hồng Affiliate [7C]", -summary.totalAffiliateFee],
+    ["8. Chênh lệch cước vận chuyển Shop chịu [10]", -summary.totalShippingLoss],
+    ...(summary.totalReturnFee > 0
+      ? [["8b. Phí hoàn hàng tách riêng [12]", -summary.totalReturnFee]]
+      : []),
+    ["9. Thuế sàn khấu trừ hộ (GTGT + TNCN) [7D]", -summary.totalTaxWithheld],
     ["9b. Đền bù / Phạt ngoài đơn ròng (Sàn cộng/trừ ví)", summary.adjustmentNetTotal],
     ["= TỔNG TIỀN THỰC NHẬN VỀ VÍ", summary.totalNetPayout],
     ["10. Tổng giá vốn hàng bán (COGS)", -summary.totalCogs],
     ["11. Chi phí quảng cáo (Ads nhập thêm)", -summary.adSpend],
     ["= LỢI NHUẬN RÒNG THỰC TẾ", summary.totalNetProfit],
-    ["Biên lợi nhuận ròng (%)", `${(summary.netMargin * 100).toFixed(2)}%`],
+    ["Biên lợi nhuận ròng (%)", formatPercentVi(summary.netMargin, 2)],
     ["", ""],
     ["CẢNH BÁO THẤT THOÁT", ""],
     ["Số đơn bị gắn Cờ Đỏ", summary.flaggedOrdersCount],
@@ -103,7 +121,7 @@ export function buildAccountantWorkbook(
     "Giá vốn / SP": s.cogsUnit ?? "Chưa nhập",
     "Tổng giá vốn": s.totalCogs,
     "Lãi ròng SKU": s.totalNetProfit,
-    "Biên lợi nhuận (%)": `${(s.profitMargin * 100).toFixed(1)}%`,
+    "Biên lợi nhuận (%)": formatPercentVi(s.profitMargin, 1),
     "Cảnh báo": s.missingCogs
       ? "Chưa nhập giá vốn"
       : s.isLosingMoney
@@ -138,7 +156,7 @@ export function buildAccountantWorkbook(
     "[18] Tiền sàn trả": o.netPayout,
     "[19] Chênh lệch": o.payoutDiscrepancy,
     "[20] Lợi nhuận": o.netProfit,
-    "Biên lợi nhuận (%)": `${(o.profitMargin * 100).toFixed(2)}%`,
+    "Biên lợi nhuận (%)": formatPercentVi(o.profitMargin, 2),
   }));
   const wsLedger = XLSX.utils.json_to_sheet(ledgerRows);
   XLSX.utils.book_append_sheet(wb, wsLedger, "Bang_Ke_Thue_Chi_Tiet");
@@ -179,7 +197,7 @@ export function downloadSelectedOrdersExcel(
     "[18] Tiền sàn trả": o.netPayout,
     "[19] Chênh lệch": o.payoutDiscrepancy,
     "[20] Lợi nhuận": o.netProfit,
-    "Biên lợi nhuận (%)": `${(o.profitMargin * 100).toFixed(2)}%`,
+    "Biên lợi nhuận (%)": formatPercentVi(o.profitMargin, 2),
     "[21] Trạng thái sàn": sanitizeExcelText(o.rawStatus),
     "Cảnh báo Cờ Đỏ": sanitizeExcelText(
       o.flags
@@ -352,7 +370,7 @@ export function buildConsolidatedAgencyWorkbook(
     ["Tổng Giá vốn hàng bán (COGS)", -totalCogs],
     ["Tổng Chi phí Ads", -totalAds],
     ["TỔNG LỢI NHUẬN RÒNG", totalProfit],
-    ["Biên lợi nhuận ròng gộp (%)", `${overallMargin.toFixed(2)}%`],
+    ["Biên lợi nhuận ròng gộp (%)", `${formatDecimalVi(overallMargin, 2)}%`],
     ["Tổng thất thoát / Cờ đỏ phát hiện", totalLeak],
   ];
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
@@ -373,6 +391,7 @@ export function buildConsolidatedAgencyWorkbook(
       tax: number;
       payout: number;
       cogs: number;
+      ads: number;
       profit: number;
       leak: number;
     }
@@ -396,6 +415,7 @@ export function buildConsolidatedAgencyWorkbook(
       tax: 0,
       payout: 0,
       cogs: 0,
+      ads: 0,
       profit: 0,
       leak: 0,
     };
@@ -406,6 +426,7 @@ export function buildConsolidatedAgencyWorkbook(
     cur.tax += s.totalTaxWithheld;
     cur.payout += s.totalNetPayout;
     cur.cogs += s.totalCogs;
+    cur.ads += s.adSpend;
     cur.profit += s.totalNetProfit;
     cur.leak += s.potentialLeakAmount;
     grouped.set(key, cur);
@@ -421,8 +442,9 @@ export function buildConsolidatedAgencyWorkbook(
     "Thuế khấu trừ": g.tax,
     "Thực nhận về ví": g.payout,
     "Tổng Giá vốn": g.cogs,
+    "Chi phí Ads": g.ads,
     "Lãi ròng": g.profit,
-    "Biên ròng (%)": `${(g.gmv > 0 ? (g.profit / g.gmv) * 100 : 0).toFixed(1)}%`,
+    "Biên ròng (%)": `${formatDecimalVi(g.gmv > 0 ? (g.profit / g.gmv) * 100 : 0, 1)}%`,
     "Tổng Cờ đỏ / Lệch": g.leak,
   }));
 

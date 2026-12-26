@@ -154,9 +154,10 @@ export function extractSkuPricingPreset(
   sku: SkuSummary,
   fallbackFeePct: number
 ): SkuPricingPreset {
-  const units = Math.max(sku.unitsSold, sku.orderCount, 1);
   const currentSellingPrice =
-    sku.totalGmv > 0 ? Math.round(sku.totalGmv / units) : 0;
+    sku.unitsSold > 0 && sku.totalGmv > 0
+      ? Math.round(sku.totalGmv / sku.unitsSold)
+      : 0;
   const platformFeeAndTaxPct =
     sku.totalGmv > 0
       ? Number(

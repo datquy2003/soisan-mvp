@@ -346,16 +346,73 @@ export function parseExcelWorkbook(
   };
 }
 
+const SELLER_PAID_SHIPPING_HEADERS = [
+  "phi van chuyen nguoi ban chiu",
+  "phi van chuyen tra hang",
+  "return shipping fee",
+  "phi van chuyen hoan",
+];
+
+function isSellerPaidShippingHeader(columnName: string | null): boolean {
+  if (!columnName) return false;
+  const norm = normalizeHeaderText(columnName);
+  return SELLER_PAID_SHIPPING_HEADERS.some(
+    (alias) => norm === alias || norm.includes(alias)
+  );
+}
+
 /**
  * Determine if a fee column uses negative numbers for charges (common in Shopee & TikTok settlement files).
- * If majority of non-zero values on completed orders are negative, flip sign so charged fees are positive (>= 0)
- * and fee refunds on returned orders are negative (< 0).
+ * Prioritizes completed orders so fee refunds (positive) on returned orders never invert the convention
+ * on small datasets. Falls back to all rows if completed rows have no non-zero values (e.g. returnFee).
  */
 function detectNegativeFeeConvention(
   rawRows: Record<string, unknown>[],
-  columnName: string | null
+  columnName: string | null,
+  statusColumn: string | null,
+  platform: Platform
 ): boolean {
   if (!columnName) return false;
+  let completedNeg = 0;
+  let completedPos = 0;
+  let allNeg = 0;
+  let allPos = 0;
+
+  for (const row of rawRows) {
+    const val = parseVndNumber(row[columnName]);
+    if (val === 0) continue;
+
+    if (val < 0) allNeg++;
+    else allPos++;
+
+    if (statusColumn) {
+      const rawStatus = String(row[statusColumn] ?? "").trim();
+      const status =
+        platform === "tiktok"
+          ? normalizeTikTokStatus(rawStatus)
+          : normalizeShopeeStatus(rawStatus);
+      if (status === "completed") {
+        if (val < 0) completedNeg++;
+        else completedPos++;
+      }
+    }
+  }
+
+  if (completedNeg + completedPos > 0) {
+    return completedNeg > completedPos;
+  }
+  return allNeg > allPos;
+}
+
+/**
+ * If shippingDiff mapped to an explicit seller-paid shipping charge column (not a +/- difference column)
+ * and the file stores charges as positive numbers, negate them so shippingDiff < 0 always means shop paid.
+ */
+function shouldNegatePositiveShippingCharge(
+  rawRows: Record<string, unknown>[],
+  columnName: string | null
+): boolean {
+  if (!isSellerPaidShippingHeader(columnName) || !columnName) return false;
   let negCount = 0;
   let posCount = 0;
   for (const row of rawRows) {
@@ -363,7 +420,7 @@ function detectNegativeFeeConvention(
     if (val < 0) negCount++;
     else if (val > 0) posCount++;
   }
-  return negCount > posCount;
+  return posCount > negCount;
 }
 
 export function extractNormalizedOrders(
@@ -371,18 +428,64 @@ export function extractNormalizedOrders(
   mapping: ColumnMapping,
   platform: Platform
 ): NormalizedOrder[] {
-  const flipFixed = detectNegativeFeeConvention(rawRows, mapping.platformFeeFixed);
-  const flipPayment = detectNegativeFeeConvention(rawRows, mapping.platformFeePayment);
-  const flipService = detectNegativeFeeConvention(rawRows, mapping.platformFeeService);
-  const flipInfra = detectNegativeFeeConvention(rawRows, mapping.platformFeeInfra);
-  const flipAffiliate = detectNegativeFeeConvention(rawRows, mapping.affiliateFee);
-  const flipTax = detectNegativeFeeConvention(rawRows, mapping.taxWithheld);
-  const flipVoucher = detectNegativeFeeConvention(rawRows, mapping.sellerVoucher);
+  const flipFixed = detectNegativeFeeConvention(
+    rawRows,
+    mapping.platformFeeFixed,
+    mapping.orderStatus,
+    platform
+  );
+  const flipPayment = detectNegativeFeeConvention(
+    rawRows,
+    mapping.platformFeePayment,
+    mapping.orderStatus,
+    platform
+  );
+  const flipService = detectNegativeFeeConvention(
+    rawRows,
+    mapping.platformFeeService,
+    mapping.orderStatus,
+    platform
+  );
+  const flipInfra = detectNegativeFeeConvention(
+    rawRows,
+    mapping.platformFeeInfra,
+    mapping.orderStatus,
+    platform
+  );
+  const flipAffiliate = detectNegativeFeeConvention(
+    rawRows,
+    mapping.affiliateFee,
+    mapping.orderStatus,
+    platform
+  );
+  const flipTax = detectNegativeFeeConvention(
+    rawRows,
+    mapping.taxWithheld,
+    mapping.orderStatus,
+    platform
+  );
+  const flipVoucher = detectNegativeFeeConvention(
+    rawRows,
+    mapping.sellerVoucher,
+    mapping.orderStatus,
+    platform
+  );
   const flipCoinCashback = detectNegativeFeeConvention(
     rawRows,
-    mapping.sellerCoinCashback
+    mapping.sellerCoinCashback,
+    mapping.orderStatus,
+    platform
   );
-  const flipReturnFee = detectNegativeFeeConvention(rawRows, mapping.returnFee);
+  const flipReturnFee = detectNegativeFeeConvention(
+    rawRows,
+    mapping.returnFee,
+    mapping.orderStatus,
+    platform
+  );
+  const negatePositiveShipping = shouldNegatePositiveShippingCharge(
+    rawRows,
+    mapping.shippingDiff
+  );
 
   const normalizeCharge = (rawVal: unknown, shouldFlip: boolean): number => {
     const num = parseVndNumber(rawVal);
@@ -475,7 +578,10 @@ export function extractNormalizedOrders(
         ? normalizeCharge(row[mapping.affiliateFee], flipAffiliate)
         : 0,
       shippingDiff: mapping.shippingDiff
-        ? parseVndNumber(row[mapping.shippingDiff])
+        ? (() => {
+            const rawShip = parseVndNumber(row[mapping.shippingDiff]);
+            return negatePositiveShipping && rawShip > 0 ? -rawShip : rawShip;
+          })()
         : 0,
       taxWithheld: Math.max(
         0,

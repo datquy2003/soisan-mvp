@@ -26,6 +26,7 @@ import { DateFilterBar } from "@/components/DateFilterBar";
 import {
   getAuditSessionDetail,
   getCurrentProfile,
+  getShopSkuCosts,
   peekCachedProfile,
   peekCachedSessionDetail,
   updateOrderTicketStatus,
@@ -103,7 +104,13 @@ function deriveSkuCostsFromSaved(
 ): Record<string, number> {
   const derived: Record<string, number> = {};
   for (const o of orders) {
-    if (o.orderStatus === "completed" && o.cogs > 0 && o.quantity > 0) {
+    const hadMissingCogs = o.flags.some((f) => f.code === "MISSING_COGS");
+    if (
+      o.orderStatus === "completed" &&
+      !hadMissingCogs &&
+      o.cogs >= 0 &&
+      o.quantity > 0
+    ) {
       derived[o.skuCode] = Math.round(o.cogs / o.quantity);
     }
   }
@@ -153,14 +160,23 @@ export default function SavedAuditDetailPage() {
     void Promise.all([
       getAuditSessionDetail(sessionId),
       getCurrentProfile(),
-    ]).then(([detail, p]) => {
+    ]).then(async ([detail, p]) => {
       if (!active) return;
       setProfile(p);
       if (detail) {
+        const derivedCosts = deriveSkuCostsFromSaved(detail.orders);
+        let mergedCosts = derivedCosts;
+        if (detail.session.shopId) {
+          const shopCosts = await getShopSkuCosts(detail.session.shopId).catch(
+            () => ({})
+          );
+          if (!active) return;
+          mergedCosts = { ...shopCosts, ...derivedCosts };
+        }
         setSession(detail.session);
         setSavedOrders(detail.orders);
         setAdSpend(detail.session.adSpend);
-        setSkuCosts(deriveSkuCostsFromSaved(detail.orders));
+        setSkuCosts(mergedCosts);
       }
       setLoading(false);
     });
@@ -180,10 +196,11 @@ export default function SavedAuditDetailPage() {
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, []);
 
-  const orderRowIdByOrderId = useMemo(() => {
-    const map: Record<string, string> = {};
+  const orderRowIdsByOrderId = useMemo(() => {
+    const map: Record<string, string[]> = {};
     for (const o of savedOrders) {
-      map[o.orderId] = o.id;
+      if (!map[o.orderId]) map[o.orderId] = [];
+      map[o.orderId].push(o.id);
     }
     return map;
   }, [savedOrders]);
@@ -191,7 +208,9 @@ export default function SavedAuditDetailPage() {
   const ticketStatusByOrderId = useMemo(() => {
     const map: Record<string, TicketStatus> = {};
     for (const o of savedOrders) {
-      map[o.orderId] = o.ticketStatus;
+      if (!map[o.orderId] || map[o.orderId] === "open") {
+        map[o.orderId] = o.ticketStatus;
+      }
     }
     return map;
   }, [savedOrders]);
@@ -203,11 +222,15 @@ export default function SavedAuditDetailPage() {
       productName: o.productName,
       quantity: o.quantity,
       orderDate: o.orderDate,
+      completedDate: o.completedDate ?? "",
       settlementDate: o.settlementDate,
       orderStatus: o.orderStatus,
       rawStatus: o.rawStatus,
       gmv: o.gmv,
       sellerVoucher: o.sellerVoucher,
+      sellerCoinCashback: o.sellerCoinCashback ?? 0,
+      returnFee: o.returnFee ?? 0,
+      platformSubsidy: o.platformSubsidy ?? 0,
       platformFeeFixed: o.platformFeeFixed,
       platformFeePayment: o.platformFeePayment,
       platformFeeService: o.platformFeeService,
@@ -218,6 +241,20 @@ export default function SavedAuditDetailPage() {
       netPayout: o.netPayout,
     }));
   }, [savedOrders]);
+
+  const settlementReferenceDate = useMemo(() => {
+    let maxDate = "";
+    for (const o of allNormalized) {
+      const d = o.settlementDate || o.orderDate;
+      if (d && d > maxDate) maxDate = d;
+    }
+    return maxDate || undefined;
+  }, [allNormalized]);
+
+  const isDateFiltered =
+    dateFilter.preset !== "all" &&
+    (dateFilter.preset !== "custom" ||
+      Boolean(dateFilter.fromDate || dateFilter.toDate));
 
   const deferredAdSpend = useDeferredValue(adSpend);
   const deferredHighFeeThresholdPct = useDeferredValue(highFeeThresholdPct);
@@ -271,11 +308,19 @@ export default function SavedAuditDetailPage() {
         fileName: orderReportName,
         settledOrderIds: settledIds,
         platform: session.platform,
+        referenceDateIso: settlementReferenceDate,
       });
     } catch {
       return null;
     }
-  }, [session, orderReportBuffer, orderReportName, unsettledMod, allNormalized]);
+  }, [
+    session,
+    orderReportBuffer,
+    orderReportName,
+    unsettledMod,
+    allNormalized,
+    settlementReferenceDate,
+  ]);
 
   const handleAttachOrderReport = async (file: File | null) => {
     if (!file) {
@@ -297,6 +342,7 @@ export default function SavedAuditDetailPage() {
         fileName: file.name,
         settledOrderIds: new Set(allNormalized.map((o) => o.orderId)),
         platform: session?.platform ?? "shopee",
+        referenceDateIso: settlementReferenceDate,
       });
       setUnsettledMod(checkerMod);
       setOrderReportBuffer(bytes);
@@ -313,15 +359,18 @@ export default function SavedAuditDetailPage() {
     orderId: string,
     status: TicketStatus
   ) => {
-    const rowId = orderRowIdByOrderId[orderId];
-    if (!rowId || !session) return;
+    const rowIds = orderRowIdsByOrderId[orderId];
+    if (!rowIds || rowIds.length === 0 || !session) return;
 
+    const rowIdSet = new Set(rowIds);
     const prevOrders = savedOrders;
     setSavedOrders((prev) =>
-      prev.map((o) => (o.id === rowId ? { ...o, ticketStatus: status } : o))
+      prev.map((o) => (rowIdSet.has(o.id) ? { ...o, ticketStatus: status } : o))
     );
     try {
-      await updateOrderTicketStatus(session.id, rowId, status);
+      await Promise.all(
+        rowIds.map((rowId) => updateOrderTicketStatus(session.id, rowId, status))
+      );
     } catch {
       setSavedOrders(prevOrders);
     }
@@ -538,6 +587,7 @@ export default function SavedAuditDetailPage() {
                   dailyTrends={result.dailyTrends}
                   adjustmentOrders={result.adjustmentOrders}
                   dateField={dateFilter.field}
+                  isDateFiltered={isDateFiltered}
                   unsettledResult={unsettledResult}
                   orderReportError={orderReportError}
                   onDismissOrderReportError={() => setOrderReportError(null)}

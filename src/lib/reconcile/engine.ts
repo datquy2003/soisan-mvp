@@ -1,3 +1,4 @@
+import { formatDecimalVi } from "@/lib/reconcile/formatters";
 import type {
   DailyTrendPoint,
   DateFilterConfig,
@@ -91,6 +92,7 @@ export function reconcileOrders(
       unitsSold: number;
       returnedOrders: number;
       totalGmv: number;
+      returnedGmv: number;
       totalFees: number;
       totalTaxWithheld: number;
       totalNetPayout: number;
@@ -107,6 +109,7 @@ export function reconcileOrders(
   let adjustmentCompensationTotal = 0;
   let adjustmentDeductionTotal = 0;
   let totalGmv = 0;
+  let returnedGmv = 0;
 
   const dailyMap = new Map<
     string,
@@ -175,9 +178,15 @@ export function reconcileOrders(
       order.platformFeeService +
       order.platformFeeInfra;
 
+    const orderCountedGmv = order.orderStatus === "completed" ? order.gmv : 0;
+    const orderReturnedGmv =
+      order.orderStatus === "returned" || order.orderStatus === "cancelled"
+        ? order.gmv
+        : 0;
+
     const totalFeesWithAffiliate = totalPlatformFees + order.affiliateFee;
     const feeRatio =
-      order.gmv > 0 ? totalFeesWithAffiliate / order.gmv : 0;
+      orderCountedGmv > 0 ? totalFeesWithAffiliate / orderCountedGmv : 0;
 
     // Theoretical expected payout [17] vs actual platform payout [18] -> discrepancy [19]
     // Shopee GMV is before sellerVoucher; TikTok GMV ("Subtotal after seller discounts") already deducts sellerVoucher.
@@ -227,13 +236,13 @@ export function reconcileOrders(
         : 0;
 
     const netProfit = order.netPayout - orderTotalCogs;
-    const profitMargin = order.gmv > 0 ? netProfit / order.gmv : 0;
+    const profitMargin = orderCountedGmv > 0 ? netProfit / orderCountedGmv : 0;
 
     // Evaluate all 7 deterministic rules
     const flags: OrderFlag[] = [];
 
-    // Rule 1: NEGATIVE_PAYOUT
-    if (order.netPayout < 0) {
+    // Rule 1: NEGATIVE_PAYOUT (exclude standalone platform adjustments/penalties — shown in their own breakdown)
+    if (order.orderStatus !== "adjustment" && order.netPayout < 0) {
       const loss = Math.abs(order.netPayout);
       flags.push({
         code: "NEGATIVE_PAYOUT",
@@ -248,22 +257,48 @@ export function reconcileOrders(
     if (
       order.orderStatus === "returned" &&
       (order.platformFeeFixed > 0 ||
+        order.platformFeePayment > 0 ||
         order.platformFeeService > 0 ||
+        order.platformFeeInfra > 0 ||
+        order.affiliateFee > 0 ||
         order.shippingDiff < 0 ||
         returnFee > 0)
     ) {
       const leakedFees =
         Math.max(0, order.platformFeeFixed) +
+        Math.max(0, order.platformFeePayment) +
         Math.max(0, order.platformFeeService) +
+        Math.max(0, order.platformFeeInfra) +
+        Math.max(0, order.affiliateFee) +
         Math.abs(Math.min(0, order.shippingDiff)) +
         returnFee;
-      const returnFeePart =
-        returnFee > 0 ? `, phí hoàn hàng (${formatVnd(returnFee)})` : "";
+      const leakParts: string[] = [];
+      if (order.platformFeeFixed > 0) {
+        leakParts.push(`phí cố định (${formatVnd(order.platformFeeFixed)})`);
+      }
+      if (order.platformFeePayment > 0) {
+        leakParts.push(`phí thanh toán (${formatVnd(order.platformFeePayment)})`);
+      }
+      if (order.platformFeeService > 0) {
+        leakParts.push(`phí dịch vụ (${formatVnd(order.platformFeeService)})`);
+      }
+      if (order.platformFeeInfra > 0) {
+        leakParts.push(`phí hạ tầng (${formatVnd(order.platformFeeInfra)})`);
+      }
+      if (order.affiliateFee > 0) {
+        leakParts.push(`hoa hồng Affiliate (${formatVnd(order.affiliateFee)})`);
+      }
+      if (order.shippingDiff < 0) {
+        leakParts.push(`cước hoàn (${formatVnd(order.shippingDiff)})`);
+      }
+      if (returnFee > 0) {
+        leakParts.push(`phí hoàn hàng (${formatVnd(returnFee)})`);
+      }
       flags.push({
         code: "RETURN_FEE_LEAK",
         severity: "critical",
         title: "Đơn hoàn nghi ngờ chưa hoàn phí / trừ cước hoàn",
-        detail: `Đơn hoàn nhưng vẫn phát sinh phí cố định (${formatVnd(order.platformFeeFixed)}), phí dịch vụ (${formatVnd(order.platformFeeService)}), cước hoàn (${formatVnd(order.shippingDiff)})${returnFeePart}.`,
+        detail: `Đơn hoàn nhưng vẫn phát sinh ${leakParts.join(", ")}.`,
         estimatedLoss: leakedFees,
       });
     }
@@ -306,7 +341,7 @@ export function reconcileOrders(
       order.gmv > 0 &&
       feeRatio > threshold
     ) {
-      const pct = (feeRatio * 100).toFixed(1);
+      const pct = formatDecimalVi(feeRatio * 100, 1);
       const excess = Math.max(
         0,
         Math.round(totalFeesWithAffiliate - order.gmv * threshold)
@@ -359,8 +394,9 @@ export function reconcileOrders(
       criticalFlagCount++;
     }
 
-    // Totals
-    totalGmv += order.gmv;
+    // Totals (GMV counts completed sales only; returned/cancelled GMV tracked separately)
+    totalGmv += orderCountedGmv;
+    returnedGmv += orderReturnedGmv;
     totalSellerVoucher += order.sellerVoucher;
     totalSellerCoinCashback += sellerCoinCashback;
     totalReturnFee += returnFee;
@@ -412,7 +448,7 @@ export function reconcileOrders(
       if (order.orderStatus !== "adjustment") {
         dayCur.orderCount += 1;
       }
-      dayCur.gmv += order.gmv;
+      dayCur.gmv += orderCountedGmv;
       dayCur.totalFees += totalFeesWithAffiliate;
       dayCur.netPayout += order.netPayout;
       dayCur.netProfit += netProfit;
@@ -431,7 +467,8 @@ export function reconcileOrders(
         order.orderStatus === "completed" ? order.quantity : 0;
       existingSku.returnedOrders +=
         order.orderStatus === "returned" ? 1 : 0;
-      existingSku.totalGmv += order.gmv;
+      existingSku.totalGmv += orderCountedGmv;
+      existingSku.returnedGmv += orderReturnedGmv;
       existingSku.totalFees += totalFeesWithAffiliate;
       existingSku.totalTaxWithheld += order.taxWithheld;
       existingSku.totalNetPayout += order.netPayout;
@@ -444,7 +481,8 @@ export function reconcileOrders(
         orderCount: 1,
         unitsSold: order.orderStatus === "completed" ? order.quantity : 0,
         returnedOrders: order.orderStatus === "returned" ? 1 : 0,
-        totalGmv: order.gmv,
+        totalGmv: orderCountedGmv,
+        returnedGmv: orderReturnedGmv,
         totalFees: totalFeesWithAffiliate,
         totalTaxWithheld: order.taxWithheld,
         totalNetPayout: order.netPayout,
@@ -508,6 +546,7 @@ export function reconcileOrders(
     adjustmentDeductionTotal,
     adjustmentNetTotal: adjustmentCompensationTotal - adjustmentDeductionTotal,
     totalGmv,
+    returnedGmv,
     totalSellerVoucher,
     totalSellerCoinCashback,
     totalReturnFee,

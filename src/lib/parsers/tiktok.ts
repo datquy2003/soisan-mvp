@@ -135,9 +135,19 @@ export function normalizeTikTokStatus(raw: string): OrderStatus {
     return "adjustment";
   }
   if (
+    v.includes("hoan thanh") ||
+    v.includes("da giao") ||
+    v === "completed" ||
+    v === "order"
+  ) {
+    return "completed";
+  }
+  if (
     v.includes("refund") ||
     v.includes("return") ||
-    v.includes("hoan") ||
+    v.includes("hoan tien") ||
+    v.includes("hoan hang") ||
+    v.includes("hoan tra") ||
     v.includes("tra hang")
   ) {
     return "returned";

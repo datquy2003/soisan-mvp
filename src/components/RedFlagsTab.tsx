@@ -455,12 +455,12 @@ export function RedFlagsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {pagedOrders.map((order) => {
+                {pagedOrders.map((order, idx) => {
                   const status: TicketStatus =
                     ticketStatusByOrderId?.[order.orderId] ?? "open";
                   return (
                     <tr
-                      key={order.orderId}
+                      key={`${order.orderId}::${order.skuCode}::${(page - 1) * FLAGS_PAGE_SIZE + idx}`}
                       onClick={() => onSelectOrder?.(order)}
                       className={
                         onSelectOrder

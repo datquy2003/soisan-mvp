@@ -16,6 +16,7 @@ import {
   FileWarning,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { formatDecimalVi, formatPercentVi } from "@/lib/reconcile/formatters";
 import { generateClaimTicket } from "@/lib/reconcile/ticket-templates";
 import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
 
@@ -92,9 +93,13 @@ export function OrderDetailDrawer({
   };
 
   const payoutRatioPct =
-    order.gmv > 0 ? ((order.netPayout / order.gmv) * 100).toFixed(1) : null;
+    order.orderStatus === "completed" && order.gmv > 0
+      ? formatDecimalVi((order.netPayout / order.gmv) * 100, 1)
+      : null;
   const feeRatioPct =
-    order.gmv > 0 ? (order.feeRatio * 100).toFixed(1) : null;
+    order.orderStatus === "completed" && order.gmv > 0
+      ? formatDecimalVi(order.feeRatio * 100, 1)
+      : null;
 
   return (
     <div
@@ -394,7 +399,7 @@ export function OrderDetailDrawer({
               {/* 6. Tax Withheld */}
               <div className="flex items-start justify-between gap-3 py-2.5">
                 <span className="min-w-0 text-slate-600">
-                  6. Thuế GTGT + TNCN sàn khấu trừ hộ (1.5%)
+                  6. Thuế GTGT + TNCN sàn khấu trừ hộ (thường 1,5% với hàng hóa)
                 </span>
                 <span
                   className={`shrink-0 font-semibold tabular-nums ${
@@ -509,13 +514,13 @@ export function OrderDetailDrawer({
                   >
                     = LÃI / LỖ RÒNG THẬT BỎ TÚI
                   </div>
-                  {order.gmv > 0 && (
+                  {order.orderStatus === "completed" && order.gmv > 0 && (
                     <div
                       className={`text-[11px] ${
                         order.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"
                       }`}
                     >
-                      Biên lợi nhuận đơn: {(order.profitMargin * 100).toFixed(1)}% GMV
+                      Biên lợi nhuận đơn: {formatPercentVi(order.profitMargin, 1)} GMV
                     </div>
                   )}
                 </div>

@@ -23,6 +23,7 @@ function makeSummary(
     adjustmentDeductionTotal: 0,
     adjustmentNetTotal: 0,
     totalGmv: 100_000_000,
+    returnedGmv: 0,
     totalSellerVoucher: 2_000_000,
     totalSellerCoinCashback: 0,
     totalReturnFee: 300_000,
@@ -122,8 +123,8 @@ describe("report-summary", () => {
     expect(text).toContain("BÁO CÁO ĐỐI SOÁT SOISÀN — LeDatQuy Shopee T11");
     expect(text).toContain("Shopee VN");
     expect(text).toContain("01/11/2026 → 30/11/2026");
-    expect(text).toContain("20.0% GMV");
-    expect(text).toContain("76.0% GMV");
+    expect(text).toContain("20,0% GMV");
+    expect(text).toContain("76,0% GMV");
     expect(text).toContain("Top SKU đang lỗ nặng");
     expect(text).toContain("LO-NHIEU");
     expect(text).not.toContain("LAI-TOT");

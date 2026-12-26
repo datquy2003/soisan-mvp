@@ -43,14 +43,34 @@ const DELIVERED_DATE_ALIASES = [
   "ngay hoan thanh",
 ];
 
-const AMOUNT_ALIASES = [
+const ORDER_LEVEL_AMOUNT_ALIASES = [
   "tong gia tri don hang",
   "tong so tien nguoi mua thanh toan",
-  "gia san pham",
   "order amount",
+];
+
+const LINE_ITEM_AMOUNT_ALIASES = [
+  "gia san pham",
   "sku subtotal after discount",
   "merchandise subtotal",
 ];
+
+const AMOUNT_ALIASES = [
+  ...ORDER_LEVEL_AMOUNT_ALIASES,
+  ...LINE_ITEM_AMOUNT_ALIASES,
+];
+
+function isLineItemAmountHeader(columnName: string | null): boolean {
+  if (!columnName) return false;
+  const norm = normalizeHeaderText(columnName);
+  const matchesOrderLevel = ORDER_LEVEL_AMOUNT_ALIASES.some(
+    (alias) => norm === alias || norm.includes(alias)
+  );
+  if (matchesOrderLevel) return false;
+  return LINE_ITEM_AMOUNT_ALIASES.some(
+    (alias) => norm === alias || norm.includes(alias)
+  );
+}
 
 const SKU_ALIASES = [
   "sku phan loai hang",
@@ -179,6 +199,7 @@ export function analyzeUnsettledOrders(params: {
   const orderDateCol = findBestHeader(headers, ORDER_DATE_ALIASES);
   const deliveredDateCol = findBestHeader(headers, DELIVERED_DATE_ALIASES);
   const amountCol = findBestHeader(headers, AMOUNT_ALIASES);
+  const isLineItemAmountCol = isLineItemAmountHeader(amountCol);
   const skuCol = findBestHeader(headers, SKU_ALIASES);
   const productCol = findBestHeader(headers, PRODUCT_ALIASES);
 
@@ -228,7 +249,8 @@ export function analyzeUnsettledOrders(params: {
     const productName =
       (productCol ? String(rowObj[productCol] ?? "").trim() : "") || skuCode;
 
-    if (!orderMap.has(orderId)) {
+    const existing = orderMap.get(orderId);
+    if (!existing) {
       orderMap.set(orderId, {
         orderId,
         skuCode,
@@ -238,6 +260,18 @@ export function analyzeUnsettledOrders(params: {
         deliveredDate,
         amount,
       });
+    } else {
+      if (isLineItemAmountCol) {
+        existing.amount += amount;
+      } else {
+        existing.amount = Math.max(existing.amount, amount);
+      }
+      if (!existing.deliveredDate && deliveredDate) {
+        existing.deliveredDate = deliveredDate;
+      }
+      if (!existing.orderDate && orderDate) {
+        existing.orderDate = orderDate;
+      }
     }
   }
 
@@ -248,7 +282,11 @@ export function analyzeUnsettledOrders(params: {
   }
 
   const refDate =
-    referenceDateIso || maxSeenDate || new Date().toISOString().slice(0, 10);
+    referenceDateIso && maxSeenDate
+      ? referenceDateIso > maxSeenDate
+        ? referenceDateIso
+        : maxSeenDate
+      : referenceDateIso || maxSeenDate || new Date().toISOString().slice(0, 10);
 
   let alreadySettledCount = 0;
   let cancelledIgnoredCount = 0;

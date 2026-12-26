@@ -756,6 +756,20 @@ export function ReconciliationApp() {
     dateFilter,
   ]);
 
+  const settlementReferenceDate = useMemo(() => {
+    let maxDate = "";
+    for (const o of allNormalizedOrders) {
+      const d = o.settlementDate || o.orderDate;
+      if (d && d > maxDate) maxDate = d;
+    }
+    return maxDate || undefined;
+  }, [allNormalizedOrders]);
+
+  const isDateFiltered =
+    dateFilter.preset !== "all" &&
+    (dateFilter.preset !== "custom" ||
+      Boolean(dateFilter.fromDate || dateFilter.toDate));
+
   // Feature #4: Cross-check optional Order Report against ALL settled Order IDs in the file
   const unsettledResult = useMemo<UnsettledCrossCheckResult | null>(() => {
     if (
@@ -773,6 +787,7 @@ export function ReconciliationApp() {
         fileName: orderReportName,
         settledOrderIds: settledIds,
         platform: selectedPlatform,
+        referenceDateIso: settlementReferenceDate,
       });
     } catch {
       return null;
@@ -783,6 +798,7 @@ export function ReconciliationApp() {
     unsettledMod,
     allNormalizedOrders,
     selectedPlatform,
+    settlementReferenceDate,
   ]);
 
   const handleUpdateSkuCost = (skuCode: string, cost: number | null) => {
@@ -1578,6 +1594,7 @@ export function ReconciliationApp() {
                 dailyTrends={result.dailyTrends}
                 adjustmentOrders={result.adjustmentOrders}
                 dateField={dateFilter.field}
+                isDateFiltered={isDateFiltered}
                 unsettledResult={unsettledResult}
                 orderReportError={orderReportError}
                 onDismissOrderReportError={() => setOrderReportError(null)}

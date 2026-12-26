@@ -250,8 +250,8 @@ export const REPORT_TABS_GUIDE: ReportTabGuideItem[] = [
     name: "Tổng quan",
     goal: "Nhìn toàn cảnh Dòng tiền thực nhận, Lãi/Lỗ ròng và đơn bị giam tiền.",
     highlights: [
-      "4 thẻ KPI lớn + biểu đồ xu hướng theo ngày & phân rã từng loại phí sàn, Affiliate, thuế.",
-      "Nhập Chi phí Ads & kéo Ngưỡng gắn cờ Phí sàn + Aff (%) trực quan ngay đầu bảng — bấm dấu (?) bên cạnh để xem giải thích ngắn gọn.",
+      "4 thẻ KPI lớn (GMV chỉ tính đơn bán thành công, tách riêng giá trị đơn hoàn/hủy) + biểu đồ xu hướng theo ngày & phân rã từng loại phí sàn, Affiliate, thuế.",
+      "Nhập Chi phí Ads & kéo Ngưỡng gắn cờ Phí sàn + Aff (%) trực quan ngay đầu bảng — khi lọc khoảng ngày có nhập Ads, hệ thống sẽ hiện lưu ý nhắc điều chỉnh Ads cho khớp ngày.",
       "Kẹp thêm File Đơn hàng để bắt đơn giao xong >15 ngày chưa về tiền, và bấm 'Copy tóm tắt gửi Zalo' gửi báo cáo 1 chạm.",
     ],
     quickTip:
@@ -297,7 +297,7 @@ export const REPORT_TABS_GUIDE: ReportTabGuideItem[] = [
     name: "Thuế & Xuất Excel",
     goal: "Tổng hợp thuế sàn khấu trừ hộ và xuất báo cáo chuẩn gửi Kế toán.",
     highlights: [
-      "Tách rõ thuế GTGT (1%) + TNCN (0.5%) sàn đã nộp thay và tổng hợp bảng kê chi tiết theo đơn.",
+      "Tách rõ số thuế GTGT + TNCN sàn khấu trừ hộ theo Nghị định 117/2025/NĐ-CP (thường 1% GTGT + 0,5% TNCN = 1,5% với hàng hóa cá nhân/hộ kinh doanh) đọc trực tiếp từ file sàn và tổng hợp bảng kê chi tiết theo đơn.",
       "Xuất file Báo cáo Excel 4 Sheet Kế toán (.xlsx) sạch công thức (an toàn chống lỗi hiển thị ký tự đặc biệt).",
       "Gói Agency tự động in tên thương hiệu / đại lý thuế của bạn (White-label) lên đầu báo cáo gửi khách.",
     ],
@@ -312,7 +312,8 @@ export const RED_FLAG_RULES: RedFlagGuideItem[] = [
     severity: "critical",
     severityLabel: "Nghiêm trọng",
     title: "Đơn âm tiền về ví",
-    meaning: "Tiền thực nhận < 0₫ — sàn cấn trừ ngược vào số dư ví của shop.",
+    meaning:
+      "Tiền thực nhận < 0₫ trên đơn hàng — sàn cấn trừ ngược vào số dư ví của shop (các khoản phạt/điều chỉnh ngoài đơn được tách riêng vào mục Đền bù / Phạt ngoài đơn để tránh trùng lặp).",
     action: "Kiểm tra ngay phiếu chi tiết đơn và tạo Ticket đòi sàn nếu bị trừ sai.",
   },
   {
@@ -321,7 +322,7 @@ export const RED_FLAG_RULES: RedFlagGuideItem[] = [
     severityLabel: "Nghiêm trọng",
     title: "Đơn hoàn chưa hoàn phí / trừ cước hoàn",
     meaning:
-      "Đơn trả hàng/hoàn tiền nhưng sàn vẫn thu phí cố định, phí dịch vụ, phí hoàn hàng hoặc tiền ship.",
+      "Đơn trả hàng/hoàn tiền nhưng sàn vẫn thu phí cố định, phí thanh toán, phí dịch vụ, phí hạ tầng, hoa hồng Affiliate, phí hoàn hàng hoặc tiền ship.",
     action: "Gom nhóm đơn này bằng nút 'Tải Excel khiếu nại' và gửi Hỗ trợ sàn đòi hoàn phí.",
   },
   {

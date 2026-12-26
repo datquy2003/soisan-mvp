@@ -1,5 +1,6 @@
 import type { AuditSessionRecord } from "@/lib/db/types";
 import { formatVnd } from "@/lib/reconcile/engine";
+import { formatDecimalVi } from "@/lib/reconcile/formatters";
 import type {
   Platform,
   ReconciliationSummary,
@@ -35,20 +36,25 @@ export function buildZaloSummaryText(input: BuildZaloSummaryInput): string {
 
   const payoutPct =
     summary.totalGmv > 0
-      ? ((summary.totalNetPayout / summary.totalGmv) * 100).toFixed(1)
-      : "0.0";
+      ? formatDecimalVi((summary.totalNetPayout / summary.totalGmv) * 100, 1)
+      : "0,0";
   const feeTotalWithAff = summary.totalPlatformFees + summary.totalAffiliateFee;
   const feePct =
     summary.totalGmv > 0
-      ? ((feeTotalWithAff / summary.totalGmv) * 100).toFixed(1)
-      : "0.0";
-  const netMarginPct = (summary.netMargin * 100).toFixed(1);
+      ? formatDecimalVi((feeTotalWithAff / summary.totalGmv) * 100, 1)
+      : "0,0";
+  const netMarginPct = formatDecimalVi(summary.netMargin * 100, 1);
+
+  const returnedGmvSuffix =
+    summary.returnedGmv > 0
+      ? ` (+ ${formatVnd(summary.returnedGmv)} đơn hoàn)`
+      : "";
 
   const lines: string[] = [
     `📊 BÁO CÁO ĐỐI SOÁT SOISÀN — ${title.trim() || "Phiên đối soát"}`,
     `• Sàn: ${platformName} | Kỳ: ${resolvedPeriod}`,
     `• Tổng đơn: ${summary.totalOrders} đơn (${summary.completedOrders} thành công, ${summary.returnedOrders} hoàn)`,
-    `• Doanh thu gộp (GMV): ${formatVnd(summary.totalGmv)}`,
+    `• Doanh thu bán thành công (GMV): ${formatVnd(summary.totalGmv)}${returnedGmvSuffix}`,
     `• Thực nhận về ví: ${formatVnd(summary.totalNetPayout)} (${payoutPct}% GMV)`,
     `• Phí sàn + Affiliate: ${formatVnd(feeTotalWithAff)} (${feePct}% GMV)`,
     `• Lợi nhuận ròng: ${formatVnd(summary.totalNetProfit)} (Biên ròng ${netMarginPct}%)`,

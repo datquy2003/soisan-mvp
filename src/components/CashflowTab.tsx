@@ -62,6 +62,7 @@ interface CashflowTabProps {
   dailyTrends?: DailyTrendPoint[];
   adjustmentOrders?: ReconciledOrder[];
   dateField?: DateFilterField;
+  isDateFiltered?: boolean;
   unsettledResult?: UnsettledCrossCheckResult | null;
   orderReportError?: string | null;
   onDismissOrderReportError?: () => void;
@@ -83,6 +84,7 @@ export function CashflowTab({
   dailyTrends = [],
   adjustmentOrders = [],
   dateField = "settlementDate",
+  isDateFiltered = false,
   unsettledResult,
   orderReportError,
   onDismissOrderReportError,
@@ -314,7 +316,7 @@ export function CashflowTab({
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4.5 shadow-2xs">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            <span>Doanh thu gộp (GMV)</span>
+            <span>Doanh thu thành công (GMV)</span>
             <Receipt className="h-4 w-4 text-slate-400" />
           </div>
           <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
@@ -331,6 +333,11 @@ export function CashflowTab({
             >
               {summary.returnedOrders} đơn hoàn
             </span>
+            {summary.returnedGmv > 0 && (
+              <span className="mt-0.5 block text-[11px] text-slate-400 tabular-nums">
+                (Chưa tính {formatVnd(summary.returnedGmv)} đơn hoàn/hủy)
+              </span>
+            )}
           </div>
         </div>
 
@@ -606,6 +613,11 @@ export function CashflowTab({
               </span>
             </div>
           </div>
+          {isDateFiltered && adSpend > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900 sm:col-span-2">
+              Lưu ý: Đang trừ toàn bộ chi phí Ads cả kỳ ({formatVnd(adSpend)}) vào khoảng ngày đang lọc — bạn có thể điều chỉnh lại số Ads cho khớp khoảng ngày này.
+            </div>
+          )}
         </div>
       </div>
 

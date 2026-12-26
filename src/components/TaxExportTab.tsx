@@ -151,13 +151,16 @@ export function TaxExportTab({
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="text-[11px] font-semibold uppercase text-slate-500">
-              Tổng doanh thu gộp (GMV)
+              Tổng doanh thu thành công (GMV)
             </div>
             <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
               {formatVnd(summary.totalGmv)}
             </div>
             <div className="mt-0.5 text-[11px] text-slate-400">
               Kỳ: {summary.periodStart || "N/A"} → {summary.periodEnd || "N/A"}
+              {summary.returnedGmv > 0
+                ? ` • Chưa tính ${formatVnd(summary.returnedGmv)} hoàn/hủy`
+                : ""}
             </div>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -218,9 +221,9 @@ export function TaxExportTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pagedOrders.map((o) => (
+              {pagedOrders.map((o, idx) => (
                 <tr
-                  key={o.orderId}
+                  key={`${o.orderId}::${o.skuCode}::${(page - 1) * PAGE_SIZE + idx}`}
                   onClick={() => onSelectOrder?.(o)}
                   className={
                     onSelectOrder

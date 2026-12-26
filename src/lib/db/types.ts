@@ -107,9 +107,13 @@ export interface SavedOrderRecord {
   orderStatus: "completed" | "returned" | "cancelled" | "adjustment";
   rawStatus: string;
   orderDate: string;
+  completedDate?: string;
   settlementDate: string;
   gmv: number;
   sellerVoucher: number;
+  sellerCoinCashback?: number;
+  returnFee?: number;
+  platformSubsidy?: number;
   platformFeeFixed: number;
   platformFeePayment: number;
   platformFeeService: number;

@@ -1603,9 +1603,13 @@ export async function saveAuditSession(params: {
       orderStatus: o.orderStatus,
       rawStatus: o.rawStatus,
       orderDate: o.orderDate,
+      completedDate: o.completedDate || "",
       settlementDate: o.settlementDate,
       gmv: o.gmv,
       sellerVoucher: o.sellerVoucher,
+      sellerCoinCashback: o.sellerCoinCashback,
+      returnFee: o.returnFee,
+      platformSubsidy: o.platformSubsidy,
       platformFeeFixed: o.platformFeeFixed,
       platformFeePayment: o.platformFeePayment,
       platformFeeService: o.platformFeeService,
@@ -1668,41 +1672,70 @@ export async function saveAuditSession(params: {
     throw new Error(sessionErr?.message ?? "Không thể lưu phiên đối soát.");
   }
 
-  // Batch insert orders in chunks of 500 to keep payload well within Postgres limits
+  // Batch insert orders in chunks of 500 to keep payload well within Postgres limits.
+  // Includes Migration 013 extended fields with graceful fallback if Migration 013 is not yet applied.
   const chunkSize = 500;
+  let useExtendedOrderCols = true;
   for (let i = 0; i < orders.length; i += chunkSize) {
-    const batch = orders.slice(i, i + chunkSize).map((o) => ({
-      session_id: sessionRow.id,
-      user_id: user.id,
-      order_id: o.orderId,
-      sku_code: o.skuCode,
-      product_name: o.productName,
-      quantity: o.quantity,
-      order_status: o.orderStatus,
-      raw_status: o.rawStatus,
-      order_date: o.orderDate || null,
-      settlement_date: o.settlementDate || null,
-      gmv: o.gmv,
-      seller_voucher: o.sellerVoucher,
-      platform_fee_fixed: o.platformFeeFixed,
-      platform_fee_payment: o.platformFeePayment,
-      platform_fee_service: o.platformFeeService,
-      platform_fee_infra: o.platformFeeInfra,
-      total_platform_fees: o.totalPlatformFees,
-      affiliate_fee: o.affiliateFee,
-      shipping_diff: o.shippingDiff,
-      tax_withheld: o.taxWithheld,
-      net_payout: o.netPayout,
-      cogs: o.totalCogs,
-      net_profit: o.netProfit,
-      flags: o.flags,
-      estimated_leak_amount: o.estimatedLeakAmount,
-      ticket_status: "open",
-    }));
+    const slice = orders.slice(i, i + chunkSize);
+    const buildBatch = (includeExtended: boolean) =>
+      slice.map((o) => ({
+        session_id: sessionRow.id,
+        user_id: user.id,
+        order_id: o.orderId,
+        sku_code: o.skuCode,
+        product_name: o.productName,
+        quantity: o.quantity,
+        order_status: o.orderStatus,
+        raw_status: o.rawStatus,
+        order_date: o.orderDate || null,
+        ...(includeExtended
+          ? {
+              completed_date: o.completedDate || null,
+              seller_coin_cashback: o.sellerCoinCashback,
+              return_fee: o.returnFee,
+              platform_subsidy: o.platformSubsidy,
+            }
+          : {}),
+        settlement_date: o.settlementDate || null,
+        gmv: o.gmv,
+        seller_voucher: o.sellerVoucher,
+        platform_fee_fixed: o.platformFeeFixed,
+        platform_fee_payment: o.platformFeePayment,
+        platform_fee_service: o.platformFeeService,
+        platform_fee_infra: o.platformFeeInfra,
+        total_platform_fees: o.totalPlatformFees,
+        affiliate_fee: o.affiliateFee,
+        shipping_diff: o.shippingDiff,
+        tax_withheld: o.taxWithheld,
+        net_payout: o.netPayout,
+        cogs: o.totalCogs,
+        net_profit: o.netProfit,
+        flags: o.flags,
+        estimated_leak_amount: o.estimatedLeakAmount,
+        ticket_status: "open",
+      }));
 
-    const { error: orderErr } = await supabase
+    let { error: orderErr } = await supabase
       .from("reconciled_orders")
-      .insert(batch);
+      .insert(buildBatch(useExtendedOrderCols));
+
+    if (
+      orderErr &&
+      useExtendedOrderCols &&
+      (orderErr.code === "42703" ||
+        orderErr.code === "PGRST204" ||
+        /completed_date|seller_coin_cashback|return_fee|platform_subsidy/i.test(
+          orderErr.message
+        ))
+    ) {
+      useExtendedOrderCols = false;
+      const retry = await supabase
+        .from("reconciled_orders")
+        .insert(buildBatch(false));
+      orderErr = retry.error;
+    }
+
     if (orderErr) {
       throw new Error(`Lỗi lưu chi tiết đơn hàng: ${orderErr.message}`);
     }
@@ -2107,9 +2140,13 @@ export async function getAuditSessionDetail(
       orderStatus: r.order_status,
       rawStatus: r.raw_status ?? "Hoàn thành",
       orderDate: r.order_date ?? "",
+      completedDate: r.completed_date ?? "",
       settlementDate: r.settlement_date ?? "",
       gmv: Number(r.gmv),
       sellerVoucher: Number(r.seller_voucher),
+      sellerCoinCashback: Number(r.seller_coin_cashback ?? 0),
+      returnFee: Number(r.return_fee ?? 0),
+      platformSubsidy: Number(r.platform_subsidy ?? 0),
       platformFeeFixed: Number(r.platform_fee_fixed),
       platformFeePayment: Number(r.platform_fee_payment),
       platformFeeService: Number(r.platform_fee_service),

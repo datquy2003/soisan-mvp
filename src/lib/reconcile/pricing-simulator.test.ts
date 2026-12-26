@@ -116,4 +116,37 @@ describe("pricing-simulator", () => {
       currentSellingPrice: 200_000,
     });
   });
+
+  it("computes exact unit selling price from completed GMV / unitsSold even with returned orders", () => {
+    const skuWithReturns: SkuSummary = {
+      skuCode: "QUAN-01",
+      productName: "Quần Kaki",
+      orderCount: 4, // 2 completed (3 units) + 2 returned
+      unitsSold: 3,
+      returnedOrders: 2,
+      totalGmv: 900_000, // completed GMV only -> 300,000đ/SP
+      returnedGmv: 600_000,
+      totalFees: 210_000,
+      totalTaxWithheld: 13_500,
+      totalNetPayout: 636_500,
+      cogsUnit: 160_000,
+      totalCogs: 480_000,
+      totalNetProfit: 156_500,
+      profitMargin: 156_500 / 900_000,
+      isLosingMoney: false,
+      missingCogs: false,
+    };
+
+    const preset = extractSkuPricingPreset(skuWithReturns, 20);
+    expect(preset.currentSellingPrice).toBe(300_000);
+    expect(preset.returnRatePct).toBe(50);
+
+    // SKU with zero completed unitsSold should not fabricate a selling price
+    const allReturnedPreset = extractSkuPricingPreset(
+      { ...skuWithReturns, unitsSold: 0, totalGmv: 0 },
+      20
+    );
+    expect(allReturnedPreset.currentSellingPrice).toBe(0);
+    expect(allReturnedPreset.platformFeeAndTaxPct).toBe(20);
+  });
 });

@@ -62,14 +62,16 @@ function formatPctVi(ratio: number): string {
 }
 
 interface LedgerOrderRowProps {
+  rowKey: string;
   order: ReconciledOrder;
   visibleColumns: readonly ColumnDef[];
   isChecked: boolean;
-  onToggleSelect: (orderId: string) => void;
+  onToggleSelect: (rowKey: string) => void;
   onSelectOrder?: (order: ReconciledOrder) => void;
 }
 
 const LedgerOrderRow = React.memo(function LedgerOrderRow({
+  rowKey,
   order,
   visibleColumns,
   isChecked,
@@ -122,7 +124,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
           <input
             type="checkbox"
             checked={isChecked}
-            onChange={() => onToggleSelect(order.orderId)}
+            onChange={() => onToggleSelect(rowKey)}
             aria-label={`Chọn đơn ${order.orderId}`}
             className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
           />
@@ -297,11 +299,15 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             order.netProfit < 0 ? "text-rose-500" : "text-slate-400"
           }`}
         >
-          {order.gmv > 0
+          {order.orderStatus === "completed" && order.gmv > 0
             ? formatPctVi(order.profitMargin)
             : order.orderStatus === "adjustment"
               ? "Ngoài đơn"
-              : "—"}
+              : order.orderStatus === "returned"
+                ? "Đơn hoàn"
+                : order.orderStatus === "cancelled"
+                  ? "Đã hủy"
+                  : "—"}
         </div>
       </td>
 
@@ -504,10 +510,21 @@ export function AccountantLedgerTab({
     };
   }, [orders]);
 
+  // Stable per-row identity keys (prevents collisions when multi-SKU orders share one orderId)
+  const keyedOrders = useMemo(() => {
+    const seen = new Map<string, number>();
+    return orders.map((order) => {
+      const base = `${order.orderId}::${order.skuCode}`;
+      const count = seen.get(base) ?? 0;
+      seen.set(base, count + 1);
+      return { key: `${base}::${count}`, order };
+    });
+  }, [orders]);
+
   // Filtered orders
-  const filteredOrders = useMemo(() => {
+  const filteredRows = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
-    return orders.filter((o) => {
+    return keyedOrders.filter(({ order: o }) => {
       if (filter === "mismatch" && Math.abs(o.payoutDiscrepancy) < 1000)
         return false;
       if (filter === "flagged" && !o.hasActionableFlag) return false;
@@ -531,25 +548,25 @@ export function AccountantLedgerTab({
       }
       return true;
     });
-  }, [orders, filter, deferredSearchQuery]);
+  }, [keyedOrders, filter, deferredSearchQuery]);
 
-  // Reset page & prune stale selected IDs when dataset/filter changes
+  // Reset page & prune stale selected row keys when dataset/filter changes
   useEffect(() => {
     setPage(1);
   }, [filter, deferredSearchQuery, orders]);
 
   useEffect(() => {
-    const validIds = new Set(orders.map((o) => o.orderId));
+    const validKeys = new Set(keyedOrders.map((r) => r.key));
     setSelectedIds((prev) => {
       let changed = false;
       const next = new Set<string>();
       for (const id of prev) {
-        if (validIds.has(id)) next.add(id);
+        if (validKeys.has(id)) next.add(id);
         else changed = true;
       }
       return changed ? next : prev;
     });
-  }, [orders]);
+  }, [keyedOrders]);
 
   // Determine which optional columns actually have non-zero data
   const { visibleColumns, hiddenZeroCount } = useMemo(() => {
@@ -559,7 +576,7 @@ export function AccountantLedgerTab({
     let hidden = 0;
     const vis = allColumns.filter((col) => {
       if (!col.optionalZeroHide) return true;
-      const hasNonZero = filteredOrders.some((o) => col.getValue(o) !== 0);
+      const hasNonZero = filteredRows.some(({ order: o }) => col.getValue(o) !== 0);
       if (!hasNonZero) {
         hidden++;
         return false;
@@ -567,27 +584,34 @@ export function AccountantLedgerTab({
       return true;
     });
     return { visibleColumns: vis, hiddenZeroCount: hidden };
-  }, [allColumns, filteredOrders, hideZeroColumns]);
+  }, [allColumns, filteredRows, hideZeroColumns]);
 
-  // Aggregated totals across ALL filtered orders (for summary cards & table footer)
+  // Aggregated totals across ALL filtered orders (GMV counts completed sales only, synced with Tab 1 & Tab 5)
   const totals = useMemo(() => {
     const colSums: Record<string, number> = {};
     for (const col of allColumns) colSums[col.id] = 0;
 
     let netProfit = 0;
     let gmv = 0;
+    let returnedGmv = 0;
     let expectedPayout = 0;
     let netPayout = 0;
     let discrepancy = 0;
     let underpaidCount = 0;
     let underpaidAmount = 0;
 
-    for (const o of filteredOrders) {
+    for (const { order: o } of filteredRows) {
+      const countedGmv = o.orderStatus === "completed" ? o.gmv : 0;
+      const retGmv =
+        o.orderStatus === "returned" || o.orderStatus === "cancelled"
+          ? o.gmv
+          : 0;
       for (const col of allColumns) {
-        colSums[col.id] += col.getValue(o);
+        colSums[col.id] += col.id === "gmv" ? countedGmv : col.getValue(o);
       }
       netProfit += o.netProfit;
-      gmv += o.gmv;
+      gmv += countedGmv;
+      returnedGmv += retGmv;
       expectedPayout += o.expectedNetPayout;
       netPayout += o.netPayout;
       discrepancy += o.payoutDiscrepancy;
@@ -601,6 +625,7 @@ export function AccountantLedgerTab({
       colSums,
       netProfit,
       gmv,
+      returnedGmv,
       expectedPayout,
       netPayout,
       discrepancy,
@@ -608,19 +633,21 @@ export function AccountantLedgerTab({
       underpaidAmount,
       profitMargin: gmv > 0 ? netProfit / gmv : 0,
     };
-  }, [allColumns, filteredOrders]);
+  }, [allColumns, filteredRows]);
 
-  const pagedOrders = useMemo(() => {
+  const pagedRows = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
-    return filteredOrders.slice(start, start + PAGE_SIZE);
-  }, [filteredOrders, page]);
+    return filteredRows.slice(start, start + PAGE_SIZE);
+  }, [filteredRows, page]);
 
   const selectedOrders = useMemo(
     () =>
       selectedIds.size === 0
         ? []
-        : orders.filter((o) => selectedIds.has(o.orderId)),
-    [orders, selectedIds]
+        : keyedOrders
+            .filter((r) => selectedIds.has(r.key))
+            .map((r) => r.order),
+    [keyedOrders, selectedIds]
   );
 
   const selectedTotals = useMemo(() => {
@@ -635,32 +662,32 @@ export function AccountantLedgerTab({
   }, [selectedOrders]);
 
   const allOnPageSelected =
-    pagedOrders.length > 0 &&
-    pagedOrders.every((o) => selectedIds.has(o.orderId));
+    pagedRows.length > 0 &&
+    pagedRows.every((r) => selectedIds.has(r.key));
 
   const toggleSelectPage = () => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (allOnPageSelected) {
-        for (const o of pagedOrders) next.delete(o.orderId);
+        for (const r of pagedRows) next.delete(r.key);
       } else {
-        for (const o of pagedOrders) next.add(o.orderId);
+        for (const r of pagedRows) next.add(r.key);
       }
       return next;
     });
   };
 
-  const toggleSelectOne = useCallback((orderId: string) => {
+  const toggleSelectOne = useCallback((rowKey: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(orderId)) next.delete(orderId);
-      else next.add(orderId);
+      if (next.has(rowKey)) next.delete(rowKey);
+      else next.add(rowKey);
       return next;
     });
   }, []);
 
   const selectAllFiltered = () => {
-    setSelectedIds(new Set(filteredOrders.map((o) => o.orderId)));
+    setSelectedIds(new Set(filteredRows.map((r) => r.key)));
   };
 
   const clearSelection = () => {
@@ -747,11 +774,16 @@ export function AccountantLedgerTab({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">
-            Tiền hàng [16] ({filteredOrders.length.toLocaleString("vi-VN")} đơn)
+            Tiền hàng thành công [16] ({filteredRows.length.toLocaleString("vi-VN")} dòng)
           </div>
           <div className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
             {formatVnd(totals.gmv)}
           </div>
+          {totals.returnedGmv > 0 && (
+            <div className="mt-0.5 text-[10px] font-medium text-slate-400 tabular-nums">
+              + {formatVnd(totals.returnedGmv)} đơn hoàn/hủy (không tính GMV)
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
@@ -988,13 +1020,13 @@ export function AccountantLedgerTab({
                 </>
               )}
             </span>
-            {filteredOrders.length > selectedIds.size && (
+            {filteredRows.length > selectedIds.size && (
               <button
                 type="button"
                 onClick={selectAllFiltered}
                 className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-white/20"
               >
-                Chọn cả {filteredOrders.length} đơn đang lọc
+                Chọn cả {filteredRows.length} đơn đang lọc
               </button>
             )}
           </div>
@@ -1053,7 +1085,7 @@ export function AccountantLedgerTab({
 
       {/* Accountant Grid Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        {filteredOrders.length === 0 ? (
+        {filteredRows.length === 0 ? (
           <div className="p-12 text-center">
             <p className="text-sm font-bold text-slate-700">
               Không có đơn hàng nào khớp với bộ lọc hiện tại.
@@ -1210,12 +1242,13 @@ export function AccountantLedgerTab({
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {pagedOrders.map((order) => (
+                {pagedRows.map(({ key, order }) => (
                   <LedgerOrderRow
-                    key={order.orderId}
+                    key={key}
+                    rowKey={key}
                     order={order}
                     visibleColumns={visibleColumns}
-                    isChecked={selectedIds.has(order.orderId)}
+                    isChecked={selectedIds.has(key)}
                     onToggleSelect={toggleSelectOne}
                     onSelectOrder={onSelectOrder}
                   />
@@ -1227,7 +1260,7 @@ export function AccountantLedgerTab({
                 <tr className="border-t-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900">
                   <td className="sticky left-0 z-10 border-r-2 border-slate-200/90 bg-slate-100 px-3 py-3 text-left">
                     <div className="text-[11px] uppercase tracking-wide text-slate-800">
-                      TỔNG CỘNG ({filteredOrders.length.toLocaleString("vi-VN")} đơn)
+                      TỔNG CỘNG ({filteredRows.length.toLocaleString("vi-VN")} dòng)
                     </div>
                   </td>
 
@@ -1285,7 +1318,7 @@ export function AccountantLedgerTab({
 
         <PaginationBar
           currentPage={page}
-          totalItems={filteredOrders.length}
+          totalItems={filteredRows.length}
           pageSize={PAGE_SIZE}
           itemUnit="đơn"
           onPageChange={setPage}

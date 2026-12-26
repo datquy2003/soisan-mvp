@@ -123,6 +123,7 @@ export interface SkuSummary {
   unitsSold: number;
   returnedOrders: number;
   totalGmv: number;
+  returnedGmv?: number;
   totalFees: number;
   totalTaxWithheld: number;
   totalNetPayout: number;
@@ -194,6 +195,7 @@ export interface ReconciliationSummary {
   adjustmentDeductionTotal: number;
   adjustmentNetTotal: number;
   totalGmv: number;
+  returnedGmv: number;
   totalSellerVoucher: number;
   totalSellerCoinCashback: number;
   totalReturnFee: number;
