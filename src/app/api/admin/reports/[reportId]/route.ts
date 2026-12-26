@@ -76,7 +76,7 @@ export async function PATCH(
     .update(updateFields)
     .eq("id", reportId)
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error && isMissingSeenColumnsError(error)) {
     const fallbackFields = { ...updateFields };
@@ -87,18 +87,23 @@ export async function PATCH(
       .update(fallbackFields)
       .eq("id", reportId)
       .select("*")
-      .single();
+      .maybeSingle();
     data = retry.data;
     error = retry.error;
   }
 
-  if (error || !data) {
-    if (error) {
-      console.error("[api/admin/reports PATCH] update error:", error.message);
-    }
+  if (error) {
+    console.error("[api/admin/reports PATCH] update error:", error.message);
     return NextResponse.json(
-      { ok: false, error: "Không tìm thấy hoặc không thể cập nhật báo cáo sự cố." },
-      { status: error ? 500 : 404 }
+      { ok: false, error: "Không thể cập nhật báo cáo sự cố lúc này." },
+      { status: 500 }
+    );
+  }
+
+  if (!data) {
+    return NextResponse.json(
+      { ok: false, error: "Không tìm thấy báo cáo sự cố cần cập nhật." },
+      { status: 404 }
     );
   }
 

@@ -811,7 +811,7 @@ export function AppHeader({
                 onClick={(e) => handleNavLinkClick(e, "/login")}
                 className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
                   pathname === "/login"
-                    ? "border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    ? "border border-slate-200 bg-slate-100 text-slate-800"
                     : "bg-slate-900 text-white hover:bg-slate-800"
                 }`}
               >

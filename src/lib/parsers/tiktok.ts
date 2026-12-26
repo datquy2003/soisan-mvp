@@ -96,8 +96,11 @@ export const TIKTOK_COLUMN_ALIASES: Record<CanonicalField, string[]> = {
   shippingDiff: [
     "shipping fee difference",
     "actual shipping fee",
+    "seller shipping fee",
     "return shipping fee",
     "chenh lech phi van chuyen",
+    "phi van chuyen nguoi ban chiu",
+    "phi van chuyen tra hang",
     "phi van chuyen hoan",
   ],
   taxWithheld: [

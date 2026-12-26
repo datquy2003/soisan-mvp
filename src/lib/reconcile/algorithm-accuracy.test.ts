@@ -411,4 +411,61 @@ describe("Financial Algorithm Accuracy Regression Suite", () => {
     expect(String(voucherRow![0])).toContain("đã trừ sẵn trong GMV TikTok");
     expect(Number(voucherRow![1])).toBeGreaterThanOrEqual(0);
   });
+
+  it("maps and auto-negates Vietnamese 'Phí vận chuyển người bán chịu' on TikTok Shop settlement files", () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      [
+        "Order/adjustment ID",
+        "Order created time",
+        "Order settled time",
+        "Type",
+        "Seller SKU",
+        "Product Name",
+        "Quantity",
+        "Subtotal after seller discounts",
+        "TikTok Shop commission fee",
+        "Phí vận chuyển người bán chịu",
+        "Total settlement amount",
+      ],
+      [
+        "TT-SHIP-01",
+        "2026-12-01",
+        "2026-12-08",
+        "Hoàn thành",
+        "SKU-TT",
+        "Sản phẩm TikTok",
+        1,
+        200_000,
+        -16_000,
+        12_000,
+        172_000,
+      ],
+      [
+        "TT-SHIP-02",
+        "2026-12-02",
+        "2026-12-10",
+        "Hoàn tiền",
+        "SKU-TT",
+        "Sản phẩm TikTok",
+        1,
+        200_000,
+        0,
+        18_000,
+        -18_000,
+      ],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "Order details");
+    const bytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+    const parsed = parseExcelWorkbook(bytes, "tiktok_vn_ship.xlsx", "tiktok");
+    expect(parsed.suggestedMapping.shippingDiff).toBe("Phí vận chuyển người bán chịu");
+
+    const orders = extractNormalizedOrders(
+      parsed.rawRows,
+      parsed.suggestedMapping,
+      parsed.detectedPlatform
+    );
+    expect(orders[0].shippingDiff).toBe(-12_000);
+    expect(orders[1].shippingDiff).toBe(-18_000);
+  });
 });

@@ -154,13 +154,20 @@ export async function PATCH(
     .update(updateFields)
     .eq("id", userId)
     .select()
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error("[api/admin/users PATCH] update error:", error.message);
     return NextResponse.json(
       { ok: false, error: "Không thể cập nhật tài khoản người dùng lúc này." },
       { status: 500 }
+    );
+  }
+
+  if (!data) {
+    return NextResponse.json(
+      { ok: false, error: "Không tìm thấy tài khoản người dùng cần cập nhật." },
+      { status: 404 }
     );
   }
 

@@ -52,7 +52,10 @@ import {
   getMapperSummary,
   serializeShopColumnMap,
 } from "@/lib/parsers/column-mapper-helpers";
-import { filterSupportedSpreadsheetFiles } from "@/lib/parsers/multi-file-helpers";
+import {
+  filterSupportedSpreadsheetFiles,
+  isSupportedSpreadsheetFileName,
+} from "@/lib/parsers/multi-file-helpers";
 import {
   buildGuardedHistoryState,
   getRouteDisplayName,
@@ -440,6 +443,12 @@ export function ReconciliationApp() {
 
   const handleFileSelected = async (file: File, platform: Platform) => {
     setMultiFileNotice(null);
+    if (!isSupportedSpreadsheetFileName(file.name)) {
+      setErrorMessage(
+        `Định dạng file "${file.name}" không được hỗ trợ. Vui lòng chọn file Excel/CSV (.xlsx, .xls, .csv) xuất từ sàn.`
+      );
+      return;
+    }
     const buffer = await file.arrayBuffer();
     await loadWorkbookBytes(new Uint8Array(buffer), file.name, platform);
   };
@@ -566,6 +575,14 @@ export function ReconciliationApp() {
       setOrderReportBuffer(null);
       setOrderReportName(null);
       setOrderReportError(null);
+      return;
+    }
+    if (!isSupportedSpreadsheetFileName(file.name)) {
+      const msg = `Định dạng File Đơn hàng "${file.name}" không được hỗ trợ (chỉ nhận .xlsx, .xls, .csv).`;
+      setOrderReportError(msg);
+      if (!preview) {
+        setErrorMessage(msg);
+      }
       return;
     }
     try {
