@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/types";
 import type {
   ColumnMapping,
   OrderFlag,
@@ -168,3 +169,19 @@ export const TICKET_STATUS_META: Record<
     badgeClass: "bg-slate-100 text-slate-600 border-slate-200",
   },
 };
+
+const TICKET_STATUS_LABELS_EN: Record<TicketStatus, string> = {
+  open: "Not Submitted",
+  submitted: "Submitted",
+  refunded: "Refunded",
+  ignored: "Ignored",
+};
+
+export function getTicketStatusLabel(
+  status: TicketStatus,
+  locale: Locale = "vi"
+): string {
+  return locale === "en"
+    ? TICKET_STATUS_LABELS_EN[status]
+    : TICKET_STATUS_META[status].label;
+}

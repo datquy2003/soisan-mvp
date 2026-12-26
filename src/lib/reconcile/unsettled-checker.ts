@@ -8,6 +8,7 @@ import {
   assertExcelBufferSize,
   assertExcelRowCount,
 } from "@/lib/security/excel-safety";
+import type { Locale } from "@/lib/i18n/types";
 import type {
   Platform,
   UnsettledCrossCheckResult,
@@ -144,6 +145,7 @@ export function analyzeUnsettledOrders(params: {
   platform?: Platform;
   overdueThresholdDays?: number;
   referenceDateIso?: string;
+  locale?: Locale;
 }): UnsettledCrossCheckResult {
   const {
     orderReportData,
@@ -151,9 +153,10 @@ export function analyzeUnsettledOrders(params: {
     settledOrderIds,
     overdueThresholdDays = 15,
     referenceDateIso,
+    locale = "vi",
   } = params;
 
-  assertExcelBufferSize(orderReportData);
+  assertExcelBufferSize(orderReportData, undefined, locale);
   const isCsv = fileName.trim().toLowerCase().endsWith(".csv");
   const wb = XLSX.read(orderReportData, {
     type: "array",
@@ -167,7 +170,7 @@ export function analyzeUnsettledOrders(params: {
     defval: "",
     blankrows: true,
   });
-  assertExcelRowCount(matrix.length);
+  assertExcelRowCount(matrix.length, undefined, locale);
 
   // Detect header row within first 20 rows
   let headerIdx = 0;
@@ -192,7 +195,9 @@ export function analyzeUnsettledOrders(params: {
   const orderIdCol = findBestHeader(headers, ORDER_ID_ALIASES);
   if (!orderIdCol) {
     throw new Error(
-      "File Đơn hàng không hợp lệ hoặc bị hỏng — không tìm thấy cột 'Mã đơn hàng' / 'Order ID'. Vui lòng chọn đúng File Danh sách Đơn hàng xuất từ Seller Center."
+      locale === "en"
+        ? "Invalid or corrupted Order Report — missing 'Order ID' / 'Mã đơn hàng' column. Please upload the Order List exported from Seller Center."
+        : "File Đơn hàng không hợp lệ hoặc bị hỏng — không tìm thấy cột 'Mã đơn hàng' / 'Order ID'. Vui lòng chọn đúng File Danh sách Đơn hàng xuất từ Seller Center."
     );
   }
   const statusCol = findBestHeader(headers, STATUS_ALIASES);

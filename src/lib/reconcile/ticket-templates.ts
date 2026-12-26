@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import type {
   FlagCode,
@@ -16,8 +17,10 @@ export interface TicketTemplate {
 export function generateClaimTicket(
   platform: Platform,
   orders: ReconciledOrder[],
-  filterCode?: FlagCode
+  filterCode?: FlagCode,
+  locale: Locale = "vi"
 ): TicketTemplate {
+  const isEn = locale === "en";
   const platformName = platform === "shopee" ? "Shopee" : "TikTok Shop";
 
   const claimableCodes: FlagCode[] = filterCode
@@ -38,7 +41,7 @@ export function generateClaimTicket(
     0
   );
 
-  const issueLabelMap: Record<FlagCode, string> = {
+  const issueLabelMapVi: Record<FlagCode, string> = {
     PAYOUT_MISMATCH:
       "kiểm tra và thanh toán bổ sung khoản chênh lệch tiền quyết toán bị trả thiếu",
     RETURN_FEE_LEAK: "hoàn lại phí sàn / cước vận chuyển cho đơn Trả hàng - Hoàn tiền",
@@ -49,11 +52,27 @@ export function generateClaimTicket(
     MISSING_COGS: "kiểm tra giá vốn",
   };
 
-  const mainIssue = filterCode
-    ? issueLabelMap[filterCode]
-    : "kiểm tra và hoàn lại phí sàn / chênh lệch cước vận chuyển bất thường";
+  const issueLabelMapEn: Record<FlagCode, string> = {
+    PAYOUT_MISMATCH: "review and reimburse underpaid settlement payout discrepancies",
+    RETURN_FEE_LEAK: "refund platform fees / return shipping charged on returned orders",
+    SHIPPING_OVERCHARGE: "review and refund shipping fee overcharges",
+    NEGATIVE_PAYOUT: "review orders settled with negative wallet payouts",
+    HIGH_FEE_RATIO: "review unusually high platform fee ratios",
+    NEGATIVE_PROFIT: "review order settlement fee deductions",
+    MISSING_COGS: "review cost of goods",
+  };
 
-  const title = `[Yêu cầu đối soát] Đề nghị ${platformName} ${mainIssue} (${matched.length} đơn hàng)`;
+  const mainIssue = isEn
+    ? filterCode
+      ? issueLabelMapEn[filterCode]
+      : "review and refund abnormal platform fee / shipping fee deductions"
+    : filterCode
+      ? issueLabelMapVi[filterCode]
+      : "kiểm tra và hoàn lại phí sàn / chênh lệch cước vận chuyển bất thường";
+
+  const title = isEn
+    ? `[Reconciliation Request] Request ${platformName} to ${mainIssue} (${matched.length} orders)`
+    : `[Yêu cầu đối soát] Đề nghị ${platformName} ${mainIssue} (${matched.length} đơn hàng)`;
 
   const orderLines = matched
     .slice(0, 30)
@@ -62,18 +81,34 @@ export function generateClaimTicket(
         .filter((f) => claimableCodes.includes(f.code))
         .map((f) => f.title)
         .join("; ");
-      return `${idx + 1}. Mã đơn: ${o.orderId} | Ngày quyết toán: ${o.settlementDate || o.orderDate || "N/A"} | Thực nhận: ${formatVnd(o.netPayout)} | Vấn đề: ${reasons} (Ước tính lệch: ${formatVnd(o.estimatedLeakAmount)})`;
+      return isEn
+        ? `${idx + 1}. Order ID: ${o.orderId} | Settlement Date: ${o.settlementDate || o.orderDate || "N/A"} | Net Payout: ${formatVnd(o.netPayout, locale)} | Issue: ${reasons} (Est. Discrepancy: ${formatVnd(o.estimatedLeakAmount, locale)})`
+        : `${idx + 1}. Mã đơn: ${o.orderId} | Ngày quyết toán: ${o.settlementDate || o.orderDate || "N/A"} | Thực nhận: ${formatVnd(o.netPayout, locale)} | Vấn đề: ${reasons} (Ước tính lệch: ${formatVnd(o.estimatedLeakAmount, locale)})`;
     })
     .join("\n");
 
   const truncatedNote =
     matched.length > 30
-      ? `\n... và ${matched.length - 30} đơn hàng khác (chi tiết đầy đủ trong file Excel đính kèm).`
+      ? isEn
+        ? `\n... and ${matched.length - 30} more orders (full details in the attached Excel file).`
+        : `\n... và ${matched.length - 30} đơn hàng khác (chi tiết đầy đủ trong file Excel đính kèm).`
       : "";
 
-  const body = `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+  const body = isEn
+    ? `Dear ${platformName} Seller Support Team,
 
-Trong quá trình đối soát báo cáo quyết toán kỳ vừa qua, Shop phát hiện có ${matched.length} đơn hàng bị chênh lệch phí / cấn trừ chưa chính xác với tổng số tiền cần rà soát ước tính là ${formatVnd(totalClaimAmount)}.
+During our recent settlement reconciliation, we identified ${matched.length} orders with fee/deduction discrepancies totaling an estimated ${formatVnd(totalClaimAmount, locale)}.
+
+Affected orders:
+${orderLines}${truncatedNote}
+
+We kindly request ${platformName} to review the settlement statements for the orders listed above and refund any overcharged fees/shipping discrepancies to our Seller Wallet per platform policy.
+
+A detailed Excel breakdown is attached for your reference.
+Thank you for your support!`
+    : `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+
+Trong quá trình đối soát báo cáo quyết toán kỳ vừa qua, Shop phát hiện có ${matched.length} đơn hàng bị chênh lệch phí / cấn trừ chưa chính xác với tổng số tiền cần rà soát ước tính là ${formatVnd(totalClaimAmount, locale)}.
 
 Cụ thể danh sách đơn hàng như sau:
 ${orderLines}${truncatedNote}
@@ -96,27 +131,42 @@ Trân trọng cảm ơn!`;
  */
 export function generateOverdueUnsettledTicket(
   platform: Platform,
-  overdueOrders: UnsettledOrderItem[]
+  overdueOrders: UnsettledOrderItem[],
+  locale: Locale = "vi"
 ): TicketTemplate {
+  const isEn = locale === "en";
   const platformName = platform === "shopee" ? "Shopee" : "TikTok Shop";
   const totalClaimAmount = overdueOrders.reduce(
     (s, o) => s + o.estimatedAmount,
     0
   );
 
-  const title = `[Yêu cầu giải ngân] ${overdueOrders.length} đơn hàng đã giao thành công quá 15 ngày nhưng chưa được quyết toán về ví`;
+  const title = isEn
+    ? `[Payout Release Request] ${overdueOrders.length} delivered orders held unsettled for >15 days`
+    : `[Yêu cầu giải ngân] ${overdueOrders.length} đơn hàng đã giao thành công quá 15 ngày nhưng chưa được quyết toán về ví`;
 
   const lines = overdueOrders
     .slice(0, 30)
-    .map(
-      (o, idx) =>
-        `${idx + 1}. Mã đơn: ${o.orderId} | Trạng thái: ${o.orderStatus} | Ngày giao/hoàn thành: ${o.deliveredDate || o.orderDate || "N/A"} (Quá hạn ${o.daysSinceDelivered} ngày) | Giá trị đơn: ${formatVnd(o.estimatedAmount)}`
+    .map((o, idx) =>
+      isEn
+        ? `${idx + 1}. Order ID: ${o.orderId} | Status: ${o.orderStatus} | Delivered Date: ${o.deliveredDate || o.orderDate || "N/A"} (Overdue ${o.daysSinceDelivered}d) | Order Value: ${formatVnd(o.estimatedAmount, locale)}`
+        : `${idx + 1}. Mã đơn: ${o.orderId} | Trạng thái: ${o.orderStatus} | Ngày giao/hoàn thành: ${o.deliveredDate || o.orderDate || "N/A"} (Quá hạn ${o.daysSinceDelivered} ngày) | Giá trị đơn: ${formatVnd(o.estimatedAmount, locale)}`
     )
     .join("\n");
 
-  const body = `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+  const body = isEn
+    ? `Dear ${platformName} Seller Support Team,
 
-Qua đối chiếu chéo Báo cáo Đơn hàng và Báo cáo Quyết toán, Shop phát hiện có ${overdueOrders.length} đơn hàng đã giao thành công quá thời hạn đối soát tiêu chuẩn (>15 ngày) với tổng giá trị ${formatVnd(totalClaimAmount)} nhưng hiện vẫn chưa được giải ngân về Ví Người Bán:
+By cross-checking our Order Report against our Settlement Report, we identified ${overdueOrders.length} delivered orders that have passed the standard settlement window (>15 days) totaling ${formatVnd(totalClaimAmount, locale)} without payout to our Seller Wallet:
+
+${lines}
+
+We kindly request ${platformName} to investigate the settlement status of these orders and release the held payouts to our Seller Wallet as soon as possible.
+
+Thank you for your assistance!`
+    : `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+
+Qua đối chiếu chéo Báo cáo Đơn hàng và Báo cáo Quyết toán, Shop phát hiện có ${overdueOrders.length} đơn hàng đã giao thành công quá thời hạn đối soát tiêu chuẩn (>15 ngày) với tổng giá trị ${formatVnd(totalClaimAmount, locale)} nhưng hiện vẫn chưa được giải ngân về Ví Người Bán:
 
 ${lines}
 
@@ -137,8 +187,10 @@ Trân trọng cảm ơn!`;
  */
 export function generateSelectedOrdersClaimTicket(
   platform: Platform,
-  selectedOrders: ReconciledOrder[]
+  selectedOrders: ReconciledOrder[],
+  locale: Locale = "vi"
 ): TicketTemplate {
+  const isEn = locale === "en";
   const platformName = platform === "shopee" ? "Shopee" : "TikTok Shop";
 
   const totalClaimAmount = selectedOrders.reduce(
@@ -147,7 +199,9 @@ export function generateSelectedOrdersClaimTicket(
     0
   );
 
-  const title = `[Yêu cầu đối soát chi tiết] Đề nghị ${platformName} rà soát quyết toán cho ${selectedOrders.length} đơn hàng đã chọn`;
+  const title = isEn
+    ? `[Detailed Reconciliation Request] Request ${platformName} to audit settlements for ${selectedOrders.length} selected orders`
+    : `[Yêu cầu đối soát chi tiết] Đề nghị ${platformName} rà soát quyết toán cho ${selectedOrders.length} đơn hàng đã chọn`;
 
   const lines = selectedOrders
     .slice(0, 40)
@@ -156,10 +210,20 @@ export function generateSelectedOrdersClaimTicket(
         .filter((f) => f.code !== "MISSING_COGS")
         .map((f) => f.title)
         .join("; ");
+      if (isEn) {
+        const discrepancyText =
+          o.payoutDiscrepancy !== 0
+            ? ` | Expected: ${formatVnd(o.expectedNetPayout, locale)} vs Settled: ${formatVnd(o.netPayout, locale)} (Diff: ${formatVnd(o.payoutDiscrepancy, locale)})`
+            : ` | Settled: ${formatVnd(o.netPayout, locale)}`;
+        const reasonText = reasons
+          ? ` | Note: ${reasons}`
+          : " | Note: Please review order deduction breakdown";
+        return `${idx + 1}. Order ID: ${o.orderId} | Settled: ${o.settlementDate || o.orderDate || "N/A"}${discrepancyText}${reasonText}`;
+      }
       const discrepancyText =
         o.payoutDiscrepancy !== 0
-          ? ` | Phải thu: ${formatVnd(o.expectedNetPayout)} vs Sàn trả: ${formatVnd(o.netPayout)} (Chênh lệch: ${formatVnd(o.payoutDiscrepancy)})`
-          : ` | Tiền sàn trả: ${formatVnd(o.netPayout)}`;
+          ? ` | Phải thu: ${formatVnd(o.expectedNetPayout, locale)} vs Sàn trả: ${formatVnd(o.netPayout, locale)} (Chênh lệch: ${formatVnd(o.payoutDiscrepancy, locale)})`
+          : ` | Tiền sàn trả: ${formatVnd(o.netPayout, locale)}`;
       const reasonText = reasons
         ? ` | Ghi chú: ${reasons}`
         : " | Ghi chú: Đề nghị kiểm tra lại bảng kê khấu trừ đơn hàng";
@@ -169,15 +233,30 @@ export function generateSelectedOrdersClaimTicket(
 
   const truncatedNote =
     selectedOrders.length > 40
-      ? `\n... và ${selectedOrders.length - 40} đơn hàng khác (chi tiết đầy đủ trong file Excel đính kèm).`
+      ? isEn
+        ? `\n... and ${selectedOrders.length - 40} more orders (full details in the attached Excel file).`
+        : `\n... và ${selectedOrders.length - 40} đơn hàng khác (chi tiết đầy đủ trong file Excel đính kèm).`
       : "";
 
   const claimAmountSentence =
     totalClaimAmount > 0
-      ? ` với tổng số tiền chênh lệch / nghi ngờ thất thoát ước tính là ${formatVnd(totalClaimAmount)}`
+      ? isEn
+        ? ` with an estimated discrepancy / potential loss of ${formatVnd(totalClaimAmount, locale)}`
+        : ` với tổng số tiền chênh lệch / nghi ngờ thất thoát ước tính là ${formatVnd(totalClaimAmount, locale)}`
       : "";
 
-  const body = `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
+  const body = isEn
+    ? `Dear ${platformName} Seller Support Team,
+
+After auditing our recent settlement ledger, we would like to request a detailed deduction and payout review for ${selectedOrders.length} selected orders${claimAmountSentence}:
+
+${lines}${truncatedNote}
+
+We kindly ask ${platformName} to verify the settlement statements for each order above, clarify all applied deductions, and reimburse any discrepancies to our Seller Wallet.
+
+A detailed Excel sheet for these orders is attached for faster processing.
+Thank you!`
+    : `Kính gửi Bộ phận Hỗ trợ Nhà Bán Hàng ${platformName},
 
 Qua kiểm tra Bảng Chi Tiết Kế Toán quyết toán kỳ vừa qua, Shop xin gửi danh sách ${selectedOrders.length} đơn hàng cần rà soát lại số liệu khấu trừ & thanh toán${claimAmountSentence}:
 

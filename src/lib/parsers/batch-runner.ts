@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/types";
 import { getShopSkuCosts, saveAuditSession } from "@/lib/db/audit-service";
 import type { ShopRecord } from "@/lib/db/types";
 import { applySavedShopColumnMap } from "@/lib/parsers/column-mapper-helpers";
@@ -45,7 +46,8 @@ export interface BatchInspectionResult {
 export async function inspectBatchFile(
   file: File,
   shops: readonly ShopRecord[],
-  fallbackPlatform: Platform
+  fallbackPlatform: Platform,
+  locale: Locale = "vi"
 ): Promise<BatchInspectionResult> {
   try {
     const [buffer, commonMod] = await Promise.all([
@@ -87,7 +89,9 @@ export async function inspectBatchFile(
       inspectError:
         err instanceof Error
           ? err.message
-          : "Không thể đọc trước định dạng file.",
+          : locale === "en"
+            ? "Could not preview file format."
+            : "Không thể đọc trước định dạng file.",
     };
   }
 }
@@ -111,8 +115,10 @@ export async function processSingleBatchItem(params: {
   item: BatchQueueItem;
   shops: readonly ShopRecord[];
   guestRowLimit: number | null;
+  locale?: Locale;
 }): Promise<SingleBatchRunOutcome> {
-  const { item, shops, guestRowLimit } = params;
+  const { item, shops, guestRowLimit, locale = "vi" } = params;
+  const isEn = locale === "en";
   try {
     const [buffer, commonMod] = await Promise.all([
       item.file.arrayBuffer(),
@@ -128,7 +134,9 @@ export async function processSingleBatchItem(params: {
     if (parsed.rawRows.length === 0) {
       return {
         ok: false,
-        error: "File trống hoặc không có dòng dữ liệu đơn hàng.",
+        error: isEn
+          ? "Empty file or no order rows found."
+          : "File trống hoặc không có dòng dữ liệu đơn hàng.",
       };
     }
 
@@ -140,14 +148,22 @@ export async function processSingleBatchItem(params: {
     );
 
     const missingCols: string[] = [];
-    if (!resolvedMapping.orderId) missingCols.push("Mã đơn hàng");
-    if (!resolvedMapping.gmv) missingCols.push("Doanh thu (GMV)");
-    if (!resolvedMapping.netPayout) missingCols.push("Tiền thực nhận");
+    if (!resolvedMapping.orderId) {
+      missingCols.push(isEn ? "Order ID" : "Mã đơn hàng");
+    }
+    if (!resolvedMapping.gmv) {
+      missingCols.push(isEn ? "Revenue (GMV)" : "Doanh thu (GMV)");
+    }
+    if (!resolvedMapping.netPayout) {
+      missingCols.push(isEn ? "Net Payout" : "Tiền thực nhận");
+    }
 
     if (missingCols.length > 0) {
       return {
         ok: false,
-        error: `Thiếu cột bắt buộc: ${missingCols.join(", ")}.`,
+        error: isEn
+          ? `Missing required columns: ${missingCols.join(", ")}.`
+          : `Thiếu cột bắt buộc: ${missingCols.join(", ")}.`,
       };
     }
 
@@ -160,7 +176,9 @@ export async function processSingleBatchItem(params: {
     if (orders.length === 0) {
       return {
         ok: false,
-        error: "Không trích xuất được đơn hàng hợp lệ nào từ file này.",
+        error: isEn
+          ? "Could not extract any valid orders from this file."
+          : "Không trích xuất được đơn hàng hợp lệ nào từ file này.",
       };
     }
 
@@ -169,6 +187,7 @@ export async function processSingleBatchItem(params: {
       platform: item.platform,
       skuCosts,
       guestRowLimit,
+      locale,
     });
 
     const saved = await saveAuditSession({
@@ -195,7 +214,9 @@ export async function processSingleBatchItem(params: {
       error:
         err instanceof Error
           ? err.message
-          : "Không thể đối soát hoặc lưu file này.",
+          : isEn
+            ? "Could not reconcile or save this file."
+            : "Không thể đối soát hoặc lưu file này.",
     };
   }
 }

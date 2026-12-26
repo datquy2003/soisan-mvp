@@ -7,6 +7,7 @@ import {
   computeTooltipPosition,
   type TooltipPlacementResult,
 } from "@/lib/ui/tooltip-position";
+import { useLocale } from "@/components/LocaleProvider";
 
 interface HelpTooltipProps {
   title: string;
@@ -21,6 +22,7 @@ export function HelpTooltip({
   tip,
   ariaLabel,
 }: HelpTooltipProps) {
+  const { t } = useLocale();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const tooltipId = useId();
@@ -156,7 +158,7 @@ export function HelpTooltip({
                     setPinned(false);
                     setHovered(false);
                   }}
-                  aria-label="Đóng giải thích"
+                  aria-label={t.common.closeTooltipAria}
                   className="-mr-1 -mt-0.5 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-3.5 w-3.5" />

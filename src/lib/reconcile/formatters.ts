@@ -1,3 +1,6 @@
+import { getIntlLocale } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/types";
+
 const MAX_VND_INPUT = 1_000_000_000;
 
 /**
@@ -31,19 +34,22 @@ export function formatDecimalVi(value: number, decimals = 1): string {
 }
 
 /**
- * Formats a numeric VND amount for editable text inputs using dot thousand
- * grouping (e.g. 235000 -> "235.000", 0 -> "0", null -> "").
+ * Formats a numeric VND amount for editable text inputs using locale thousand
+ * grouping (`vi`: "235.000", `en`: "235,000", 0 -> "0", null -> "").
  */
-export function formatVndInput(value: number | null | undefined): string {
+export function formatVndInput(
+  value: number | null | undefined,
+  locale: Locale = "vi"
+): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return "";
   }
   const clamped = Math.max(0, Math.min(MAX_VND_INPUT, Math.round(value)));
-  return clamped.toLocaleString("vi-VN");
+  return clamped.toLocaleString(getIntlLocale(locale));
 }
 
 /**
- * Parses a user-entered VND input string (accepts both "30000" and "30.000")
+ * Parses a user-entered VND input string (accepts "30000", "30.000", and "30,000")
  * into a non-negative integer, or null when cleared.
  */
 export function parseVndInput(raw: string): number | null {

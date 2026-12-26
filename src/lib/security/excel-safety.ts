@@ -1,3 +1,6 @@
+import type { Locale } from "@/lib/i18n/types";
+import { formatNumber } from "@/lib/i18n/format";
+
 const FORMULA_PREFIX_PATTERN = /^[\t\r\n ]*[=+\-@]/;
 const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
@@ -51,13 +54,16 @@ export function sanitizeExcelHeaderKey(
  */
 export function assertExcelBufferSize(
   data: ArrayBuffer | Uint8Array,
-  maxBytes: number = MAX_EXCEL_FILE_BYTES
+  maxBytes: number = MAX_EXCEL_FILE_BYTES,
+  locale: Locale = "vi"
 ): void {
   const size = data.byteLength;
   if (size > maxBytes) {
     const maxMb = Math.round(maxBytes / (1024 * 1024));
     throw new Error(
-      `File Excel vượt quá giới hạn dung lượng an toàn (tối đa ${maxMb} MB). Vui lòng chia nhỏ kỳ dữ liệu hoặc xuất theo tháng.`
+      locale === "en"
+        ? `Excel file exceeds the safe size limit (max ${maxMb} MB). Please split your report by month.`
+        : `File Excel vượt quá giới hạn dung lượng an toàn (tối đa ${maxMb} MB). Vui lòng chia nhỏ kỳ dữ liệu hoặc xuất theo tháng.`
     );
   }
 }
@@ -67,11 +73,14 @@ export function assertExcelBufferSize(
  */
 export function assertExcelRowCount(
   rowCount: number,
-  maxRows: number = MAX_EXCEL_ROWS
+  maxRows: number = MAX_EXCEL_ROWS,
+  locale: Locale = "vi"
 ): void {
   if (rowCount > maxRows) {
     throw new Error(
-      `File Excel có quá nhiều dòng dữ liệu (tối đa ${maxRows.toLocaleString("vi-VN")} dòng/file). Vui lòng tách nhỏ theo tháng để xử lý mượt mà hơn.`
+      locale === "en"
+        ? `Excel file has too many rows (max ${formatNumber(maxRows, "en")} rows/file). Please split by month for smooth processing.`
+        : `File Excel có quá nhiều dòng dữ liệu (tối đa ${formatNumber(maxRows, "vi")} dòng/file). Vui lòng tách nhỏ theo tháng để xử lý mượt mà hơn.`
     );
   }
 }

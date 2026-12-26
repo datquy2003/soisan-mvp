@@ -245,7 +245,11 @@ export interface ReconcileOptions {
   guestRowLimit?: number | null;
   /** Mốc thời gian dùng để nhóm biểu đồ xu hướng theo ngày & kỳ báo cáo (mặc định settlementDate) */
   dateField?: DateFilterField;
+  /** Ngôn ngữ hiển thị nhãn cảnh báo Cờ Đỏ (mặc định "vi") */
+  locale?: Locale;
 }
+
+import type { Locale } from "@/lib/i18n/types";
 
 export const FIELD_LABELS: Record<
   CanonicalField,
@@ -273,3 +277,34 @@ export const FIELD_LABELS: Record<
   returnFee: { label: "Phí hoàn hàng", group: "fee" },
   taxWithheld: { label: "Thuế sàn khấu trừ (GTGT + TNCN)", group: "fee" },
 };
+
+const FIELD_LABELS_EN: Record<CanonicalField, string> = {
+  orderId: "Order ID",
+  skuCode: "SKU Code / Variant",
+  productName: "Product Name",
+  quantity: "Quantity",
+  orderDate: "Order Date",
+  completedDate: "Order Completed Time",
+  settlementDate: "Settlement / Payout Date",
+  orderStatus: "Status / Transaction Type",
+  gmv: "Revenue (GMV)",
+  sellerVoucher: "Seller Voucher / Discount",
+  platformSubsidy: "Platform Subsidy / Rebate",
+  netPayout: "Total Net Payout to Wallet",
+  platformFeeFixed: "Fixed / Commission Fee",
+  platformFeePayment: "Payment / Transaction Fee",
+  platformFeeService: "Service Fee (Freeship/Voucher Xtra)",
+  platformFeeInfra: "Infrastructure / Order Processing Fee",
+  affiliateFee: "Affiliate Commission",
+  shippingDiff: "Shipping Fee Difference",
+  sellerCoinCashback: "Seller Coin Cashback",
+  returnFee: "Return Fee",
+  taxWithheld: "Withheld Marketplace Tax (VAT + PIT)",
+};
+
+export function getFieldLabel(
+  field: CanonicalField,
+  locale: Locale = "vi"
+): string {
+  return locale === "en" ? FIELD_LABELS_EN[field] : FIELD_LABELS[field].label;
+}

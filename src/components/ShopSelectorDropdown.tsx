@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, Store } from "lucide-react";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
+import { useLocale } from "@/components/LocaleProvider";
 
 interface ShopSelectorDropdownProps {
   shops: ShopRecord[];
@@ -42,12 +43,15 @@ export function ShopSelectorDropdown({
   shops,
   selectedShopId,
   onSelect,
-  emptyLabel = "Dùng chung (Chưa chọn gian hàng)",
-  ariaLabel = "Chọn gian hàng đối soát",
+  emptyLabel,
+  ariaLabel,
   disabled = false,
   fullWidth = false,
   compact = false,
 }: ShopSelectorDropdownProps) {
+  const { t } = useLocale();
+  const resolvedEmptyLabel = emptyLabel ?? t.upload.sharedDefaultLong;
+  const resolvedAriaLabel = ariaLabel ?? t.upload.selectShopAria;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState<"all" | Platform>("all");
@@ -127,7 +131,7 @@ export function ShopSelectorDropdown({
       <button
         type="button"
         disabled={disabled}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
@@ -156,7 +160,9 @@ export function ShopSelectorDropdown({
           ) : (
             <>
               <Store className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="truncate text-slate-700">{emptyLabel}</span>
+              <span className="truncate text-slate-700">
+                {resolvedEmptyLabel}
+              </span>
             </>
           )}
         </span>
@@ -170,7 +176,7 @@ export function ShopSelectorDropdown({
       {open && (
         <div
           role="listbox"
-          aria-label={ariaLabel}
+          aria-label={resolvedAriaLabel}
           className={`absolute left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5 ${
             fullWidth
               ? "w-full"
@@ -186,7 +192,7 @@ export function ShopSelectorDropdown({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm nhanh tên gian hàng..."
+                  placeholder={t.upload.searchShopPlaceholder}
                   className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
@@ -201,7 +207,7 @@ export function ShopSelectorDropdown({
                         : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                     }`}
                   >
-                    Tất cả ({shops.length})
+                    {t.upload.allPlatforms} ({shops.length})
                   </button>
                   <button
                     type="button"
@@ -258,7 +264,7 @@ export function ShopSelectorDropdown({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Store className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">{emptyLabel}</span>
+                <span className="truncate">{resolvedEmptyLabel}</span>
               </span>
               {selectedShopId === "" && (
                 <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -267,7 +273,7 @@ export function ShopSelectorDropdown({
 
             {filteredShops.length === 0 ? (
               <div className="px-3 py-4 text-center text-[11px] text-slate-400">
-                Không tìm thấy gian hàng phù hợp.
+                {t.upload.noMatchingShop}
               </div>
             ) : (
               filteredShops.map((shop) => {

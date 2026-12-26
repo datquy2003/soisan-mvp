@@ -17,9 +17,11 @@ import {
   Info,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
-import { formatPercentVi } from "@/lib/reconcile/formatters";
+import { formatNumber, formatPercent } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/types";
 import { generateSelectedOrdersClaimTicket } from "@/lib/reconcile/ticket-templates";
 import { PaginationBar } from "@/components/PaginationBar";
+import { useLocale } from "@/components/LocaleProvider";
 import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
 
 interface AccountantLedgerTabProps {
@@ -51,14 +53,10 @@ interface ColumnDef {
 
 const PAGE_SIZE = 25;
 
-function formatCompactNumber(val: number): string {
+function formatCompactNumber(val: number, locale: Locale = "vi"): string {
   const rounded = Math.round(val);
   if (rounded === 0) return "";
-  return rounded.toLocaleString("vi-VN");
-}
-
-function formatPctVi(ratio: number): string {
-  return formatPercentVi(ratio, 2);
+  return formatNumber(rounded, locale);
 }
 
 interface LedgerOrderRowProps {
@@ -66,6 +64,7 @@ interface LedgerOrderRowProps {
   order: ReconciledOrder;
   visibleColumns: readonly ColumnDef[];
   isChecked: boolean;
+  locale: Locale;
   onToggleSelect: (rowKey: string) => void;
   onSelectOrder?: (order: ReconciledOrder) => void;
 }
@@ -75,9 +74,11 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
   order,
   visibleColumns,
   isChecked,
+  locale,
   onToggleSelect,
   onSelectOrder,
 }: LedgerOrderRowProps) {
+  const isEn = locale === "en";
   const isUnderpaid =
     order.orderStatus === "completed" &&
     order.gmv > 0 &&
@@ -96,21 +97,33 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
 
   const statusPill =
     order.orderStatus === "completed"
-      ? { label: "Thành công", cls: "bg-emerald-600 text-white" }
+      ? {
+          label: isEn ? "Delivered" : "Thành công",
+          cls: "bg-emerald-600 text-white",
+        }
       : order.orderStatus === "returned"
-        ? { label: "Hoàn hàng", cls: "bg-rose-600 text-white" }
+        ? {
+            label: isEn ? "Returned" : "Hoàn hàng",
+            cls: "bg-rose-600 text-white",
+          }
         : order.orderStatus === "adjustment"
-          ? { label: "Điều chỉnh", cls: "bg-indigo-600 text-white" }
-          : { label: "Đã hủy", cls: "bg-slate-500 text-white" };
+          ? {
+              label: isEn ? "Adjustment" : "Điều chỉnh",
+              cls: "bg-indigo-600 text-white",
+            }
+          : {
+              label: isEn ? "Cancelled" : "Đã hủy",
+              cls: "bg-slate-500 text-white",
+            };
 
   const settledPill =
     order.settlementDate || order.orderStatus !== "cancelled"
       ? {
-          label: "Đã thanh toán",
+          label: isEn ? "Settled" : "Đã thanh toán",
           cls: "border border-sky-200 bg-sky-50 text-sky-700",
         }
       : {
-          label: "Chờ quyết toán",
+          label: isEn ? "Pending" : "Chờ quyết toán",
           cls: "border border-amber-200 bg-amber-50 text-amber-800",
         };
 
@@ -125,7 +138,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             type="checkbox"
             checked={isChecked}
             onChange={() => onToggleSelect(rowKey)}
-            aria-label={`Chọn đơn ${order.orderId}`}
+            aria-label={isEn ? `Select order ${order.orderId}` : `Chọn đơn ${order.orderId}`}
             className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
           />
           <div className="min-w-0">
@@ -148,7 +161,9 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
                 className="shrink-0 whitespace-nowrap tabular-nums"
                 title={
                   order.completedDate
-                    ? `Đặt: ${order.orderDate || "N/A"} • Hoàn thành: ${order.completedDate} • Quyết toán: ${order.settlementDate || "N/A"}`
+                    ? isEn
+                      ? `Ordered: ${order.orderDate || "N/A"} • Completed: ${order.completedDate} • Settled: ${order.settlementDate || "N/A"}`
+                      : `Đặt: ${order.orderDate || "N/A"} • Hoàn thành: ${order.completedDate} • Quyết toán: ${order.settlementDate || "N/A"}`
                     : undefined
                 }
               >
@@ -174,7 +189,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
                 val < 0 ? "text-rose-600" : "text-emerald-600"
               }`}
             >
-              {val === 0 ? "0" : formatCompactNumber(val)}
+              {val === 0 ? "0" : formatCompactNumber(val, locale)}
             </td>
           );
         }
@@ -185,7 +200,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
               key={col.id}
               className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right font-semibold text-slate-800 tabular-nums"
             >
-              {val === 0 ? "0" : formatCompactNumber(val)}
+              {val === 0 ? "0" : formatCompactNumber(val, locale)}
             </td>
           );
         }
@@ -198,17 +213,17 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             >
               {isUnderpaid ? (
                 <span className="inline-block rounded-md bg-rose-100 px-2 py-0.5 font-extrabold text-rose-800">
-                  +{formatCompactNumber(val)}
+                  +{formatCompactNumber(val, locale)}
                 </span>
               ) : isOverpaid ? (
                 <span className="inline-block rounded-md bg-sky-100 px-2 py-0.5 font-bold text-sky-800">
-                  {formatCompactNumber(val)}
+                  {formatCompactNumber(val, locale)}
                 </span>
               ) : val !== 0 ? (
                 <span className="text-[11px] text-slate-400">
                   {val > 0
-                    ? `+${formatCompactNumber(val)}`
-                    : formatCompactNumber(val)}
+                    ? `+${formatCompactNumber(val, locale)}`
+                    : formatCompactNumber(val, locale)}
                 </span>
               ) : (
                 <span className="text-slate-300">–</span>
@@ -229,7 +244,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
                     : "text-slate-300"
               }`}
             >
-              {val === 0 ? "–" : formatCompactNumber(val)}
+              {val === 0 ? "–" : formatCompactNumber(val, locale)}
             </td>
           );
         }
@@ -244,15 +259,19 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             >
               {missingCogs ? (
                 <span
-                  title="Chưa nhập giá vốn cho SKU này ở Tab 2"
+                  title={
+                    isEn
+                      ? "Unit COGS not entered for this SKU in Tab 2"
+                      : "Chưa nhập giá vốn cho SKU này ở Tab 2"
+                  }
                   className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
                 >
-                  Chưa nhập
+                  {isEn ? "Not set" : "Chưa nhập"}
                 </span>
               ) : val === 0 ? (
                 <span className="text-slate-300">–</span>
               ) : (
-                formatCompactNumber(val)
+                formatCompactNumber(val, locale)
               )}
             </td>
           );
@@ -267,7 +286,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
               {val === 0 ? (
                 <span className="text-slate-300">–</span>
               ) : (
-                formatCompactNumber(val)
+                formatCompactNumber(val, locale)
               )}
             </td>
           );
@@ -280,7 +299,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
               val === 0 ? "text-slate-300" : "text-slate-700"
             }`}
           >
-            {val === 0 ? "–" : formatCompactNumber(val)}
+            {val === 0 ? "–" : formatCompactNumber(val, locale)}
           </td>
         );
       })}
@@ -292,7 +311,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             order.netProfit < 0 ? "text-rose-600" : "text-slate-900"
           }`}
         >
-          {order.netProfit === 0 ? "0" : formatCompactNumber(order.netProfit)}
+          {order.netProfit === 0 ? "0" : formatCompactNumber(order.netProfit, locale)}
         </div>
         <div
           className={`text-[10px] font-semibold ${
@@ -300,13 +319,19 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
           }`}
         >
           {order.orderStatus === "completed" && order.gmv > 0
-            ? formatPctVi(order.profitMargin)
+            ? formatPercent(order.profitMargin, 2, locale)
             : order.orderStatus === "adjustment"
-              ? "Ngoài đơn"
+              ? isEn
+                ? "Adjustment"
+                : "Ngoài đơn"
               : order.orderStatus === "returned"
-                ? "Đơn hoàn"
+                ? isEn
+                  ? "Returned"
+                  : "Đơn hoàn"
                 : order.orderStatus === "cancelled"
-                  ? "Đã hủy"
+                  ? isEn
+                    ? "Cancelled"
+                    : "Đã hủy"
                   : "—"}
         </div>
       </td>
@@ -338,6 +363,8 @@ export function AccountantLedgerTab({
   whiteLabelBrand,
   onSelectOrder,
 }: AccountantLedgerTabProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filter, setFilter] = useState<LedgerFilter>("all");
@@ -350,8 +377,11 @@ export function AccountantLedgerTab({
   const [copiedTicket, setCopiedTicket] = useState(false);
   const [exportingSelected, setExportingSelected] = useState(false);
 
-  const platformExpectedFormula =
-    platform === "shopee"
+  const platformExpectedFormula = isEn
+    ? platform === "shopee"
+      ? "[17] = [16] GMV + [14] Platform Subsidy − [13] Seller Voucher − [11] Coin Cashback − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Tax − [12] Return Fee + [10] Shipping Diff (Returned orders exclude [16])."
+      : "[17] = [16] GMV after Seller Discounts + [14] Platform Subsidy − [11] Coin Cashback − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Tax − [12] Return Fee + [10] Shipping Diff (Returned orders exclude [16])."
+    : platform === "shopee"
       ? "[17] = [16] Tiền hàng + [14] Sàn trợ giá − [13] Voucher Shop − [11] Hoàn xu − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Thuế − [12] Phí hoàn + [10] Chênh PVC (Đơn hoàn không tính [16])."
       : "[17] = [16] Tiền hàng sau giảm giá Shop + [14] Sàn trợ giá − [11] Hoàn xu − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Thuế − [12] Phí hoàn + [10] Chênh PVC (Đơn hoàn không tính [16]).";
 
@@ -360,29 +390,37 @@ export function AccountantLedgerTab({
       {
         id: "platformFeePayment",
         code: "[5]",
-        label: "Phí thanh toán",
-        formula: "Phí giao dịch / thanh toán sàn thu trên tổng giá trị người mua trả.",
+        label: isEn ? "Payment Fee" : "Phí thanh toán",
+        formula: isEn
+          ? "Transaction / payment processing fee charged on total buyer payment."
+          : "Phí giao dịch / thanh toán sàn thu trên tổng giá trị người mua trả.",
         getValue: (o) => o.platformFeePayment,
       },
       {
         id: "platformFeeFixed",
         code: "[6]",
-        label: "Phí cố định",
-        formula: "Phí cố định / Hoa hồng nền tảng sàn thu theo ngành hàng.",
+        label: isEn ? "Commission" : "Phí cố định",
+        formula: isEn
+          ? "Category-based fixed / platform commission fee."
+          : "Phí cố định / Hoa hồng nền tảng sàn thu theo ngành hàng.",
         getValue: (o) => o.platformFeeFixed,
       },
       {
         id: "platformFeeService",
         code: "[7A]",
-        label: "Phí dịch vụ",
-        formula: "Phí các gói dịch vụ đăng ký (Freeship Xtra, Voucher Xtra, SFP...).",
+        label: isEn ? "Service Fee" : "Phí dịch vụ",
+        formula: isEn
+          ? "Enrolled service bundle fees (Freeship Xtra, Voucher Xtra, SFP...)."
+          : "Phí các gói dịch vụ đăng ký (Freeship Xtra, Voucher Xtra, SFP...).",
         getValue: (o) => o.platformFeeService,
       },
       {
         id: "platformFeeInfra",
         code: "[7B]",
-        label: "Phí hạ tầng",
-        formula: "Phí hạ tầng / Phí xử lý đơn hàng cố định trên mỗi đơn.",
+        label: isEn ? "Infra Fee" : "Phí hạ tầng",
+        formula: isEn
+          ? "Fixed infrastructure / order handling fee per order."
+          : "Phí hạ tầng / Phí xử lý đơn hàng cố định trên mỗi đơn.",
         optionalZeroHide: true,
         getValue: (o) => o.platformFeeInfra,
       },
@@ -390,70 +428,89 @@ export function AccountantLedgerTab({
         id: "affiliateFee",
         code: "[7C]",
         label: "Affiliate",
-        formula: "Hoa hồng Tiếp thị liên kết (KOC / KOL / AMS) khấu trừ trên đơn.",
+        formula: isEn
+          ? "Affiliate commission (KOC / KOL / AMS) deducted per order."
+          : "Hoa hồng Tiếp thị liên kết (KOC / KOL / AMS) khấu trừ trên đơn.",
         optionalZeroHide: true,
         getValue: (o) => o.affiliateFee,
       },
       {
         id: "taxWithheld",
         code: "[7D]",
-        label: "Tiền thuế",
-        formula: "Thuế GTGT + TNCN (thường 1,5%) sàn khấu trừ nộp thay theo Nghị định 117.",
+        label: isEn ? "Tax Withheld" : "Tiền thuế",
+        formula: isEn
+          ? "VAT + PIT (typically 1.5%) withheld & remitted by the platform under Decree 117."
+          : "Thuế GTGT + TNCN (thường 1,5%) sàn khấu trừ nộp thay theo Nghị định 117.",
         getValue: (o) => o.taxWithheld,
       },
       {
         id: "shippingDiff",
         code: "[10]",
-        label: "Chênh PVC",
-        formula: "Chênh lệch phí vận chuyển thực tế vs ước tính (Số âm = Shop bị trừ thêm tiền ship).",
+        label: isEn ? "Shipping Diff" : "Chênh PVC",
+        formula: isEn
+          ? "Actual vs estimated shipping discrepancy (negative = extra shipping charged to seller)."
+          : "Chênh lệch phí vận chuyển thực tế vs ước tính (Số âm = Shop bị trừ thêm tiền ship).",
         optionalZeroHide: true,
         getValue: (o) => o.shippingDiff,
       },
       {
         id: "sellerCoinCashback",
         code: "[11]",
-        label: "Hoàn xu người bán",
-        formula: "Chi phí chương trình Hoàn xu do Shop tự tài trợ cho người mua.",
+        label: isEn ? "Coin Cashback" : "Hoàn xu người bán",
+        formula: isEn
+          ? "Seller-sponsored coin cashback discount granted to buyers."
+          : "Chi phí chương trình Hoàn xu do Shop tự tài trợ cho người mua.",
         optionalZeroHide: true,
         getValue: (o) => o.sellerCoinCashback,
       },
       {
         id: "returnFee",
         code: "[12]",
-        label: "Phí hoàn hàng",
-        formula: "Cước hoàn hàng / phí xử lý trả hàng tách riêng cột (nếu báo cáo sàn có).",
+        label: isEn ? "Return Fee" : "Phí hoàn hàng",
+        formula: isEn
+          ? "Separate return shipping / return handling fee column (when present in file)."
+          : "Cước hoàn hàng / phí xử lý trả hàng tách riêng cột (nếu báo cáo sàn có).",
         optionalZeroHide: true,
         getValue: (o) => o.returnFee,
       },
       {
         id: "sellerVoucher",
         code: "[13]",
-        label: "Voucher Shop",
-        formula: "Mã giảm giá / Trợ giá do Shop tự phát hành.",
+        label: isEn ? "Seller Voucher" : "Voucher Shop",
+        formula: isEn
+          ? "Seller-funded discount vouchers / promotions."
+          : "Mã giảm giá / Trợ giá do Shop tự phát hành.",
         optionalZeroHide: true,
         getValue: (o) => o.sellerVoucher,
       },
       {
         id: "platformSubsidy",
         code: "[14]",
-        label: "Sàn trợ giá",
-        formula: "Khoản trợ giá / hoàn bù từ sàn cộng thêm cho Shop (nếu có cột riêng).",
+        label: isEn ? "Platform Subsidy" : "Sàn trợ giá",
+        formula: isEn
+          ? "Platform subsidy / co-funded reimbursement credited to the seller."
+          : "Khoản trợ giá / hoàn bù từ sàn cộng thêm cho Shop (nếu có cột riêng).",
         optionalZeroHide: true,
         getValue: (o) => o.platformSubsidy,
       },
       {
         id: "totalCogs",
         code: "[15]",
-        label: "Giá vốn",
-        formula: "Giá vốn hàng bán = Giá vốn đơn vị SKU (nhập ở Tab 2) × Số lượng (Đơn hoàn = 0₫).",
+        label: isEn ? "COGS" : "Giá vốn",
+        formula: isEn
+          ? "COGS = Unit SKU COGS (Tab 2) × Quantity (Returned orders = 0₫)."
+          : "Giá vốn hàng bán = Giá vốn đơn vị SKU (nhập ở Tab 2) × Số lượng (Đơn hoàn = 0₫).",
         getValue: (o) => o.totalCogs,
       },
       {
         id: "gmv",
         code: "[16]",
-        label: "Tiền hàng",
-        formula:
-          platform === "shopee"
+        label: isEn ? "GMV" : "Tiền hàng",
+        formula: isEn
+          ? platform === "shopee"
+            ? "Gross merchandise value (GMV) before platform fees & Seller Vouchers."
+            : "Subtotal after seller discounts — order revenue after seller-funded discounts."
+          : platform === "shopee"
             ? "Tổng giá trị sản phẩm / Doanh thu gộp (GMV) trước khi trừ phí sàn & Voucher Shop."
             : "Subtotal after seller discounts — Doanh thu sau khi đã trừ mã giảm giá của Shop.",
         getValue: (o) => o.gmv,
@@ -461,27 +518,30 @@ export function AccountantLedgerTab({
       {
         id: "expectedNetPayout",
         code: "[17]",
-        label: "Tiền phải thu",
+        label: isEn ? "Expected" : "Tiền phải thu",
         formula: platformExpectedFormula,
         getValue: (o) => o.expectedNetPayout,
       },
       {
         id: "netPayout",
         code: "[18]",
-        label: "Tiền sàn trả",
-        formula: "Số tiền thực tế sàn đã giải ngân / cấn trừ vào Ví Người Bán trong file quyết toán.",
+        label: isEn ? "Actual Payout" : "Tiền sàn trả",
+        formula: isEn
+          ? "Actual amount settled / debited to your Seller Wallet in the settlement file."
+          : "Số tiền thực tế sàn đã giải ngân / cấn trừ vào Ví Người Bán trong file quyết toán.",
         getValue: (o) => o.netPayout,
       },
       {
         id: "payoutDiscrepancy",
         code: "[19]",
-        label: "Chênh lệch",
-        formula:
-          "[19] = [17] Tiền phải thu − [18] Tiền sàn trả. Dương (+) ≥ 1.000₫ là sàn trả THIẾU (tự gắn Cờ Đỏ); Âm (−) là sàn cộng thêm khoản ngoài bảng.",
+        label: isEn ? "Discrepancy" : "Chênh lệch",
+        formula: isEn
+          ? "[19] = [17] Expected − [18] Actual Payout. Positive (+) ≥ 1,000₫ means underpaid (auto Red-Flagged); Negative (−) means extra credit."
+          : "[19] = [17] Tiền phải thu − [18] Tiền sàn trả. Dương (+) ≥ 1.000₫ là sàn trả THIẾU (tự gắn Cờ Đỏ); Âm (−) là sàn cộng thêm khoản ngoài bảng.",
         getValue: (o) => o.payoutDiscrepancy,
       },
     ],
-    [platform, platformExpectedFormula]
+    [platform, platformExpectedFormula, isEn]
   );
 
   // Filter counts across all orders
@@ -696,7 +756,7 @@ export function AccountantLedgerTab({
 
   const handleCopySelectedTicket = async () => {
     if (selectedOrders.length === 0) return;
-    const ticket = generateSelectedOrdersClaimTicket(platform, selectedOrders);
+    const ticket = generateSelectedOrdersClaimTicket(platform, selectedOrders, locale);
     const fullText = `${ticket.title}\n\n${ticket.body}`;
     try {
       await navigator.clipboard.writeText(fullText);
@@ -717,7 +777,12 @@ export function AccountantLedgerTab({
     setExportingSelected(true);
     try {
       const mod = await import("@/lib/export/accountant-xlsx");
-      mod.downloadSelectedOrdersExcel(platform, selectedOrders, whiteLabelBrand);
+      mod.downloadSelectedOrdersExcel(
+        platform,
+        selectedOrders,
+        whiteLabelBrand,
+        locale
+      );
     } finally {
       setExportingSelected(false);
     }
@@ -726,42 +791,48 @@ export function AccountantLedgerTab({
   const profitFormulaDef: ColumnDef = {
     id: "netProfit",
     code: "[20]",
-    label: "Lợi nhuận",
-    formula:
-      "[20] = [18] Tiền sàn trả − [15] Giá vốn (lợi nhuận theo từng đơn, chưa trừ chi phí Ads toàn kỳ). Dòng dưới là % Biên lợi nhuận = [20] ÷ [16] Tiền hàng.",
+    label: isEn ? "Profit" : "Lợi nhuận",
+    formula: isEn
+      ? "[20] = [18] Actual Payout − [15] COGS (order-level profit before period Ad Spend). Second line shows Profit Margin = [20] ÷ [16] GMV."
+      : "[20] = [18] Tiền sàn trả − [15] Giá vốn (lợi nhuận theo từng đơn, chưa trừ chi phí Ads toàn kỳ). Dòng dưới là % Biên lợi nhuận = [20] ÷ [16] Tiền hàng.",
     getValue: (o) => o.netProfit,
   };
 
   const statusFormulaDef: ColumnDef = {
     id: "status",
     code: "[21]",
-    label: "Trạng thái sàn",
-    formula:
-      "Thẻ trên: Trạng thái đơn hàng (Thành công / Hoàn hàng / Đã hủy / Điều chỉnh). Thẻ dưới: Trạng thái quyết toán về ví sàn.",
+    label: isEn ? "Platform Status" : "Trạng thái sàn",
+    formula: isEn
+      ? "Top pill: Order status (Delivered / Returned / Cancelled / Adjustment). Bottom pill: Settlement status."
+      : "Thẻ trên: Trạng thái đơn hàng (Thành công / Hoàn hàng / Đã hủy / Điều chỉnh). Thẻ dưới: Trạng thái quyết toán về ví sàn.",
     getValue: () => 0,
   };
 
   const filterPills: { key: LedgerFilter; label: string; count: number; alert?: boolean }[] = [
-    { key: "all", label: "Tất cả", count: filterCounts.all },
+    { key: "all", label: isEn ? "All" : "Tất cả", count: filterCounts.all },
     {
       key: "mismatch",
-      label: "Lệch tiền [19]",
+      label: isEn ? "Discrepancy [19]" : "Lệch tiền [19]",
       count: filterCounts.mismatch,
       alert: filterCounts.mismatch > 0,
     },
     {
       key: "flagged",
-      label: "Có Cờ Đỏ",
+      label: isEn ? "Red Flagged" : "Có Cờ Đỏ",
       count: filterCounts.flagged,
       alert: filterCounts.flagged > 0,
     },
-    { key: "loss", label: "Đơn lỗ ròng", count: filterCounts.loss },
-    { key: "returned", label: "Đơn hoàn / Hủy", count: filterCounts.returned },
+    { key: "loss", label: isEn ? "Losing Orders" : "Đơn lỗ ròng", count: filterCounts.loss },
+    {
+      key: "returned",
+      label: isEn ? "Returned / Cancelled" : "Đơn hoàn / Hủy",
+      count: filterCounts.returned,
+    },
     ...(filterCounts.adjustment > 0
       ? [
           {
             key: "adjustment" as const,
-            label: "Đền bù / Phạt",
+            label: isEn ? "Adjustments" : "Đền bù / Phạt",
             count: filterCounts.adjustment,
           },
         ]
@@ -774,28 +845,32 @@ export function AccountantLedgerTab({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">
-            Tiền hàng thành công [16] ({filteredRows.length.toLocaleString("vi-VN")} dòng)
+            {isEn
+              ? `Delivered GMV [16] (${formatNumber(filteredRows.length, locale)} rows)`
+              : `Tiền hàng thành công [16] (${formatNumber(filteredRows.length, locale)} dòng)`}
           </div>
           <div className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
-            {formatVnd(totals.gmv)}
+            {formatVnd(totals.gmv, locale)}
           </div>
           {totals.returnedGmv > 0 && (
             <div className="mt-0.5 text-[10px] font-medium text-slate-400 tabular-nums">
-              + {formatVnd(totals.returnedGmv)} đơn hoàn/hủy (không tính GMV)
+              {isEn
+                ? `+ ${formatVnd(totals.returnedGmv, locale)} returned/cancelled (excluded from GMV)`
+                : `+ ${formatVnd(totals.returnedGmv, locale)} đơn hoàn/hủy (không tính GMV)`}
             </div>
           )}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">
-            Phải thu [17] vs Sàn trả [18]
+            {isEn ? "Expected [17] vs Actual [18]" : "Phải thu [17] vs Sàn trả [18]"}
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-lg font-extrabold text-emerald-700 tabular-nums">
-              {formatVnd(totals.netPayout)}
+              {formatVnd(totals.netPayout, locale)}
             </span>
             <span className="text-[11px] font-medium text-slate-400 tabular-nums">
-              / {formatVnd(totals.expectedPayout)}
+              / {formatVnd(totals.expectedPayout, locale)}
             </span>
           </div>
         </div>
@@ -812,7 +887,7 @@ export function AccountantLedgerTab({
               totals.underpaidCount > 0 ? "text-rose-700" : "text-emerald-700"
             }`}
           >
-            Chênh lệch tiền sàn trả [19]
+            {isEn ? "Payout Discrepancy [19]" : "Chênh lệch tiền sàn trả [19]"}
           </div>
           <div
             className={`mt-1 text-lg font-extrabold tabular-nums ${
@@ -820,21 +895,29 @@ export function AccountantLedgerTab({
             }`}
           >
             {totals.underpaidCount > 0
-              ? `Thiếu ${formatVnd(totals.underpaidAmount)}`
+              ? isEn
+                ? `Short ${formatVnd(totals.underpaidAmount, locale)}`
+                : `Thiếu ${formatVnd(totals.underpaidAmount, locale)}`
               : totals.discrepancy === 0
-                ? "Khớp chuẩn 0₫"
-                : formatVnd(totals.discrepancy)}
+                ? isEn
+                  ? "Exact Match 0₫"
+                  : "Khớp chuẩn 0₫"
+                : formatVnd(totals.discrepancy, locale)}
           </div>
           <div className="mt-0.5 text-[10px] font-medium text-slate-500">
             {totals.underpaidCount > 0
-              ? `${totals.underpaidCount} đơn sàn trả thiếu ≥ 1.000₫`
-              : "Không phát hiện đơn trả thiếu bất thường"}
+              ? isEn
+                ? `${totals.underpaidCount} underpaid order(s) ≥ 1,000₫`
+                : `${totals.underpaidCount} đơn sàn trả thiếu ≥ 1.000₫`
+              : isEn
+                ? "No abnormal underpaid orders detected"
+                : "Không phát hiện đơn trả thiếu bất thường"}
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">
-            Lợi nhuận theo đơn [20] &amp; Biên lãi
+            {isEn ? "Order Profit [20] & Margin" : "Lợi nhuận theo đơn [20] & Biên lãi"}
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span
@@ -842,7 +925,7 @@ export function AccountantLedgerTab({
                 totals.netProfit < 0 ? "text-rose-600" : "text-slate-900"
               }`}
             >
-              {formatVnd(totals.netProfit)}
+              {formatVnd(totals.netProfit, locale)}
             </span>
             {totals.gmv > 0 && (
               <span
@@ -852,7 +935,7 @@ export function AccountantLedgerTab({
                     : "bg-emerald-100 text-emerald-800"
                 }`}
               >
-                {formatPctVi(totals.profitMargin)}
+                {formatPercent(totals.profitMargin, 2, locale)}
               </span>
             )}
           </div>
@@ -860,7 +943,7 @@ export function AccountantLedgerTab({
             <div className="mt-1 text-[10px] font-medium text-slate-500 tabular-nums">
               {filter === "all" && !deferredSearchQuery.trim() ? (
                 <>
-                  Sau Ads (−{formatVnd(adSpend)}):{" "}
+                  {isEn ? `After Ads (−${formatVnd(adSpend, locale)}): ` : `Sau Ads (−${formatVnd(adSpend, locale)}): `}
                   <strong
                     className={
                       totals.netProfit - adSpend < 0
@@ -868,14 +951,16 @@ export function AccountantLedgerTab({
                         : "text-emerald-700"
                     }
                   >
-                    {formatVnd(totals.netProfit - adSpend)}
+                    {formatVnd(totals.netProfit - adSpend, locale)}
                   </strong>
                   {totals.gmv > 0
-                    ? ` (${formatPctVi((totals.netProfit - adSpend) / totals.gmv)})`
+                    ? ` (${formatPercent((totals.netProfit - adSpend) / totals.gmv, 2, locale)})`
                     : ""}
                 </>
+              ) : isEn ? (
+                <>Excludes period Ad Spend ({formatVnd(adSpend, locale)})</>
               ) : (
-                <>Chưa trừ chi phí Ads toàn kỳ ({formatVnd(adSpend)})</>
+                <>Chưa trừ chi phí Ads toàn kỳ ({formatVnd(adSpend, locale)})</>
               )}
             </div>
           )}
@@ -891,7 +976,11 @@ export function AccountantLedgerTab({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm mã đơn hàng, mã SKU hoặc tên sản phẩm..."
+              placeholder={
+                isEn
+                  ? "Search Order ID, SKU, or product name..."
+                  : "Tìm mã đơn hàng, mã SKU hoặc tên sản phẩm..."
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none"
             />
             {searchQuery && (
@@ -899,7 +988,7 @@ export function AccountantLedgerTab({
                 type="button"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
-                aria-label="Xóa từ khóa tìm kiếm"
+                aria-label={isEn ? "Clear search" : "Xóa từ khóa tìm kiếm"}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -921,10 +1010,10 @@ export function AccountantLedgerTab({
               ) : (
                 <Eye className="h-3.5 w-3.5" />
               )}
-              <span>Ẩn cột 0₫</span>
+              <span>{isEn ? "Hide 0₫ cols" : "Ẩn cột 0₫"}</span>
               {hideZeroColumns && hiddenZeroCount > 0 && (
                 <span className="rounded-full bg-emerald-200/80 px-1.5 py-0.2 text-[10px] font-extrabold text-emerald-900">
-                  đang ẩn {hiddenZeroCount}
+                  {isEn ? `${hiddenZeroCount} hidden` : `đang ẩn ${hiddenZeroCount}`}
                 </span>
               )}
             </button>
@@ -967,7 +1056,15 @@ export function AccountantLedgerTab({
           </div>
 
           <span className="text-[11px] text-slate-500">
-            Bấm dấu <HelpCircle className="inline h-3.5 w-3.5 text-slate-400" /> ở tiêu đề cột để xem công thức • Bấm <strong>Mã đơn</strong> để xem phiếu chi tiết
+            {isEn ? (
+              <>
+                Click <HelpCircle className="inline h-3.5 w-3.5 text-slate-400" /> in column headers for formulas • Click any <strong>Order ID</strong> to inspect breakdown
+              </>
+            ) : (
+              <>
+                Bấm dấu <HelpCircle className="inline h-3.5 w-3.5 text-slate-400" /> ở tiêu đề cột để xem công thức • Bấm <strong>Mã đơn</strong> để xem phiếu chi tiết
+              </>
+            )}
           </span>
         </div>
 
@@ -988,7 +1085,7 @@ export function AccountantLedgerTab({
               type="button"
               onClick={() => setActiveFormulaCol(null)}
               className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-800"
-              aria-label="Đóng ghi chú công thức"
+              aria-label={isEn ? "Close formula note" : "Đóng ghi chú công thức"}
             >
               <X className="h-4 w-4" />
             </button>
@@ -1002,20 +1099,22 @@ export function AccountantLedgerTab({
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5 font-extrabold">
               <CheckSquare className="h-4 w-4 text-emerald-400" />
-              Đã chọn {selectedIds.size} đơn hàng
+              {isEn
+                ? `${selectedIds.size} order(s) selected`
+                : `Đã chọn ${selectedIds.size} đơn hàng`}
             </span>
             <span className="hidden text-slate-400 sm:inline">•</span>
             <span className="text-slate-300 tabular-nums">
-              Sàn trả:{" "}
+              {isEn ? "Settled: " : "Sàn trả: "}
               <strong className="text-emerald-300">
-                {formatVnd(selectedTotals.payout)}
+                {formatVnd(selectedTotals.payout, locale)}
               </strong>
               {selectedTotals.leak > 0 && (
                 <>
                   {" "}
-                  | Ước tính lệch:{" "}
+                  | {isEn ? "Est. Diff: " : "Ước tính lệch: "}
                   <strong className="text-rose-300">
-                    {formatVnd(selectedTotals.leak)}
+                    {formatVnd(selectedTotals.leak, locale)}
                   </strong>
                 </>
               )}
@@ -1026,7 +1125,9 @@ export function AccountantLedgerTab({
                 onClick={selectAllFiltered}
                 className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-white/20"
               >
-                Chọn cả {filteredRows.length} đơn đang lọc
+                {isEn
+                  ? `Select all ${filteredRows.length} filtered orders`
+                  : `Chọn cả ${filteredRows.length} đơn đang lọc`}
               </button>
             )}
           </div>
@@ -1040,12 +1141,16 @@ export function AccountantLedgerTab({
               {copiedTicket ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  Đã Copy Ticket ({selectedIds.size} đơn)!
+                  {isEn
+                    ? `Copied Ticket (${selectedIds.size} orders)!`
+                    : `Đã Copy Ticket (${selectedIds.size} đơn)!`}
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" />
-                  Copy Ticket khiếu nại ({selectedIds.size} đơn)
+                  {isEn
+                    ? `Copy Claim Ticket (${selectedIds.size})`
+                    : `Copy Ticket khiếu nại (${selectedIds.size} đơn)`}
                 </>
               )}
             </button>
@@ -1059,16 +1164,21 @@ export function AccountantLedgerTab({
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 {exportingSelected
-                  ? "Đang xuất..."
-                  : `Xuất Excel (${selectedIds.size} đơn)`}
+                  ? isEn
+                    ? "Exporting..."
+                    : "Đang xuất..."
+                  : isEn
+                    ? `Export Excel (${selectedIds.size})`
+                    : `Xuất Excel (${selectedIds.size} đơn)`}
               </button>
             ) : (
               <Link
                 href="/pricing"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
               >
                 <Lock className="h-3.5 w-3.5" />
-                Mở Pro để xuất Excel
+                {isEn ? "Unlock Pro to Export Excel" : "Mở Pro để xuất Excel"}
               </Link>
             )}
 
@@ -1077,7 +1187,7 @@ export function AccountantLedgerTab({
               onClick={clearSelection}
               className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
             >
-              Bỏ chọn
+              {isEn ? "Clear" : "Bỏ chọn"}
             </button>
           </div>
         </div>
@@ -1088,7 +1198,9 @@ export function AccountantLedgerTab({
         {filteredRows.length === 0 ? (
           <div className="p-12 text-center">
             <p className="text-sm font-bold text-slate-700">
-              Không có đơn hàng nào khớp với bộ lọc hiện tại.
+              {isEn
+                ? "No orders match your current filter."
+                : "Không có đơn hàng nào khớp với bộ lọc hiện tại."}
             </p>
             <button
               type="button"
@@ -1098,7 +1210,7 @@ export function AccountantLedgerTab({
               }}
               className="mt-3 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
-              Đặt lại bộ lọc
+              {isEn ? "Reset Filters" : "Đặt lại bộ lọc"}
             </button>
           </div>
         ) : (
@@ -1116,12 +1228,16 @@ export function AccountantLedgerTab({
                         type="checkbox"
                         checked={allOnPageSelected}
                         onChange={toggleSelectPage}
-                        aria-label="Chọn tất cả đơn trên trang này"
+                        aria-label={
+                          isEn
+                            ? "Select all orders on this page"
+                            : "Chọn tất cả đơn trên trang này"
+                        }
                         className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
                       />
                       <div>
                         <div className="font-bold text-slate-800">
-                          Mã đơn hàng
+                          {isEn ? "Order ID" : "Mã đơn hàng"}
                         </div>
                         <div className="mt-0.5 font-mono text-[10px] font-extrabold text-slate-500">
                           [1]
@@ -1156,7 +1272,9 @@ export function AccountantLedgerTab({
                                 ? "bg-indigo-600 text-white"
                                 : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
                             }`}
-                            aria-label={`Xem công thức ${col.label}`}
+                            aria-label={
+                              isEn ? `View formula for ${col.label}` : `Xem công thức ${col.label}`
+                            }
                           >
                             <HelpCircle className="h-3 w-3" />
                           </button>
@@ -1168,7 +1286,7 @@ export function AccountantLedgerTab({
                   {/* [20] Profit + Margin */}
                   <th className="whitespace-nowrap border-r border-slate-200/70 px-3 pt-2.5 pb-1 text-right align-bottom">
                     <div className="inline-flex items-center justify-end gap-1">
-                      <span>Lợi nhuận</span>
+                      <span>{profitFormulaDef.label}</span>
                       <button
                         type="button"
                         title={`${profitFormulaDef.code} ${profitFormulaDef.label}: ${profitFormulaDef.formula}`}
@@ -1184,7 +1302,7 @@ export function AccountantLedgerTab({
                             ? "bg-indigo-600 text-white"
                             : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
                         }`}
-                        aria-label="Xem công thức Lợi nhuận"
+                        aria-label={isEn ? "View Profit formula" : "Xem công thức Lợi nhuận"}
                       >
                         <HelpCircle className="h-3 w-3" />
                       </button>
@@ -1194,7 +1312,7 @@ export function AccountantLedgerTab({
                   {/* [21] Platform Status */}
                   <th className="whitespace-nowrap px-3 pt-2.5 pb-1 text-center align-bottom">
                     <div className="inline-flex items-center justify-center gap-1">
-                      <span>Trạng thái sàn</span>
+                      <span>{statusFormulaDef.label}</span>
                       <button
                         type="button"
                         title={`${statusFormulaDef.code} ${statusFormulaDef.label}: ${statusFormulaDef.formula}`}
@@ -1210,7 +1328,11 @@ export function AccountantLedgerTab({
                             ? "bg-indigo-600 text-white"
                             : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
                         }`}
-                        aria-label="Xem giải thích Trạng thái sàn"
+                        aria-label={
+                          isEn
+                            ? "Explain Platform Status"
+                            : "Xem giải thích Trạng thái sàn"
+                        }
                       >
                         <HelpCircle className="h-3 w-3" />
                       </button>
@@ -1249,6 +1371,7 @@ export function AccountantLedgerTab({
                     order={order}
                     visibleColumns={visibleColumns}
                     isChecked={selectedIds.has(key)}
+                    locale={locale}
                     onToggleSelect={toggleSelectOne}
                     onSelectOrder={onSelectOrder}
                   />
@@ -1260,7 +1383,9 @@ export function AccountantLedgerTab({
                 <tr className="border-t-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900">
                   <td className="sticky left-0 z-10 border-r-2 border-slate-200/90 bg-slate-100 px-3 py-3 text-left">
                     <div className="text-[11px] uppercase tracking-wide text-slate-800">
-                      TỔNG CỘNG ({filteredRows.length.toLocaleString("vi-VN")} dòng)
+                      {isEn
+                        ? `TOTAL (${formatNumber(filteredRows.length, locale)} rows)`
+                        : `TỔNG CỘNG (${formatNumber(filteredRows.length, locale)} dòng)`}
                     </div>
                   </td>
 
@@ -1283,7 +1408,7 @@ export function AccountantLedgerTab({
                         key={`${col.id}-total`}
                         className={`whitespace-nowrap border-r border-slate-200/70 px-3 py-3 text-right tabular-nums ${colorCls}`}
                       >
-                        {sumVal === 0 ? "0" : formatCompactNumber(sumVal)}
+                        {sumVal === 0 ? "0" : formatCompactNumber(sumVal, locale)}
                       </td>
                     );
                   })}
@@ -1298,17 +1423,17 @@ export function AccountantLedgerTab({
                     >
                       {totals.netProfit === 0
                         ? "0"
-                        : formatCompactNumber(totals.netProfit)}
+                        : formatCompactNumber(totals.netProfit, locale)}
                     </div>
                     {totals.gmv > 0 && (
                       <div className="text-[10px] font-bold text-slate-500">
-                        {formatPctVi(totals.profitMargin)}
+                        {formatPercent(totals.profitMargin, 2, locale)}
                       </div>
                     )}
                   </td>
 
                   <td className="px-3 py-3 text-center text-[10px] font-semibold text-slate-500">
-                    ĐVT: VNĐ
+                    {isEn ? "Unit: VND" : "ĐVT: VNĐ"}
                   </td>
                 </tr>
               </tfoot>
@@ -1320,7 +1445,7 @@ export function AccountantLedgerTab({
           currentPage={page}
           totalItems={filteredRows.length}
           pageSize={PAGE_SIZE}
-          itemUnit="đơn"
+          itemUnit={isEn ? "orders" : "đơn"}
           onPageChange={setPage}
         />
       </div>

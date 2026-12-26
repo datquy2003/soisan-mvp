@@ -18,10 +18,13 @@ import {
 } from "lucide-react";
 import {
   FIELD_LABELS,
+  getFieldLabel,
   type CanonicalField,
   type ColumnMapping,
   type ParsedSheetPreview,
 } from "@/lib/reconcile/types";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatNumber } from "@/lib/i18n";
 import {
   ADVANCED_MAPPER_FIELDS,
   CORE_OPTIONAL_MAPPER_FIELDS,
@@ -61,6 +64,7 @@ export function ColumnMapperModal({
   onSaveShopTemplate,
   onClose,
 }: ColumnMapperModalProps) {
+  const { locale, isEn, t } = useLocale();
   // Keep edits in local draft state so invalid/duplicate tweaks NEVER corrupt the report behind the modal
   const [draftMapping, setDraftMapping] = useState<ColumnMapping>(
     () => mapping
@@ -154,7 +158,9 @@ export function ColumnMapperModal({
         setSaveError(
           err instanceof Error
             ? err.message
-            : "Không thể lưu mẫu ghép cột cho gian hàng."
+            : isEn
+              ? "Could not save column mapping template for this shop."
+              : "Không thể lưu mẫu ghép cột cho gian hàng."
         );
         setSavingTemplate(false);
         return;
@@ -168,13 +174,14 @@ export function ColumnMapperModal({
 
   const renderFieldCard = (field: CanonicalField) => {
     const meta = FIELD_LABELS[field];
+    const fieldLabel = getFieldLabel(field, locale);
     const currentVal = draftMapping[field] ?? "";
     const missingRequired = Boolean(meta.required && !currentVal);
     const dupFields = currentVal ? duplicatesByHeader[currentVal] : undefined;
     const otherDupLabels = dupFields
       ? dupFields
           .filter((f) => f !== field)
-          .map((f) => FIELD_LABELS[f].label)
+          .map((f) => getFieldLabel(f, locale))
       : [];
     const isDuplicate = otherDupLabels.length > 0;
     const samples = currentVal ? (sampleValuesByHeader[currentVal] ?? []) : [];
@@ -195,18 +202,18 @@ export function ColumnMapperModal({
           className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-700"
         >
           <span className="inline-flex min-w-0 items-center gap-0.5">
-            <span className="truncate">{meta.label}</span>
+            <span className="truncate">{fieldLabel}</span>
             {meta.required && (
               <span className="shrink-0 text-rose-600">*</span>
             )}
           </span>
           {isDuplicate ? (
             <span className="shrink-0 text-[10px] font-bold text-amber-700">
-              Trùng cột
+              {t.mapper.duplicateBadge}
             </span>
           ) : currentVal ? (
             <span className="shrink-0 text-[10px] font-semibold text-emerald-600">
-              Đã khớp
+              {t.mapper.matched}
             </span>
           ) : null}
         </label>
@@ -222,17 +229,19 @@ export function ColumnMapperModal({
           }
           className="w-full min-w-0 max-w-full truncate rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
         >
-          <option value="">-- Không có / Bỏ qua --</option>
+          <option value="">{t.mapper.noneOption}</option>
           {preview.headers.map((h) => (
             <option key={h} value={h}>
-              {formatExcelHeaderOptionLabel(h)}
+              {formatExcelHeaderOptionLabel(h, locale)}
             </option>
           ))}
         </select>
 
         {isDuplicate && (
           <p className="mt-1.5 text-[11px] font-semibold text-amber-800">
-            Cột này đang bị chọn trùng với: {otherDupLabels.join(", ")}
+            {isEn
+              ? `Already mapped to: ${otherDupLabels.join(", ")}`
+              : `Cột này đang bị chọn trùng với: ${otherDupLabels.join(", ")}`}
           </p>
         )}
 
@@ -240,14 +249,16 @@ export function ColumnMapperModal({
           <p className="mt-1.5 truncate text-[11px] text-slate-500">
             {samples.length > 0 ? (
               <>
-                Mẫu trong file:{" "}
+                {t.mapper.samplePrefix}{" "}
                 <span className="font-mono font-medium text-slate-700">
                   {samples.map((s) => `"${s}"`).join(", ")}
                 </span>
               </>
             ) : (
               <span className="text-slate-400">
-                Cột này đang trống trong 25 dòng đầu
+                {isEn
+                  ? "This column is empty in the first 25 rows"
+                  : "Cột này đang trống trong 25 dòng đầu"}
               </span>
             )}
           </p>
@@ -284,23 +295,27 @@ export function ColumnMapperModal({
                   id="column-mapper-title"
                   className="text-sm font-extrabold text-slate-900 sm:text-base"
                 >
-                  Chọn cột dữ liệu trong file Excel
+                  {t.mapper.title}
                 </h2>
                 {!summary.hasRequiredFields ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
                     <AlertTriangle className="h-3 w-3" />
-                    Thiếu {summary.missingRequiredFields.length}/3 cột bắt buộc
+                    {isEn
+                      ? `Missing ${summary.missingRequiredFields.length}/3 required`
+                      : `Thiếu ${summary.missingRequiredFields.length}/3 cột bắt buộc`}
                   </span>
                 ) : summary.hasDuplicates ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
                     <AlertTriangle className="h-3 w-3" />
-                    Trùng {summary.duplicateColumnCount} cột Excel
+                    {isEn
+                      ? `${summary.duplicateColumnCount} duplicate column(s)`
+                      : `Trùng ${summary.duplicateColumnCount} cột Excel`}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3" />
-                    Đủ 3/3 bắt buộc • Khớp {summary.matchedCount}/
-                    {summary.totalCount} cột
+                    {t.mapper.validBadge} {summary.matchedCount}/
+                    {summary.totalCount} {isEn ? "cols" : "cột"}
                   </span>
                 )}
               </div>
@@ -309,8 +324,10 @@ export function ColumnMapperModal({
                 <span className="font-semibold text-slate-700">
                   {preview.fileName}
                 </span>{" "}
-                • Dòng tiêu đề số <strong>{preview.headerRowIndex + 1}</strong>{" "}
-                ({preview.rawRows.length.toLocaleString("vi-VN")} dòng dữ liệu)
+                • {t.mapper.rowHeaderPrefix}{" "}
+                <strong>{preview.headerRowIndex + 1}</strong> (
+                {formatNumber(preview.rawRows.length, locale)}{" "}
+                {t.mapper.dataRowsUnit})
               </p>
             </div>
           </div>
@@ -319,11 +336,15 @@ export function ColumnMapperModal({
             <button
               type="button"
               onClick={() => setDraftMapping(preview.suggestedMapping)}
-              title="Khôi phục tự động nhận diện cột mặc định"
+              title={
+                isEn
+                  ? "Restore automatic column detection"
+                  : "Khôi phục tự động nhận diện cột mặc định"
+              }
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             >
               <RotateCcw className="h-3 w-3" />
-              <span className="hidden sm:inline">Tự động ghép lại</span>
+              <span className="hidden sm:inline">{t.mapper.autoRemap}</span>
             </button>
             <button
               type="button"
@@ -331,10 +352,16 @@ export function ColumnMapperModal({
               onClick={handleDismiss}
               title={
                 mustResolveBeforeClosing
-                  ? "Hủy file này và quay lại chọn file khác"
-                  : "Đóng (giữ nguyên cấu hình cũ)"
+                  ? isEn
+                    ? "Cancel this file and choose another"
+                    : "Hủy file này và quay lại chọn file khác"
+                  : isEn
+                    ? "Close (keep current mapping)"
+                    : "Đóng (giữ nguyên cấu hình cũ)"
               }
-              aria-label="Đóng chọn cột Excel"
+              aria-label={
+                isEn ? "Close column mapper" : "Đóng chọn cột Excel"
+              }
               className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
             >
               <X className="h-4 w-4" />
@@ -351,14 +378,39 @@ export function ColumnMapperModal({
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
                 <div className="space-y-2">
                   <div className="font-extrabold text-indigo-950">
-                    Có vẻ bạn vừa tải nhầm File Danh sách Đơn hàng (Quản lý đơn hàng)!
+                    {isEn
+                      ? "It looks like you uploaded an Order List report instead of a Settlement report!"
+                      : "Có vẻ bạn vừa tải nhầm File Danh sách Đơn hàng (Quản lý đơn hàng)!"}
                   </div>
                   <p className="leading-relaxed text-indigo-900">
-                    File này có cột <strong>Thời gian hoàn thành đơn hàng</strong> &amp;{" "}
-                    <strong>Trạng thái đơn</strong> nhưng <strong>không có phí sàn và Tiền thực nhận về ví</strong>.
-                    File này dùng để đính kèm vào ô <strong>File Đơn hàng (Bắt đơn giam tiền &gt;15 ngày)</strong> —
-                    còn khung chính cần <strong>File Doanh thu / Quyết toán</strong> xuất từ mục{" "}
-                    <em>Tài chính</em> của sàn.
+                    {isEn ? (
+                      <>
+                        This file has <strong>Completed Time</strong> &amp;{" "}
+                        <strong>Order Status</strong> but{" "}
+                        <strong>no platform fees or Net Payout</strong>. Attach
+                        it to the optional{" "}
+                        <strong>Order Report (&gt;15-day held payouts)</strong>{" "}
+                        slot — the primary dropzone expects the{" "}
+                        <strong>Revenue / Settlement report</strong> from{" "}
+                        <em>Finance</em>.
+                      </>
+                    ) : (
+                      <>
+                        File này có cột{" "}
+                        <strong>Thời gian hoàn thành đơn hàng</strong> &amp;{" "}
+                        <strong>Trạng thái đơn</strong> nhưng{" "}
+                        <strong>
+                          không có phí sàn và Tiền thực nhận về ví
+                        </strong>
+                        . File này dùng để đính kèm vào ô{" "}
+                        <strong>
+                          File Đơn hàng (Bắt đơn giam tiền &gt;15 ngày)
+                        </strong>{" "}
+                        — còn khung chính cần{" "}
+                        <strong>File Doanh thu / Quyết toán</strong> xuất từ mục{" "}
+                        <em>Tài chính</em> của sàn.
+                      </>
+                    )}
                   </p>
                   {onMoveToOrderReport && (
                     <button
@@ -366,7 +418,9 @@ export function ColumnMapperModal({
                       onClick={onMoveToOrderReport}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
                     >
-                      Chuyển file này sang ô File Đơn hàng (Bắt đơn giam &gt;15 ngày)
+                      {isEn
+                        ? "Move to Order Report slot (Catch >15d held payouts)"
+                        : "Chuyển file này sang ô File Đơn hàng (Bắt đơn giam >15 ngày)"}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   )}
@@ -379,18 +433,33 @@ export function ColumnMapperModal({
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                 <div className="space-y-1">
                   <div className="font-extrabold text-rose-950">
-                    Chưa nhận diện đủ 3 cột bắt buộc:{" "}
+                    {isEn
+                      ? "Missing required columns: "
+                      : "Chưa nhận diện đủ 3 cột bắt buộc: "}
                     {summary.missingRequiredFields
-                      .map((f) => FIELD_LABELS[f].label)
+                      .map((f) => getFieldLabel(f, locale))
                       .join(", ")}
                   </div>
                   <p className="leading-relaxed text-rose-800">
-                    Có thể bạn đang chọn nhầm <strong>Sheet</strong> hoặc tải
-                    nhầm file không chứa danh sách đơn hàng (VD: file Báo cáo
-                    tổng hợp, file Giá vốn SKU). Hãy thử chuyển Sheet khác bên
-                    dưới, tự chọn tay 3 cột đỏ, hoặc bấm{" "}
-                    <strong>Chọn file khác</strong> để tải đúng file Doanh thu /
-                    Quyết toán xuất từ Shopee hoặc TikTok Shop.
+                    {isEn ? (
+                      <>
+                        You may have selected the wrong <strong>Sheet</strong>{" "}
+                        or uploaded a non-order report (e.g., summary or SKU
+                        COGS file). Try switching sheets below, manually pick
+                        the 3 red fields, or click{" "}
+                        <strong>Pick another file</strong> to upload a Shopee or
+                        TikTok Shop Settlement report.
+                      </>
+                    ) : (
+                      <>
+                        Có thể bạn đang chọn nhầm <strong>Sheet</strong> hoặc
+                        tải nhầm file không chứa danh sách đơn hàng (VD: file
+                        Báo cáo tổng hợp, file Giá vốn SKU). Hãy thử chuyển
+                        Sheet khác bên dưới, tự chọn tay 3 cột đỏ, hoặc bấm{" "}
+                        <strong>Chọn file khác</strong> để tải đúng file Doanh
+                        thu / Quyết toán xuất từ Shopee hoặc TikTok Shop.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -402,10 +471,24 @@ export function ColumnMapperModal({
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <span>
-                Phát hiện{" "}
-                <strong>{summary.duplicateColumnCount} cột Excel</strong> đang
-                bị gắn trùng cho nhiều mục cùng lúc — hãy kiểm tra lại các ô
-                viền vàng bên dưới để tránh tính trùng phí hoặc doanh thu.
+                {isEn ? (
+                  <>
+                    Detected{" "}
+                    <strong>
+                      {summary.duplicateColumnCount} Excel column(s)
+                    </strong>{" "}
+                    mapped to multiple fields — review the highlighted amber
+                    fields below to avoid double-counting fees or revenue.
+                  </>
+                ) : (
+                  <>
+                    Phát hiện{" "}
+                    <strong>{summary.duplicateColumnCount} cột Excel</strong>{" "}
+                    đang bị gắn trùng cho nhiều mục cùng lúc — hãy kiểm tra lại
+                    các ô viền vàng bên dưới để tránh tính trùng phí hoặc doanh
+                    thu.
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -417,8 +500,9 @@ export function ColumnMapperModal({
                 htmlFor="mapper-sheet-select"
                 className="mb-1.5 block text-xs font-bold text-slate-700"
               >
-                Chọn Sheet chứa danh sách đơn hàng ({preview.allSheetNames.length}{" "}
-                sheet trong file)
+                {isEn
+                  ? `Select Sheet containing order rows (${preview.allSheetNames.length} sheets in workbook)`
+                  : `Chọn Sheet chứa danh sách đơn hàng (${preview.allSheetNames.length} sheet trong file)`}
               </label>
               <select
                 id="mapper-sheet-select"
@@ -435,8 +519,8 @@ export function ColumnMapperModal({
             </div>
           )}
 
-          {/* Helpful Vietnamese translation note when file uses English marketplace headers (e.g. TikTok Shop) */}
-          {translatedEnglishHeaderCount > 0 && (
+          {/* Helpful Vietnamese translation note ONLY in Vietnamese UI when file uses English headers */}
+          {!isEn && translatedEnglishHeaderCount > 0 && (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-950">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
               <span className="leading-relaxed">
@@ -448,7 +532,7 @@ export function ColumnMapperModal({
           {/* Section 1: 3 Required Columns First */}
           <div>
             <h3 className="mb-2.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
-              1. 3 cột bắt buộc để đối soát (*)
+              {t.mapper.requiredSection}
             </h3>
             <div className="grid gap-3 sm:grid-cols-3">
               {REQUIRED_MAPPER_FIELDS.map(renderFieldCard)}
@@ -458,7 +542,7 @@ export function ColumnMapperModal({
           {/* Section 2: Core Info & Main Fees */}
           <div>
             <h3 className="mb-2.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-              2. Thông tin đơn hàng &amp; Các khoản phí chính
+              {t.mapper.coreSection}
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {CORE_OPTIONAL_MAPPER_FIELDS.map(renderFieldCard)}
@@ -474,10 +558,12 @@ export function ColumnMapperModal({
               className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-bold text-slate-700 hover:text-slate-950"
             >
               <span>
-                3. Cột nâng cao / tùy chọn (Hoàn xu, Phí hoàn hàng, Sàn trợ giá,
-                Phí hạ tầng)
+                {isEn
+                  ? "3. Advanced / optional columns (Coin Cashback, Return Fee, Platform Subsidy, Infra Fee)"
+                  : "3. Cột nâng cao / tùy chọn (Hoàn xu, Phí hoàn hàng, Sàn trợ giá, Phí hạ tầng)"}
                 <span className="ml-2 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                  Khớp {advancedMatchedCount}/{ADVANCED_MAPPER_FIELDS.length}
+                  {isEn ? "Matched" : "Khớp"} {advancedMatchedCount}/
+                  {ADVANCED_MAPPER_FIELDS.length}
                 </span>
               </span>
               <ChevronDown
@@ -505,9 +591,23 @@ export function ColumnMapperModal({
               />
               <Bookmark className="h-3.5 w-3.5 shrink-0 text-slate-500" />
               <span>
-                Nhớ mẫu ghép cột này cho gian hàng{" "}
-                <strong className="text-slate-900">{selectedShopName}</strong>{" "}
-                (lần sau tải file sẽ tự động khớp sẵn)
+                {isEn ? (
+                  <>
+                    Remember this column mapping for{" "}
+                    <strong className="text-slate-900">
+                      {selectedShopName}
+                    </strong>{" "}
+                    (auto-applied on future uploads)
+                  </>
+                ) : (
+                  <>
+                    Nhớ mẫu ghép cột này cho gian hàng{" "}
+                    <strong className="text-slate-900">
+                      {selectedShopName}
+                    </strong>{" "}
+                    (lần sau tải file sẽ tự động khớp sẵn)
+                  </>
+                )}
               </span>
             </label>
           )}
@@ -528,17 +628,21 @@ export function ColumnMapperModal({
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Chọn file khác
+            {t.mapper.chooseAnotherFile}
           </button>
 
           <div className="flex items-center gap-2.5">
             {!summary.hasRequiredFields ? (
               <span className="hidden text-[11px] font-semibold text-rose-600 sm:inline">
-                Cần chọn đủ 3 cột (*) để tiếp tục
+                {isEn
+                  ? "Select all 3 required (*) columns to continue"
+                  : "Cần chọn đủ 3 cột (*) để tiếp tục"}
               </span>
             ) : summary.hasDuplicates ? (
               <span className="hidden text-[11px] font-semibold text-amber-700 sm:inline">
-                Cần bỏ chọn trùng ({summary.duplicateColumnCount} cột) để tiếp tục
+                {isEn
+                  ? `Resolve ${summary.duplicateColumnCount} duplicate column(s) to continue`
+                  : `Cần bỏ chọn trùng (${summary.duplicateColumnCount} cột) để tiếp tục`}
               </span>
             ) : null}
             <button
@@ -548,7 +652,11 @@ export function ColumnMapperModal({
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Check className="h-4 w-4" />
-              {savingTemplate ? "Đang lưu mẫu..." : "Áp dụng & Tính lại"}
+              {savingTemplate
+                ? isEn
+                  ? "Saving template..."
+                  : "Đang lưu mẫu..."
+                : t.mapper.applyAndRecalc}
             </button>
           </div>
         </div>

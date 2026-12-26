@@ -3,9 +3,11 @@ import React, { Suspense } from "react";
 import { cookies } from "next/headers";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
 import { InitialHeaderProvider } from "@/components/InitialHeaderProvider";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { SiteFooter } from "@/components/SiteFooter";
 import { buildThemeInitScript } from "@/lib/theme/theme-manager";
+import { LOCALE_COOKIE_NAME, normalizeLocale, type Locale } from "@/lib/i18n";
 import { getSiteUrl } from "@/lib/site-config";
 import {
   buildRootMetadata,
@@ -59,15 +61,27 @@ async function readInitialHeaderSnapshot(): Promise<HeaderSnapshotPayload | null
   }
 }
 
+async function readInitialLocale(): Promise<Locale> {
+  try {
+    const cookieStore = await cookies();
+    return normalizeLocale(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
+  } catch {
+    return "vi";
+  }
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const initialHeader = await readInitialHeaderSnapshot();
+  const [initialHeader, initialLocale] = await Promise.all([
+    readInitialHeaderSnapshot(),
+    readInitialLocale(),
+  ]);
 
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html lang={initialLocale} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{ __html: buildThemeInitScript() }}
@@ -78,14 +92,16 @@ export default async function RootLayout({
         />
       </head>
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-        <Suspense fallback={null}>
-          <NavigationProgress />
-        </Suspense>
-        <InitialHeaderProvider initialHeader={initialHeader}>
-          <SessionLifecycleGuard />
-          <div className="flex-1">{children}</div>
-          <SiteFooter />
-        </InitialHeaderProvider>
+        <LocaleProvider initialLocale={initialLocale}>
+          <Suspense fallback={null}>
+            <NavigationProgress />
+          </Suspense>
+          <InitialHeaderProvider initialHeader={initialHeader}>
+            <SessionLifecycleGuard />
+            <div className="flex-1">{children}</div>
+            <SiteFooter />
+          </InitialHeaderProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

@@ -50,6 +50,8 @@ import {
 } from "@/lib/support/inbox-helpers";
 import { FIRST_TIME_ONE_MONTH_DISCOUNT_PCT } from "@/lib/payments/vietqr";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
+import { LanguageToggleButton } from "@/components/LanguageToggleButton";
+import { useLocale } from "@/components/LocaleProvider";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import {
   dispatchNavCancel,
@@ -141,6 +143,7 @@ export function AppHeader({
 }: AppHeaderProps) {
   const pathname = usePathname();
   const initialHeader = useInitialHeaderSnapshot();
+  const { t } = useLocale();
 
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
@@ -412,16 +415,16 @@ export function AppHeader({
 
   const pricingNavLabel =
     displayProfile?.planTier === "pro" || displayProfile?.planTier === "agency"
-      ? "Gói dịch vụ"
-      : "Gói Pro";
+      ? t.header.planServices
+      : t.header.proPlan;
 
   const navItems = [
-    { href: "/", label: "Soi file ngay", icon: FileSpreadsheet },
-    { href: "/dashboard", label: "Lịch sử & Shop", icon: LayoutDashboard },
+    { href: "/", label: t.header.auditNow, icon: FileSpreadsheet },
+    { href: "/dashboard", label: t.header.historyAndShops, icon: LayoutDashboard },
     { href: "/pricing", label: pricingNavLabel, icon: Crown },
-    { href: "/guide", label: "Hướng dẫn", icon: BookOpen },
+    { href: "/guide", label: t.header.guide, icon: BookOpen },
     ...(displayProfile?.role === "superadmin"
-      ? [{ href: "/admin", label: "Quản trị", icon: Shield }]
+      ? [{ href: "/admin", label: t.header.admin, icon: Shield }]
       : []),
   ];
 
@@ -436,10 +439,10 @@ export function AppHeader({
 
   const upgradeMenuLabel =
     displayProfile?.planTier === "free"
-      ? "Nâng cấp gói Pro"
+      ? t.header.upgradeToPro
       : displayProfile?.planTier === "pro"
-        ? "Gia hạn / Lên Agency"
-        : "Quản lý gói Agency";
+        ? t.header.renewOrAgency
+        : t.header.manageAgency;
 
   const hasUrgentAdminDot =
     displayProfile?.role === "superadmin" && adminUnreadCount > 0;
@@ -455,9 +458,9 @@ export function AppHeader({
           locked ? "pointer-events-none select-none opacity-60" : ""
         }`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6">
           <div
-            className={`flex min-w-0 items-center gap-4 ${
+            className={`flex min-w-0 items-center gap-3 sm:gap-4 ${
               hasDenseDesktopHeader ? "2xl:gap-6" : "xl:gap-6"
             }`}
           >
@@ -468,7 +471,7 @@ export function AppHeader({
               aria-disabled={locked || undefined}
               data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
               onClick={(e) => handleNavLinkClick(e, "/")}
-              className="flex shrink-0 items-center gap-2.5 text-left"
+              className="flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -476,18 +479,18 @@ export function AppHeader({
                 alt="SoiSàn Logo"
                 width={36}
                 height={36}
-                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-2xs ring-1 ring-slate-900/10 dark:ring-slate-600/80"
+                className="h-8 w-8 shrink-0 rounded-xl object-cover shadow-2xs ring-1 ring-slate-900/10 dark:ring-slate-600/80 sm:h-9 sm:w-9"
               />
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
-                  <span>SoiSàn</span>
+                  <span>{t.common.brandName}</span>
                 </div>
                 <div
                   className={`hidden whitespace-nowrap text-[11px] text-slate-500 sm:block lg:hidden ${
                     hasDenseDesktopHeader ? "2xl:block" : "xl:block"
                   }`}
                 >
-                  Đối soát Shopee &amp; TikTok Shop VN
+                  {t.common.tagline}
                 </div>
               </div>
             </Link>
@@ -540,19 +543,20 @@ export function AppHeader({
             </nav>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {rightSlot}
 
             {mode !== "supabase" && (
               <span
-                title="Chưa cấu hình .env.local — dữ liệu lưu tạm trên trình duyệt"
+                title={t.header.localBadgeTitle}
                 className="hidden items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 lg:inline-flex"
               >
                 <HardDrive className="h-3 w-3" />
-                Cục bộ
+                {t.header.localBadge}
               </span>
             )}
 
+            <LanguageToggleButton disabled={locked} />
             <ThemeToggleButton disabled={locked} />
 
             {displayProfile ? (
@@ -567,7 +571,7 @@ export function AppHeader({
                     if (locked) return;
                     setMenuOpen((prev) => !prev);
                   }}
-                  className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2.5 transition ${
+                  className={`flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-2 transition sm:gap-2 sm:pr-2.5 ${
                     menuOpen
                       ? "border-slate-400 bg-slate-100 shadow-2xs"
                       : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
@@ -580,7 +584,7 @@ export function AppHeader({
                     sizeClass="h-7 w-7 text-[11px]"
                   />
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold uppercase sm:px-2 ${planBadgeClass}`}
                   >
                     {displayProfile.planTier}
                   </span>
@@ -589,7 +593,7 @@ export function AppHeader({
                   </span>
                   {(hasUrgentAdminDot || hasUserReplyDot) && (
                     <span
-                      aria-label="Có thông báo mới"
+                      aria-label={t.header.newNotificationAria}
                       className={`h-2 w-2 shrink-0 rounded-full ${
                         hasUrgentAdminDot ? "bg-rose-600" : "bg-emerald-500"
                       }`}
@@ -684,7 +688,7 @@ export function AppHeader({
                         className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                       >
                         <Store className="h-4 w-4 text-slate-500" />
-                        <span>Thông tin Shop</span>
+                        <span>{t.header.shopInfo}</span>
                       </Link>
 
                       <Link
@@ -704,8 +708,8 @@ export function AppHeader({
                           {(profile?.hasPassword ??
                             peekCachedProfileDetails()?.authMeta.hasPassword ??
                             true)
-                            ? "Đổi mật khẩu"
-                            : "Tạo mật khẩu"}
+                            ? t.header.changePassword
+                            : t.header.createPassword}
                         </span>
                       </Link>
 
@@ -753,15 +757,15 @@ export function AppHeader({
                         >
                           <span className="flex items-center gap-2.5">
                             <Shield className="h-4 w-4 text-purple-600" />
-                            <span>Hộp thư sự cố (Admin)</span>
+                            <span>{t.header.adminInbox}</span>
                           </span>
                           {adminUnreadCount > 0 ? (
                             <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                              {adminUnreadCount} mới
+                              {adminUnreadCount} {t.header.newBadge}
                             </span>
                           ) : adminInProgressCount > 0 ? (
                             <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
-                              {adminInProgressCount} đang xử lý
+                              {adminInProgressCount} {t.header.inProgressBadge}
                             </span>
                           ) : null}
                         </Link>
@@ -781,11 +785,11 @@ export function AppHeader({
                       >
                         <span className="flex items-center gap-2.5">
                           <LifeBuoy className="h-4 w-4 text-rose-500" />
-                          <span>Báo cáo sự cố</span>
+                          <span>{t.header.reportIssue}</span>
                         </span>
                         {userUnreadRepliesCount > 0 && (
                           <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                            {userUnreadRepliesCount} phản hồi
+                            {userUnreadRepliesCount} {t.header.repliesBadge}
                           </span>
                         )}
                       </button>
@@ -806,7 +810,9 @@ export function AppHeader({
                               <LogOut className="h-4 w-4" />
                             )}
                             <span>
-                              {signingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                              {signingOut
+                                ? t.header.signingOut
+                                : t.header.signOut}
                             </span>
                           </button>
                         </>
@@ -824,14 +830,14 @@ export function AppHeader({
                 aria-current={pathname === "/login" ? "page" : undefined}
                 data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
                 onClick={(e) => handleNavLinkClick(e, "/login")}
-                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition sm:px-3 ${
                   pathname === "/login"
                     ? "border border-slate-200 bg-slate-100 text-slate-800"
                     : "bg-slate-900 text-white hover:bg-slate-800"
                 }`}
               >
                 <LogIn className="h-3.5 w-3.5" />
-                Đăng nhập
+                {t.header.login}
               </Link>
             )}
           </div>

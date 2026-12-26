@@ -40,8 +40,13 @@ import {
   generateClaimTicket,
   generateOverdueUnsettledTicket,
 } from "@/lib/reconcile/ticket-templates";
-import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
+import {
+  getTicketStatusLabel,
+  TICKET_STATUS_META,
+  type TicketStatus,
+} from "@/lib/db/types";
 import { PaginationBar } from "@/components/PaginationBar";
+import { useLocale } from "@/components/LocaleProvider";
 
 const FLAGS_PAGE_SIZE = 30;
 const OVERDUE_PAGE_SIZE = 20;
@@ -71,14 +76,14 @@ interface RedFlagsTabProps {
 
 type FilterKey = RedFlagsFilterKey;
 
-const FILTER_OPTIONS: { code: FlagCode | "ALL"; label: string }[] = [
-  { code: "ALL", label: "Tất cả cờ đỏ" },
-  { code: "PAYOUT_MISMATCH", label: "Lệch tiền sàn trả" },
-  { code: "RETURN_FEE_LEAK", label: "Đơn hoàn chưa hoàn phí" },
-  { code: "NEGATIVE_PAYOUT", label: "Âm tiền về ví" },
-  { code: "NEGATIVE_PROFIT", label: "Đơn bán lỗ" },
-  { code: "SHIPPING_OVERCHARGE", label: "Lệch phí ship" },
-  { code: "HIGH_FEE_RATIO", label: "Phí sàn + Aff cao" },
+const FILTER_OPTIONS: { code: FlagCode | "ALL"; labelVi: string; labelEn: string }[] = [
+  { code: "ALL", labelVi: "Tất cả cờ đỏ", labelEn: "All Red Flags" },
+  { code: "PAYOUT_MISMATCH", labelVi: "Lệch tiền sàn trả", labelEn: "Payout Mismatch" },
+  { code: "RETURN_FEE_LEAK", labelVi: "Đơn hoàn chưa hoàn phí", labelEn: "Unrefunded Return Fees" },
+  { code: "NEGATIVE_PAYOUT", labelVi: "Âm tiền về ví", labelEn: "Negative Payout" },
+  { code: "NEGATIVE_PROFIT", labelVi: "Đơn bán lỗ", labelEn: "Losing Orders" },
+  { code: "SHIPPING_OVERCHARGE", labelVi: "Lệch phí ship", labelEn: "Shipping Overcharge" },
+  { code: "HIGH_FEE_RATIO", labelVi: "Phí sàn + Aff cao", labelEn: "High Fees + Aff" },
 ];
 
 const SEVERITY_BADGE: Record<FlagSeverity, string> = {
@@ -103,6 +108,8 @@ export function RedFlagsTab({
   missingCogsSkuCount = 0,
   onJumpToSkus,
 }: RedFlagsTabProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>(() =>
     initialDeadlineFilter ? "DEADLINE_SOON" : "ALL"
   );
@@ -160,8 +167,9 @@ export function RedFlagsTab({
       summarizeClaimDeadlines(flaggedOrders, {
         ticketStatusByOrderId,
         windowDays: claimWindowDays,
+        locale,
       }),
-    [flaggedOrders, ticketStatusByOrderId, claimWindowDays]
+    [flaggedOrders, ticketStatusByOrderId, claimWindowDays, locale]
   );
 
   // If pre-selected DEADLINE_SOON has 0 active orders (e.g. user resolved them all), fall back cleanly to ALL
@@ -255,6 +263,7 @@ export function RedFlagsTab({
         ? describeRedFlagsEmptyFilter({
             filter: selectedFilter,
             missingCogsSkuCount,
+            locale,
           })
         : null,
     [
@@ -263,6 +272,7 @@ export function RedFlagsTab({
       adjustmentOrders.length,
       selectedFilter,
       missingCogsSkuCount,
+      locale,
     ]
   );
 
@@ -274,6 +284,7 @@ export function RedFlagsTab({
         allClaimableCount,
         hasTicketTracking,
         onlyOpenTickets,
+        locale,
       }),
     [
       selectedFilter,
@@ -281,28 +292,34 @@ export function RedFlagsTab({
       allClaimableCount,
       hasTicketTracking,
       onlyOpenTickets,
+      locale,
     ]
   );
 
   const deadlineTicket = useMemo(
     () =>
       deadlineSummary.activeDeadlineOrders.length > 0
-        ? generateClaimTicket(platform, deadlineSummary.activeDeadlineOrders)
+        ? generateClaimTicket(
+            platform,
+            deadlineSummary.activeDeadlineOrders,
+            undefined,
+            locale
+          )
         : null,
-    [platform, deadlineSummary.activeDeadlineOrders]
+    [platform, deadlineSummary.activeDeadlineOrders, locale]
   );
 
   const ticket = useMemo(
-    () => generateClaimTicket(platform, claimOrders, activeFlagFilter),
-    [platform, claimOrders, activeFlagFilter]
+    () => generateClaimTicket(platform, claimOrders, activeFlagFilter, locale),
+    [platform, claimOrders, activeFlagFilter, locale]
   );
 
   const overdueTicket = useMemo(
     () =>
       overdueOrders.length > 0
-        ? generateOverdueUnsettledTicket(platform, overdueOrders)
+        ? generateOverdueUnsettledTicket(platform, overdueOrders, locale)
         : null,
-    [platform, overdueOrders]
+    [platform, overdueOrders, locale]
   );
 
   const copyToClipboard = async (
@@ -331,10 +348,14 @@ export function RedFlagsTab({
     return (
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-10 text-center">
         <p className="text-base font-bold text-emerald-800">
-          Tuyệt vời! Không phát hiện đơn hàng nào bị gắn Cờ Đỏ trong kỳ này.
+          {isEn
+            ? "Great! No Red-Flagged orders were detected in this period."
+            : "Tuyệt vời! Không phát hiện đơn hàng nào bị gắn Cờ Đỏ trong kỳ này."}
         </p>
         <p className="mt-1 text-xs text-emerald-700">
-          Hãy chắc chắn bạn đã nhập đầy đủ giá vốn SKU ở Tab 2 để phát hiện chính xác các đơn bán lỗ.
+          {isEn
+            ? "Make sure you enter full SKU COGS in Tab 2 to accurately detect net-loss orders."
+            : "Hãy chắc chắn bạn đã nhập đầy đủ giá vốn SKU ở Tab 2 để phát hiện chính xác các đơn bán lỗ."}
         </p>
       </div>
     );
@@ -351,17 +372,18 @@ export function RedFlagsTab({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-extrabold text-rose-950">
-                    Đơn đã giao thành công quá 15 ngày nhưng CHƯA VỀ TIỀN (
-                    {overdueOrders.length} đơn —{" "}
-                    {formatVnd(unsettledResult?.overdueHeldAmount ?? 0)})
+                    {isEn
+                      ? `Delivered >15 days ago but NOT YET SETTLED (${overdueOrders.length} orders — ${formatVnd(unsettledResult?.overdueHeldAmount ?? 0, locale)})`
+                      : `Đơn đã giao thành công quá 15 ngày nhưng CHƯA VỀ TIỀN (${overdueOrders.length} đơn — ${formatVnd(unsettledResult?.overdueHeldAmount ?? 0, locale)})`}
                   </h3>
                   <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                    TÍNH NĂNG MIỄN PHÍ
+                    {isEn ? "FREE FEATURE" : "TÍNH NĂNG MIỄN PHÍ"}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-rose-800">
-                  Các mã đơn dưới đây có trạng thái Hoàn thành / Đã giao trong File Đơn hàng quá{" "}
-                  {unsettledResult?.overdueThresholdDays ?? 15} ngày nhưng hoàn toàn vắng mặt trong File Quyết toán.
+                  {isEn
+                    ? `These orders appear as Completed/Delivered in your Order Report for over ${unsettledResult?.overdueThresholdDays ?? 15} days but are completely missing from your Settlement Report.`
+                    : `Các mã đơn dưới đây có trạng thái Hoàn thành / Đã giao trong File Đơn hàng quá ${unsettledResult?.overdueThresholdDays ?? 15} ngày nhưng hoàn toàn vắng mặt trong File Quyết toán.`}
                 </p>
               </div>
             </div>
@@ -379,12 +401,12 @@ export function RedFlagsTab({
               {copiedOverdue ? (
                 <>
                   <Check className="h-4 w-4" />
-                  Đã Copy Ticket đòi giải ngân!
+                  {isEn ? "Copied Payout Release Ticket!" : "Đã Copy Ticket đòi giải ngân!"}
                 </>
               ) : (
                 <>
                   <Copy className="h-4 w-4" />
-                  Copy Ticket đòi giải ngân (&gt;15 ngày)
+                  {isEn ? "Copy Payout Ticket (>15d)" : "Copy Ticket đòi giải ngân (>15 ngày)"}
                 </>
               )}
             </button>
@@ -394,12 +416,12 @@ export function RedFlagsTab({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-rose-100 bg-rose-50/80 text-[11px] font-bold uppercase text-rose-900">
                 <tr>
-                  <th className="px-4 py-2.5">Mã đơn bị giam</th>
-                  <th className="px-4 py-2.5">SKU / Sản phẩm</th>
-                  <th className="px-4 py-2.5">Trạng thái</th>
-                  <th className="px-4 py-2.5">Ngày giao xong</th>
-                  <th className="px-4 py-2.5 text-right">Số ngày quá hạn</th>
-                  <th className="px-4 py-2.5 text-right">Giá trị đơn treo</th>
+                  <th className="px-4 py-2.5">{isEn ? "Held Order ID" : "Mã đơn bị giam"}</th>
+                  <th className="px-4 py-2.5">{isEn ? "SKU / Product" : "SKU / Sản phẩm"}</th>
+                  <th className="px-4 py-2.5">{isEn ? "Status" : "Trạng thái"}</th>
+                  <th className="px-4 py-2.5">{isEn ? "Delivered Date" : "Ngày giao xong"}</th>
+                  <th className="px-4 py-2.5 text-right">{isEn ? "Days Overdue" : "Số ngày quá hạn"}</th>
+                  <th className="px-4 py-2.5 text-right">{isEn ? "Held Value" : "Giá trị đơn treo"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rose-100">
@@ -426,11 +448,11 @@ export function RedFlagsTab({
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <span className="rounded-full bg-rose-100 px-2.5 py-0.5 font-extrabold text-rose-700 tabular-nums">
-                        {item.daysSinceDelivered} ngày
+                        {isEn ? `${item.daysSinceDelivered} days` : `${item.daysSinceDelivered} ngày`}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-right font-extrabold text-rose-700 tabular-nums">
-                      {formatVnd(item.estimatedAmount)}
+                      {formatVnd(item.estimatedAmount, locale)}
                     </td>
                   </tr>
                 ))}
@@ -440,7 +462,7 @@ export function RedFlagsTab({
               currentPage={overduePage}
               totalItems={overdueOrders.length}
               pageSize={OVERDUE_PAGE_SIZE}
-              itemUnit="đơn bị giam"
+              itemUnit={isEn ? "held orders" : "đơn bị giam"}
               onPageChange={setOverduePage}
             />
           </div>
@@ -451,28 +473,30 @@ export function RedFlagsTab({
       {recoveryStats && (
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
-            <div className="font-semibold text-slate-500">Tổng đơn cờ đỏ</div>
+            <div className="font-semibold text-slate-500">
+              {isEn ? "Total Red Flag Orders" : "Tổng đơn cờ đỏ"}
+            </div>
             <div className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
-              {flaggedOrders.length} đơn
+              {isEn ? `${flaggedOrders.length} orders` : `${flaggedOrders.length} đơn`}
             </div>
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs">
             <div className="font-semibold text-amber-800">
-              Đã gửi Ticket lên sàn
+              {isEn ? "Submitted to Platform" : "Đã gửi Ticket lên sàn"}
             </div>
             <div className="mt-1 text-lg font-extrabold text-amber-900 tabular-nums">
-              {recoveryStats.submittedCount} đơn
+              {isEn ? `${recoveryStats.submittedCount} orders` : `${recoveryStats.submittedCount} đơn`}
             </div>
           </div>
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs">
             <div className="flex items-center gap-1 font-semibold text-emerald-800">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Đã đòi lại thành công
+              {isEn ? "Recovered Successfully" : "Đã đòi lại thành công"}
             </div>
             <div className="mt-1 text-lg font-extrabold text-emerald-700 tabular-nums">
-              {formatVnd(recoveryStats.refundedAmount)}{" "}
+              {formatVnd(recoveryStats.refundedAmount, locale)}{" "}
               <span className="text-xs font-medium">
-                ({recoveryStats.refundedCount} đơn)
+                ({isEn ? `${recoveryStats.refundedCount} orders` : `${recoveryStats.refundedCount} đơn`})
               </span>
             </div>
           </div>
@@ -506,13 +530,31 @@ export function RedFlagsTab({
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-extrabold text-slate-900 tabular-nums">
                     {deadlineSummary.activeDeadlineOrders.length > 0 ? (
+                      isEn ? (
+                        <>
+                          Claim Deadline (
+                          <span className="inline-block min-w-[2ch] text-center">
+                            {claimWindowDays}
+                          </span>{" "}
+                          days): {deadlineSummary.activeDeadlineOrders.length} orders need urgent filing
+                        </>
+                      ) : (
+                        <>
+                          Đua hạn khiếu nại (
+                          <span className="inline-block min-w-[2ch] text-center">
+                            {claimWindowDays}
+                          </span>{" "}
+                          ngày): Có {deadlineSummary.activeDeadlineOrders.length}{" "}
+                          đơn cần gửi sớm
+                        </>
+                      )
+                    ) : isEn ? (
                       <>
-                        Đua hạn khiếu nại (
+                        Claim Window (
                         <span className="inline-block min-w-[2ch] text-center">
                           {claimWindowDays}
                         </span>{" "}
-                        ngày): Có {deadlineSummary.activeDeadlineOrders.length}{" "}
-                        đơn cần gửi sớm
+                        days): {deadlineSummary.expiredOrders.length} red-flag orders passed the {claimWindowDays}-day mark
                       </>
                     ) : (
                       <>
@@ -527,22 +569,38 @@ export function RedFlagsTab({
                   </h3>
                   {deadlineSummary.urgentOrders.length > 0 && (
                     <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
-                      Khẩn ≤2 ngày: {deadlineSummary.urgentOrders.length} đơn
+                      {isEn
+                        ? `Urgent ≤2d: ${deadlineSummary.urgentOrders.length}`
+                        : `Khẩn ≤2 ngày: ${deadlineSummary.urgentOrders.length} đơn`}
                     </span>
                   )}
                   {deadlineSummary.activeDeadlineOrders.length > 0 && (
                     <span className="rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 tabular-nums">
-                      Ước tính {formatVnd(deadlineSummary.activeAmount)}
+                      {isEn ? "Est. " : "Ước tính "}
+                      {formatVnd(deadlineSummary.activeAmount, locale)}
                     </span>
                   )}
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-slate-700 tabular-nums">
                   {deadlineSummary.activeDeadlineOrders.length > 0 ? (
+                    isEn ? (
+                      <>
+                        Calculated from <strong>Settlement Date</strong> (auto-hides submitted/refunded tickets).{" "}
+                        {deadlineSummary.nearestDaysRemaining === 0
+                          ? "Orders are due TODAY — copy the claim ticket and submit now!"
+                          : `Nearest deadline has ${deadlineSummary.nearestDaysRemaining} day(s) left before the claim portal closes.`}
+                      </>
+                    ) : (
+                      <>
+                        Tính theo mốc <strong>Ngày quyết toán</strong> (tự ẩn đơn đã gửi Ticket / đã hoàn tiền).{" "}
+                        {deadlineSummary.nearestDaysRemaining === 0
+                          ? "Có đơn hết hạn ngay hôm nay — nên copy mẫu Ticket gửi sàn liền!"
+                          : `Đơn gấp nhất còn ${deadlineSummary.nearestDaysRemaining} ngày trước khi sàn đóng cổng khiếu nại.`}
+                      </>
+                    )
+                  ) : isEn ? (
                     <>
-                      Tính theo mốc <strong>Ngày quyết toán</strong> (tự ẩn đơn đã gửi Ticket / đã hoàn tiền).{" "}
-                      {deadlineSummary.nearestDaysRemaining === 0
-                        ? "Có đơn hết hạn ngay hôm nay — nên copy mẫu Ticket gửi sàn liền!"
-                        : `Đơn gấp nhất còn ${deadlineSummary.nearestDaysRemaining} ngày trước khi sàn đóng cổng khiếu nại.`}
+                      All claimable orders in this period have passed the {claimWindowDays}-day settlement window. You can switch the reference window or still submit a support ticket.
                     </>
                   ) : (
                     <>
@@ -559,7 +617,7 @@ export function RedFlagsTab({
               {/* 7-day / 14-day window toggle (fixed equal widths prevent horizontal shift) */}
               <div
                 role="group"
-                aria-label="Chọn khung hạn khiếu nại"
+                aria-label={isEn ? "Select claim deadline window" : "Chọn khung hạn khiếu nại"}
                 className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5"
               >
                 {CLAIM_WINDOW_OPTIONS.map((days) => (
@@ -574,7 +632,7 @@ export function RedFlagsTab({
                         : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
-                    {days} ngày
+                    {isEn ? `${days} days` : `${days} ngày`}
                   </button>
                 ))}
               </div>
@@ -596,8 +654,12 @@ export function RedFlagsTab({
                   >
                     <AlarmClock className="h-3.5 w-3.5" />
                     {selectedFilter === "DEADLINE_SOON"
-                      ? "Đang lọc đơn sắp hết hạn"
-                      : `Lọc đơn sắp hết hạn (${deadlineSummary.activeDeadlineOrders.length})`}
+                      ? isEn
+                        ? "Filtering expiring soon"
+                        : "Đang lọc đơn sắp hết hạn"
+                      : isEn
+                        ? `Filter expiring (${deadlineSummary.activeDeadlineOrders.length})`
+                        : `Lọc đơn sắp hết hạn (${deadlineSummary.activeDeadlineOrders.length})`}
                   </button>
 
                   {deadlineTicket && (
@@ -614,12 +676,12 @@ export function RedFlagsTab({
                       {copiedDeadlineTicket ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          Đã Copy Ticket khẩn!
+                          {isEn ? "Copied Urgent Ticket!" : "Đã Copy Ticket khẩn!"}
                         </>
                       ) : (
                         <>
                           <Copy className="h-3.5 w-3.5" />
-                          Copy Ticket khẩn cấp
+                          {isEn ? "Copy Urgent Ticket" : "Copy Ticket khẩn cấp"}
                         </>
                       )}
                     </button>
@@ -646,7 +708,11 @@ export function RedFlagsTab({
                 }`}
               >
                 <AlarmClock className="h-3.5 w-3.5" />
-                <span>Sắp hết hạn (≤{claimWindowDays} ngày)</span>
+                <span>
+                  {isEn
+                    ? `Expiring soon (≤${claimWindowDays}d)`
+                    : `Sắp hết hạn (≤${claimWindowDays} ngày)`}
+                </span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[11px] ${
                     selectedFilter === "DEADLINE_SOON"
@@ -674,7 +740,7 @@ export function RedFlagsTab({
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  <span>{opt.label}</span>
+                  <span>{isEn ? opt.labelEn : opt.labelVi}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                       active
@@ -698,7 +764,7 @@ export function RedFlagsTab({
                     : "border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100"
                 }`}
               >
-                <span>Đền bù / Phạt ngoài đơn</span>
+                <span>{isEn ? "Adjustments / Penalties" : "Đền bù / Phạt ngoài đơn"}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                     selectedFilter === "ADJUSTMENTS"
@@ -715,7 +781,9 @@ export function RedFlagsTab({
           {onSelectOrder && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
               <Eye className="h-3.5 w-3.5 text-slate-400" />
-              Bấm vào dòng đơn bất kỳ để mở phiếu bóc tách chi tiết
+              {isEn
+                ? "Click any order row to inspect full fee & profit breakdown"
+                : "Bấm vào dòng đơn bất kỳ để mở phiếu bóc tách chi tiết"}
             </span>
           )}
         </div>
@@ -774,7 +842,7 @@ export function RedFlagsTab({
                 className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 sm:min-h-0"
               >
                 <Package className="h-3.5 w-3.5" />
-                Nhập Giá vốn SKU ở Tab 2
+                {isEn ? "Enter SKU COGS in Tab 2" : "Nhập Giá vốn SKU ở Tab 2"}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             )}
@@ -804,30 +872,30 @@ export function RedFlagsTab({
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-3">
-                    Mã đơn / Ngày
+                    {isEn ? "Order ID / Date" : "Mã đơn / Ngày"}
                   </th>
                   <th className="whitespace-nowrap px-4 py-3">
-                    SKU / Trạng thái
+                    {isEn ? "SKU / Status" : "SKU / Trạng thái"}
                   </th>
                   <th className="whitespace-nowrap px-3 py-3 text-right">GMV</th>
                   <th className="whitespace-nowrap px-3 py-3 text-right">
-                    Phí + Aff
+                    {isEn ? "Fees + Aff" : "Phí + Aff"}
                   </th>
                   <th className="whitespace-nowrap px-3 py-3 text-right">
-                    Thực nhận
+                    {isEn ? "Net Payout" : "Thực nhận"}
                   </th>
                   <th className="whitespace-nowrap px-3 py-3 text-right">
-                    Lãi ròng
+                    {isEn ? "Net Profit" : "Lãi ròng"}
                   </th>
                   <th className="whitespace-nowrap px-3 py-3 text-right">
-                    Ước tính lệch
+                    {isEn ? "Est. Diff" : "Ước tính lệch"}
                   </th>
                   <th className="px-4 py-3">
-                    Chi tiết Cờ Đỏ / Diễn giải
+                    {isEn ? "Red Flag Details / Breakdown" : "Chi tiết Cờ Đỏ / Diễn giải"}
                   </th>
                   {hasTicketTracking && (
                     <th className="whitespace-nowrap px-4 py-3">
-                      Tiến độ Ticket
+                      {isEn ? "Ticket Status" : "Tiến độ Ticket"}
                     </th>
                   )}
                 </tr>
@@ -864,7 +932,11 @@ export function RedFlagsTab({
                         {deadlineInfo && (
                           <div className="mt-1">
                             <span
-                              title={`Hạn dự kiến (${deadlineInfo.windowDays} ngày từ ${deadlineInfo.anchorLabel}): ${formatIsoDateVi(deadlineInfo.deadlineDate)}`}
+                              title={
+                                isEn
+                                  ? `Est. deadline (${deadlineInfo.windowDays}d from ${deadlineInfo.anchorLabel}): ${formatIsoDateVi(deadlineInfo.deadlineDate, locale)}`
+                                  : `Hạn dự kiến (${deadlineInfo.windowDays} ngày từ ${deadlineInfo.anchorLabel}): ${formatIsoDateVi(deadlineInfo.deadlineDate, locale)}`
+                              }
                               className={`inline-flex w-[136px] items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-sans text-[11px] font-bold tabular-nums ${
                                 deadlineInfo.tier === "urgent"
                                   ? "bg-rose-600 text-white"
@@ -894,17 +966,17 @@ export function RedFlagsTab({
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700">
-                        {formatVnd(order.gmv)}
+                        {formatVnd(order.gmv, locale)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-orange-700">
-                        {formatVnd(order.totalFeesWithAffiliate)}
+                        {formatVnd(order.totalFeesWithAffiliate, locale)}
                       </td>
                       <td
                         className={`whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums ${
                           order.netPayout < 0 ? "text-rose-600" : "text-slate-900"
                         }`}
                       >
-                        {formatVnd(order.netPayout)}
+                        {formatVnd(order.netPayout, locale)}
                       </td>
                       <td
                         className={`whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums ${
@@ -913,11 +985,11 @@ export function RedFlagsTab({
                             : "text-emerald-700"
                         }`}
                       >
-                        {formatVnd(order.netProfit)}
+                        {formatVnd(order.netProfit, locale)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right font-extrabold tabular-nums text-rose-700">
                         {order.estimatedLeakAmount > 0
-                          ? formatVnd(order.estimatedLeakAmount)
+                          ? formatVnd(order.estimatedLeakAmount, locale)
                           : "-"}
                       </td>
                       <td className="px-4 py-3">
@@ -925,7 +997,9 @@ export function RedFlagsTab({
                         order.flags.filter((f) => f.code !== "MISSING_COGS")
                           .length === 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
-                            Khoản đền bù / điều chỉnh ngoài đơn
+                            {isEn
+                              ? "Standalone adjustment / compensation"
+                              : "Khoản đền bù / điều chỉnh ngoài đơn"}
                           </span>
                         ) : (
                           <div className="flex flex-col gap-1.5">
@@ -977,17 +1051,18 @@ export function RedFlagsTab({
                                   value={st}
                                   className="bg-white text-slate-900"
                                 >
-                                  {TICKET_STATUS_META[st].label}
+                                  {getTicketStatusLabel(st, locale)}
                                 </option>
                               ))}
                             </select>
                           ) : (
                             <Link
                               href="/pricing"
+                              prefetch={false}
                               className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
                             >
                               <Lock className="h-3 w-3" />
-                              Mở khóa Pro
+                              {isEn ? "Unlock Pro" : "Mở khóa Pro"}
                             </Link>
                           )}
                         </td>
@@ -1002,7 +1077,7 @@ export function RedFlagsTab({
             currentPage={page}
             totalItems={visibleOrders.length}
             pageSize={FLAGS_PAGE_SIZE}
-            itemUnit="đơn"
+            itemUnit={isEn ? "orders" : "đơn"}
             onPageChange={setPage}
           />
         </div>
@@ -1031,7 +1106,9 @@ export function RedFlagsTab({
                         className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-900"
                       />
                       <span>
-                        Chỉ gom đơn &quot;Chưa gửi Ticket&quot; (tránh gửi trùng đơn đã đòi)
+                        {isEn
+                          ? 'Only bundle "Not Submitted" orders (avoid duplicate claims)'
+                          : 'Chỉ gom đơn "Chưa gửi Ticket" (tránh gửi trùng đơn đã đòi)'}
                       </span>
                     </label>
                   )}
@@ -1048,7 +1125,7 @@ export function RedFlagsTab({
                   className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 sm:min-h-0"
                 >
                   <Package className="h-3.5 w-3.5" />
-                  Mở Tab 2 Định giá &amp; Giá vốn
+                  {isEn ? "Open Tab 2 COGS & Pricing" : "Mở Tab 2 Định giá & Giá vốn"}
                 </button>
               )}
               {claimPanelState.showSwitchToAllClaimable && (
@@ -1057,7 +1134,9 @@ export function RedFlagsTab({
                   onClick={() => setSelectedFilter("ALL")}
                   className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0"
                 >
-                  Về &quot;Tất cả cờ đỏ&quot; tạo Ticket ({allClaimableCount})
+                  {isEn
+                    ? `Switch to "All Red Flags" for Ticket (${allClaimableCount})`
+                    : `Về "Tất cả cờ đỏ" tạo Ticket (${allClaimableCount})`}
                 </button>
               )}
             </div>
@@ -1072,15 +1151,28 @@ export function RedFlagsTab({
               <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Mẫu Ticket Khiếu Nại Phí &amp; Gom Mã Đơn Hàng Loạt (
-                  {platform === "shopee" ? "Shopee" : "TikTok Shop"})
+                  {isEn
+                    ? `Fee Claim Ticket Template & Bulk Order ID Pack (${platform === "shopee" ? "Shopee" : "TikTok Shop"})`
+                    : `Mẫu Ticket Khiếu Nại Phí & Gom Mã Đơn Hàng Loạt (${platform === "shopee" ? "Shopee" : "TikTok Shop"})`}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Gom sẵn <strong>{claimOrders.length}</strong> đơn cần khiếu nại (ước tính{" "}
-                  <strong className="text-rose-600">
-                    {formatVnd(ticket.totalClaimAmount)}
-                  </strong>
-                  ). Nên gửi sớm trong vòng <strong>{claimWindowDays} ngày</strong> kể từ ngày quyết toán để tránh sàn đóng cổng khiếu nại!
+                  {isEn ? (
+                    <>
+                      Bundled <strong>{claimOrders.length}</strong> claimable orders (est.{" "}
+                      <strong className="text-rose-600">
+                        {formatVnd(ticket.totalClaimAmount, locale)}
+                      </strong>
+                      ). Submit within <strong>{claimWindowDays} days</strong> of settlement before the platform claim portal closes!
+                    </>
+                  ) : (
+                    <>
+                      Gom sẵn <strong>{claimOrders.length}</strong> đơn cần khiếu nại (ước tính{" "}
+                      <strong className="text-rose-600">
+                        {formatVnd(ticket.totalClaimAmount, locale)}
+                      </strong>
+                      ). Nên gửi sớm trong vòng <strong>{claimWindowDays} ngày</strong> kể từ ngày quyết toán để tránh sàn đóng cổng khiếu nại!
+                    </>
+                  )}
                 </p>
                 {hasTicketTracking && (
                   <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
@@ -1091,7 +1183,9 @@ export function RedFlagsTab({
                       className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-900"
                     />
                     <span>
-                      Chỉ gom đơn &quot;Chưa gửi Ticket&quot; (tránh gửi trùng đơn đã đòi)
+                      {isEn
+                        ? 'Only bundle "Not Submitted" orders (avoid duplicate claims)'
+                        : 'Chỉ gom đơn "Chưa gửi Ticket" (tránh gửi trùng đơn đã đòi)'}
                     </span>
                   </label>
                 )}
@@ -1103,7 +1197,7 @@ export function RedFlagsTab({
                 type="button"
                 onClick={() =>
                   void copyToClipboard(
-                    buildBulkOrderIdListText(claimOrders, platform),
+                    buildBulkOrderIdListText(claimOrders, platform, locale),
                     setCopiedIds
                   )
                 }
@@ -1113,12 +1207,16 @@ export function RedFlagsTab({
                 {copiedIds ? (
                   <>
                     <Check className="h-4 w-4 text-emerald-600" />
-                    Đã Copy {claimOrders.length} mã đơn!
+                    {isEn
+                      ? `Copied ${claimOrders.length} Order IDs!`
+                      : `Đã Copy ${claimOrders.length} mã đơn!`}
                   </>
                 ) : (
                   <>
                     <ListChecks className="h-4 w-4 text-slate-600" />
-                    Copy toàn bộ mã đơn ({claimOrders.length})
+                    {isEn
+                      ? `Copy All Order IDs (${claimOrders.length})`
+                      : `Copy toàn bộ mã đơn (${claimOrders.length})`}
                   </>
                 )}
               </button>
@@ -1132,15 +1230,20 @@ export function RedFlagsTab({
                     claimOrders,
                     platform,
                     ticketStatusByOrderId,
-                    claimWindowDays
+                    claimWindowDays,
+                    locale
                   ).finally(() => setExportingClaim(false));
                 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
                 {exportingClaim
-                  ? "Đang xuất..."
-                  : "Tải Excel khiếu nại (.xlsx)"}
+                  ? isEn
+                    ? "Exporting..."
+                    : "Đang xuất..."
+                  : isEn
+                    ? "Download Claim Excel (.xlsx)"
+                    : "Tải Excel khiếu nại (.xlsx)"}
               </button>
 
               <button
@@ -1157,12 +1260,12 @@ export function RedFlagsTab({
                 {copied ? (
                   <>
                     <Check className="h-4 w-4 text-emerald-400" />
-                    Đã Copy nội dung Ticket!
+                    {isEn ? "Copied Ticket Text!" : "Đã Copy nội dung Ticket!"}
                   </>
                 ) : (
                   <>
                     <Copy className="h-4 w-4" />
-                    Copy mẫu Ticket (1 chạm)
+                    {isEn ? "Copy Claim Ticket (1-Tap)" : "Copy mẫu Ticket (1 chạm)"}
                   </>
                 )}
               </button>
@@ -1171,7 +1274,7 @@ export function RedFlagsTab({
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="mb-2 break-words text-xs font-bold text-slate-900">
-              Tiêu đề: {ticket.title}
+              {isEn ? "Subject:" : "Tiêu đề:"} {ticket.title}
             </div>
             <pre className="max-h-60 overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-700">
               {ticket.body}

@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/types";
 import type { ShopRecord } from "@/lib/db/types";
 import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
 
@@ -155,10 +156,15 @@ export function mergeNormalizedOrderBatches(
  */
 export function buildMergedSessionFileName(
   fileNames: readonly string[],
-  platform: Platform
+  platform: Platform,
+  locale: Locale = "vi"
 ): string {
   const platformTag = platform === "shopee" ? "Shopee" : "TikTok";
-  if (fileNames.length === 0) return `Gop_file_${platformTag}.xlsx`;
+  if (fileNames.length === 0) {
+    return locale === "en"
+      ? `Merged_${platformTag}.xlsx`
+      : `Gop_file_${platformTag}.xlsx`;
+  }
   if (fileNames.length === 1) return fileNames[0];
 
   const firstBase = fileNames[0]
@@ -166,7 +172,9 @@ export function buildMergedSessionFileName(
     .slice(0, 32)
     .trim();
   const extraCount = fileNames.length - 1;
-  return `Gộp ${fileNames.length} file ${platformTag} (${firstBase} +${extraCount})`;
+  return locale === "en"
+    ? `Merged ${fileNames.length} ${platformTag} files (${firstBase} +${extraCount})`
+    : `Gộp ${fileNames.length} file ${platformTag} (${firstBase} +${extraCount})`;
 }
 
 /**

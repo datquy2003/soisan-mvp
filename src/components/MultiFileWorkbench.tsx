@@ -40,6 +40,8 @@ import type { NormalizedOrder, Platform } from "@/lib/reconcile/types";
 import type { MultiFileGuardState } from "@/lib/navigation/unsaved-guard";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
+import { useLocale } from "@/components/LocaleProvider";
+import { formatNumber } from "@/lib/i18n/format";
 
 export type MultiFileMode = "merge" | "batch";
 
@@ -117,6 +119,8 @@ export function MultiFileWorkbench({
   onOpenSingleFile,
   onGuardStateChange,
 }: MultiFileWorkbenchProps) {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
   const canUseBatch = limits.maxBatchFiles > 1;
   // Smart default: if user already picked 1 shop -> Merge; if user has >=2 shops & didn't pick 1 shop -> Batch
   const [mode, setMode] = useState<MultiFileMode>(() =>
@@ -278,7 +282,8 @@ export function MultiFileWorkbench({
           const info = await inspectBatchFile(
             target.file,
             shopsRef.current,
-            initialPlatform
+            initialPlatform,
+            locale
           );
           if (activeInspectRunRef.current !== runToken) return;
 
@@ -331,7 +336,9 @@ export function MultiFileWorkbench({
       filterSupportedSpreadsheetFiles(incoming);
     if (unsupportedNames.length > 0) {
       setExtraNotice(
-        `Đã bỏ qua ${unsupportedNames.length} file không hỗ trợ (chỉ nhận .xlsx, .xls, .csv): ${unsupportedNames.slice(0, 3).join(", ")}`
+        isEn
+          ? `Skipped ${unsupportedNames.length} unsupported file(s) (only .xlsx, .xls, .csv are supported): ${unsupportedNames.slice(0, 3).join(", ")}`
+          : `Đã bỏ qua ${unsupportedNames.length} file không hỗ trợ (chỉ nhận .xlsx, .xls, .csv): ${unsupportedNames.slice(0, 3).join(", ")}`
       );
     }
     if (supported.length === 0) return;
@@ -474,7 +481,9 @@ export function MultiFileWorkbench({
               platform === "shopee" ? "Shopee" : "TikTok Shop";
             skippedFiles.push({
               fileName: file.name,
-              reason: `File có cấu trúc của ${detectedLabel}, khác sàn ${targetLabel} đang chọn.`,
+              reason: isEn
+                ? `File matches ${detectedLabel} layout, which differs from the selected ${targetLabel} platform.`
+                : `File có cấu trúc của ${detectedLabel}, khác sàn ${targetLabel} đang chọn.`,
             });
             continue;
           }
@@ -487,7 +496,9 @@ export function MultiFileWorkbench({
           if (parsed.rawRows.length === 0) {
             skippedFiles.push({
               fileName: file.name,
-              reason: "File trống hoặc không có dòng dữ liệu đơn hàng.",
+              reason: isEn
+                ? "File is empty or has no order rows."
+                : "File trống hoặc không có dòng dữ liệu đơn hàng.",
             });
             continue;
           }
@@ -499,14 +510,19 @@ export function MultiFileWorkbench({
           );
 
           const missingCols: string[] = [];
-          if (!resolvedMapping.orderId) missingCols.push("Mã đơn hàng");
-          if (!resolvedMapping.gmv) missingCols.push("Doanh thu (GMV)");
-          if (!resolvedMapping.netPayout) missingCols.push("Tiền thực nhận");
+          if (!resolvedMapping.orderId)
+            missingCols.push(isEn ? "Order ID" : "Mã đơn hàng");
+          if (!resolvedMapping.gmv)
+            missingCols.push(isEn ? "Revenue (GMV)" : "Doanh thu (GMV)");
+          if (!resolvedMapping.netPayout)
+            missingCols.push(isEn ? "Net Payout" : "Tiền thực nhận");
 
           if (missingCols.length > 0) {
             skippedFiles.push({
               fileName: file.name,
-              reason: `Thiếu cột bắt buộc: ${missingCols.join(", ")}. Hãy soi lẻ file này để ghép cột thủ công.`,
+              reason: isEn
+                ? `Missing required columns: ${missingCols.join(", ")}. Audit this file individually to map columns manually.`
+                : `Thiếu cột bắt buộc: ${missingCols.join(", ")}. Hãy soi lẻ file này để ghép cột thủ công.`,
             });
             continue;
           }
@@ -520,7 +536,9 @@ export function MultiFileWorkbench({
           if (orders.length === 0) {
             skippedFiles.push({
               fileName: file.name,
-              reason: "Không trích xuất được đơn hàng hợp lệ nào từ file này.",
+              reason: isEn
+                ? "Could not extract any valid orders from this file."
+                : "Không trích xuất được đơn hàng hợp lệ nào từ file này.",
             });
             continue;
           }
@@ -538,14 +556,18 @@ export function MultiFileWorkbench({
             reason:
               err instanceof Error
                 ? err.message
-                : "Định dạng file Excel không hợp lệ.",
+                : isEn
+                  ? "Invalid Excel file format."
+                  : "Định dạng file Excel không hợp lệ.",
           });
         }
       }
 
       if (batches.length === 0) {
         setMergeError(
-          "Không có file hợp lệ nào để gộp. Vui lòng kiểm tra lại sàn đã chọn (Shopee / TikTok Shop) hoặc định dạng file bên dưới."
+          isEn
+            ? "No valid files to merge. Please verify the selected platform (Shopee / TikTok Shop) or file format below."
+            : "Không có file hợp lệ nào để gộp. Vui lòng kiểm tra lại sàn đã chọn (Shopee / TikTok Shop) hoặc định dạng file bên dưới."
         );
         setMergeFailedDetails(skippedFiles);
         return;
@@ -554,7 +576,11 @@ export function MultiFileWorkbench({
       if (runAbortRef.current) return;
 
       const merged = mergeNormalizedOrderBatches(batches);
-      const mergedName = buildMergedSessionFileName(mergedFileNames, platform);
+      const mergedName = buildMergedSessionFileName(
+        mergedFileNames,
+        platform,
+        locale
+      );
 
       if (runAbortRef.current) return;
 
@@ -575,7 +601,9 @@ export function MultiFileWorkbench({
         setMergeError(
           err instanceof Error
             ? err.message
-            : "Đã xảy ra lỗi trong quá trình gộp file Excel."
+            : isEn
+              ? "An error occurred while merging Excel files."
+              : "Đã xảy ra lỗi trong quá trình gộp file Excel."
         );
       }
     } finally {
@@ -619,6 +647,7 @@ export function MultiFileWorkbench({
           item: current,
           shops,
           guestRowLimit: null,
+          locale,
         });
         if (runAbortRef.current) break;
 
@@ -725,11 +754,14 @@ export function MultiFileWorkbench({
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
             <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
-              Xử lý nhiều file Excel cùng lúc ({files.length} file đã chọn)
+              {isEn
+                ? `Process Multiple Excel Files (${files.length} files selected)`
+                : `Xử lý nhiều file Excel cùng lúc (${files.length} file đã chọn)`}
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
-              Chọn chế độ phù hợp với bộ file của bạn: gộp nhiều tuần/tháng cho
-              1 shop, hoặc đối soát &amp; lưu hàng loạt cho nhiều gian hàng.
+              {isEn
+                ? "Choose how to process these files: merge multiple weeks/months for 1 shop, or batch-reconcile and save across multiple shops."
+                : "Chọn chế độ phù hợp với bộ file của bạn: gộp nhiều tuần/tháng cho 1 shop, hoặc đối soát & lưu hàng loạt cho nhiều gian hàng."}
             </p>
           </div>
 
@@ -740,7 +772,7 @@ export function MultiFileWorkbench({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Quay lại
+            {isEn ? "Back" : "Quay lại"}
           </button>
         </div>
 
@@ -748,7 +780,7 @@ export function MultiFileWorkbench({
         <div
           className="mt-4 grid gap-2.5 sm:grid-cols-2"
           role="tablist"
-          aria-label="Chọn chế độ xử lý nhiều file"
+          aria-label={isEn ? "Choose multi-file processing mode" : "Chọn chế độ xử lý nhiều file"}
         >
           <button
             type="button"
@@ -774,7 +806,7 @@ export function MultiFileWorkbench({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-extrabold">
-                  Gộp thành 1 kỳ (Cùng 1 shop)
+                  {isEn ? "Merge into 1 Period (Same Shop)" : "Gộp thành 1 kỳ (Cùng 1 shop)"}
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -783,7 +815,7 @@ export function MultiFileWorkbench({
                       : "bg-slate-100 text-slate-600"
                   }`}
                 >
-                  Tối đa {limits.maxMergeFiles} file
+                  {isEn ? `Up to ${limits.maxMergeFiles} files` : `Tối đa ${limits.maxMergeFiles} file`}
                 </span>
               </div>
               <p
@@ -791,8 +823,9 @@ export function MultiFileWorkbench({
                   mode === "merge" ? "text-slate-300" : "text-slate-500"
                 }`}
               >
-                Gộp nhiều file tuần / tháng cùng sàn thành 1 báo cáo tổng, tự
-                lọc trùng mã đơn nếu ngày bị gối nhau.
+                {isEn
+                  ? "Combine multiple weekly/monthly files from the same platform into 1 combined report and auto-deduplicate overlapping order IDs."
+                  : "Gộp nhiều file tuần / tháng cùng sàn thành 1 báo cáo tổng, tự lọc trùng mã đơn nếu ngày bị gối nhau."}
               </p>
             </div>
           </button>
@@ -821,7 +854,7 @@ export function MultiFileWorkbench({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-extrabold">
-                  Chạy hàng loạt nhiều shop (Batch)
+                  {isEn ? "Multi-Shop Batch Run" : "Chạy hàng loạt nhiều shop (Batch)"}
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -830,7 +863,7 @@ export function MultiFileWorkbench({
                       : "bg-slate-100 text-slate-600"
                   }`}
                 >
-                  Tối đa {limits.maxBatchFiles} file
+                  {isEn ? `Up to ${limits.maxBatchFiles} files` : `Tối đa ${limits.maxBatchFiles} file`}
                 </span>
               </div>
               <p
@@ -838,8 +871,9 @@ export function MultiFileWorkbench({
                   mode === "batch" ? "text-slate-300" : "text-slate-500"
                 }`}
               >
-                Tự nhận diện Shopee/TikTok, tự gợi ý shop theo tên file, áp giá
-                vốn SKU từng shop &amp; lưu hàng loạt lên Lịch sử.
+                {isEn
+                  ? "Auto-detect Shopee/TikTok, match shops by filename, apply per-shop SKU COGS, and save all sessions to History."
+                  : "Tự nhận diện Shopee/TikTok, tự gợi ý shop theo tên file, áp giá vốn SKU từng shop & lưu hàng loạt lên Lịch sử."}
               </p>
             </div>
           </button>
@@ -853,7 +887,7 @@ export function MultiFileWorkbench({
               type="button"
               onClick={() => setExtraNotice(null)}
               className="rounded p-0.5 text-amber-700 hover:bg-amber-100"
-              aria-label="Đóng thông báo"
+              aria-label={isEn ? "Dismiss notice" : "Đóng thông báo"}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -882,7 +916,7 @@ export function MultiFileWorkbench({
               <div>
                 <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
                   <Store className="h-3.5 w-3.5 text-slate-500" />
-                  Gian hàng đích (tự nạp giá vốn SKU)
+                  {isEn ? "Target Shop (auto-loads SKU COGS)" : "Gian hàng đích (tự nạp giá vốn SKU)"}
                 </label>
                 <ShopSelectorDropdown
                   shops={shops}
@@ -893,15 +927,15 @@ export function MultiFileWorkbench({
                     const found = shops.find((s) => s.id === nextId);
                     if (found) setPlatform(found.platform);
                   }}
-                  emptyLabel="Dùng chung (Chưa gắn gian hàng)"
-                  ariaLabel="Gian hàng đích khi gộp file"
+                  emptyLabel={isEn ? "Shared (No shop assigned)" : "Dùng chung (Chưa gắn gian hàng)"}
+                  ariaLabel={isEn ? "Target shop for merging files" : "Gian hàng đích khi gộp file"}
                   fullWidth
                 />
               </div>
 
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  Sàn của bộ file cần gộp
+                  {isEn ? "Platform for Merged Files" : "Sàn của bộ file cần gộp"}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -936,12 +970,25 @@ export function MultiFileWorkbench({
               <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <span>
-                  Chế độ gộp cùng 1 shop hỗ trợ tối đa{" "}
-                  <strong>{limits.maxMergeFiles} file/lượt</strong> (đủ 12
-                  tháng/năm). Bạn đang chọn <strong>{files.length} file</strong>{" "}
-                  — hãy bỏ bớt <strong>{mergeLimitCheck.excessCount} file</strong>{" "}
-                  hoặc hệ thống sẽ gộp{" "}
-                  <strong>{limits.maxMergeFiles} file đầu tiên</strong>.
+                  {isEn ? (
+                    <>
+                      Single-shop merge supports up to{" "}
+                      <strong>{limits.maxMergeFiles} files/run</strong> (full 12
+                      months/year). You selected <strong>{files.length} files</strong>{" "}
+                      — remove <strong>{mergeLimitCheck.excessCount} file(s)</strong>{" "}
+                      or we will merge the{" "}
+                      <strong>first {limits.maxMergeFiles} files</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Chế độ gộp cùng 1 shop hỗ trợ tối đa{" "}
+                      <strong>{limits.maxMergeFiles} file/lượt</strong> (đủ 12
+                      tháng/năm). Bạn đang chọn <strong>{files.length} file</strong>{" "}
+                      — hãy bỏ bớt <strong>{mergeLimitCheck.excessCount} file</strong>{" "}
+                      hoặc hệ thống sẽ gộp{" "}
+                      <strong>{limits.maxMergeFiles} file đầu tiên</strong>.
+                    </>
+                  )}
                 </span>
               </div>
             )}
@@ -949,8 +996,9 @@ export function MultiFileWorkbench({
             <div className="mt-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800">
-                  Danh sách file chờ gộp ({mergeLimitCheck.allowedCount} /{" "}
-                  {limits.maxMergeFiles} file sẽ được xử lý)
+                  {isEn
+                    ? `Files to merge (${mergeLimitCheck.allowedCount} / ${limits.maxMergeFiles} will be processed)`
+                    : `Danh sách file chờ gộp (${mergeLimitCheck.allowedCount} / ${limits.maxMergeFiles} file sẽ được xử lý)`}
                 </span>
                 <button
                   type="button"
@@ -959,7 +1007,7 @@ export function MultiFileWorkbench({
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Thêm file Excel
+                  {isEn ? "Add Excel files" : "Thêm file Excel"}
                 </button>
               </div>
 
@@ -988,7 +1036,9 @@ export function MultiFileWorkbench({
                           <p className="text-[11px] text-slate-500">
                             {formatFileSize(file.size)}
                             {isBeyondCap
-                              ? ` • Vượt giới hạn ${limits.maxMergeFiles} file (sẽ bỏ qua)`
+                              ? isEn
+                                ? ` • Over ${limits.maxMergeFiles}-file limit (will be skipped)`
+                                : ` • Vượt giới hạn ${limits.maxMergeFiles} file (sẽ bỏ qua)`
                               : ""}
                           </p>
                         </div>
@@ -997,8 +1047,8 @@ export function MultiFileWorkbench({
                         type="button"
                         disabled={processing}
                         onClick={() => handleRemoveFileAt(idx)}
-                        title="Bỏ file này"
-                        aria-label={`Bỏ file ${file.name}`}
+                        title={isEn ? "Remove this file" : "Bỏ file này"}
+                        aria-label={isEn ? `Remove file ${file.name}` : `Bỏ file ${file.name}`}
                         className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1032,20 +1082,34 @@ export function MultiFileWorkbench({
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                   <span>
-                    Gói hiện tại hỗ trợ chạy hàng loạt tối đa{" "}
-                    <strong>{limits.maxBatchFiles} file/lượt</strong>. Bạn đang
-                    chọn <strong>{batchItems.length} file</strong> — hệ thống sẽ
-                    xử lý{" "}
-                    <strong>{limits.maxBatchFiles} file đầu tiên</strong> (hoặc
-                    bỏ bớt {batchLimitCheck.excessCount} file thừa).
+                    {isEn ? (
+                      <>
+                        Your current plan supports batch runs up to{" "}
+                        <strong>{limits.maxBatchFiles} files/run</strong>. You
+                        selected <strong>{batchItems.length} files</strong> — we
+                        will process the{" "}
+                        <strong>first {limits.maxBatchFiles} files</strong> (or
+                        remove {batchLimitCheck.excessCount} extra file(s)).
+                      </>
+                    ) : (
+                      <>
+                        Gói hiện tại hỗ trợ chạy hàng loạt tối đa{" "}
+                        <strong>{limits.maxBatchFiles} file/lượt</strong>. Bạn đang
+                        chọn <strong>{batchItems.length} file</strong> — hệ thống sẽ
+                        xử lý{" "}
+                        <strong>{limits.maxBatchFiles} file đầu tiên</strong> (hoặc
+                        bỏ bớt {batchLimitCheck.excessCount} file thừa).
+                      </>
+                    )}
                   </span>
                 </div>
                 {isProTier && (
                   <Link
                     href="/pricing"
+                    prefetch={false}
                     className="shrink-0 rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
                   >
-                    Nâng cấp Agency (15 file/lượt) →
+                    {isEn ? "Upgrade to Agency (15 files/run) →" : "Nâng cấp Agency (15 file/lượt) →"}
                   </Link>
                 )}
               </div>
@@ -1055,14 +1119,16 @@ export function MultiFileWorkbench({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold text-slate-800">
-                    Hàng đợi đối soát ({batchLimitCheck.allowedCount} /{" "}
-                    {limits.maxBatchFiles} file)
+                    {isEn
+                      ? `Reconciliation Queue (${batchLimitCheck.allowedCount} / ${limits.maxBatchFiles} files)`
+                      : `Hàng đợi đối soát (${batchLimitCheck.allowedCount} / ${limits.maxBatchFiles} file)`}
                   </span>
                   {inspectingBatch && inspectProgress && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
                       <Loader2 className="h-3 w-3 animate-spin" />
-                      Đang tự nhận sàn &amp; gợi ý shop (
-                      {inspectProgress.current}/{inspectProgress.total})...
+                      {isEn
+                        ? `Detecting platform & matching shops (${inspectProgress.current}/${inspectProgress.total})...`
+                        : `Đang tự nhận sàn & gợi ý shop (${inspectProgress.current}/${inspectProgress.total})...`}
                     </span>
                   )}
                 </div>
@@ -1074,7 +1140,7 @@ export function MultiFileWorkbench({
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Thêm file Excel
+                  {isEn ? "Add Excel files" : "Thêm file Excel"}
                 </button>
               </div>
 
@@ -1115,7 +1181,9 @@ export function MultiFileWorkbench({
                             <span className="text-[10px] text-slate-400">
                               ({formatFileSize(item.file.size)}
                               {item.rowCount !== null
-                                ? ` • ${item.rowCount} dòng`
+                                ? isEn
+                                  ? ` • ${formatNumber(item.rowCount, locale)} rows`
+                                  : ` • ${formatNumber(item.rowCount, locale)} dòng`
                                 : ""}
                               )
                             </span>
@@ -1125,10 +1193,12 @@ export function MultiFileWorkbench({
                             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
                               <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                Đã lưu ({item.summary.totalOrders} đơn)
+                                {isEn
+                                  ? `Saved (${formatNumber(item.summary.totalOrders, locale)} orders)`
+                                  : `Đã lưu (${formatNumber(item.summary.totalOrders, locale)} đơn)`}
                               </span>
                               <span className="text-slate-600 tabular-nums">
-                                Lãi ròng:{" "}
+                                {isEn ? "Net profit:" : "Lãi ròng:"}{" "}
                                 <strong
                                   className={
                                     item.summary.totalNetProfit < 0
@@ -1136,13 +1206,14 @@ export function MultiFileWorkbench({
                                       : "text-emerald-700"
                                   }
                                 >
-                                  {formatVnd(item.summary.totalNetProfit)}
+                                  {formatVnd(item.summary.totalNetProfit, locale)}
                                 </strong>
                               </span>
                               {item.summary.flaggedOrdersCount > 0 && (
                                 <span className="font-semibold text-rose-600">
-                                  {item.summary.flaggedOrdersCount} cờ đỏ (
-                                  {formatVnd(item.summary.potentialLeakAmount)})
+                                  {isEn
+                                    ? `${item.summary.flaggedOrdersCount} red flags (${formatVnd(item.summary.potentialLeakAmount, locale)})`
+                                    : `${item.summary.flaggedOrdersCount} cờ đỏ (${formatVnd(item.summary.potentialLeakAmount, locale)})`}
                                 </span>
                               )}
                               {item.savedSessionId &&
@@ -1153,15 +1224,16 @@ export function MultiFileWorkbench({
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline hover:text-indigo-700"
                                   >
-                                    Mở báo cáo (tab mới)
+                                    {isEn ? "Open report (new tab)" : "Mở báo cáo (tab mới)"}
                                     <ArrowRight className="h-3 w-3" />
                                   </a>
                                 ) : (
                                   <Link
                                     href={`/audit/${item.savedSessionId}`}
+                                    prefetch={false}
                                     className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline hover:text-indigo-700"
                                   >
-                                    Mở báo cáo
+                                    {isEn ? "Open report" : "Mở báo cáo"}
                                     <ArrowRight className="h-3 w-3" />
                                   </Link>
                                 ))}
@@ -1169,12 +1241,14 @@ export function MultiFileWorkbench({
                           ) : item.status === "processing" ? (
                             <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
                               <Loader2 className="h-3 w-3 animate-spin" />
-                              Đang đối soát &amp; lưu lên lịch sử...
+                              {isEn
+                                ? "Reconciling & saving to History..."
+                                : "Đang đối soát & lưu lên lịch sử..."}
                             </p>
                           ) : item.status === "error" && item.error ? (
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-rose-700">
                               <span className="font-semibold">
-                                Lỗi: {item.error}
+                                {isEn ? "Error:" : "Lỗi:"} {item.error}
                               </span>
                               {onOpenSingleFile && !processing && (
                                 <button
@@ -1188,28 +1262,33 @@ export function MultiFileWorkbench({
                                   }
                                   className="rounded-md border border-rose-300 bg-white px-2 py-0.5 text-[10px] font-bold text-rose-800 hover:bg-rose-100"
                                 >
-                                  Soi lẻ để sửa cột →
+                                  {isEn ? "Audit singly to map columns →" : "Soi lẻ để sửa cột →"}
                                 </button>
                               )}
                             </div>
                           ) : isBeyondCap ? (
                             <p className="mt-1 text-[11px] text-slate-500">
-                              Vượt giới hạn {limits.maxBatchFiles} file/lượt
-                              (sẽ bỏ qua)
+                              {isEn
+                                ? `Over ${limits.maxBatchFiles} files/run limit (will be skipped)`
+                                : `Vượt giới hạn ${limits.maxBatchFiles} file/lượt (sẽ bỏ qua)`}
                             </p>
                           ) : (
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                               {item.autoMatchedShop && matchedShopObj ? (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                                   <Sparkles className="h-2.5 w-2.5" />
-                                  Tự gợi ý khớp tên shop
+                                  {isEn ? "Auto-matched shop by filename" : "Tự gợi ý khớp tên shop"}
                                 </span>
                               ) : (
                                 <span>
-                                  Sẵn sàng •{" "}
+                                  {isEn ? "Ready •" : "Sẵn sàng •"}{" "}
                                   {matchedShopObj
-                                    ? `Nạp giá vốn của ${matchedShopObj.name}`
-                                    : "Chưa gắn gian hàng"}
+                                    ? isEn
+                                      ? `Loads COGS from ${matchedShopObj.name}`
+                                      : `Nạp giá vốn của ${matchedShopObj.name}`
+                                    : isEn
+                                      ? "No shop assigned"
+                                      : "Chưa gắn gian hàng"}
                                 </span>
                               )}
                             </div>
@@ -1256,10 +1335,16 @@ export function MultiFileWorkbench({
                           onChange={(e) =>
                             handleUpdateBatchShop(item.id, e.target.value)
                           }
-                          aria-label={`Chọn gian hàng cho ${item.file.name}`}
+                          aria-label={
+                            isEn
+                              ? `Choose shop for ${item.file.name}`
+                              : `Chọn gian hàng cho ${item.file.name}`
+                          }
                           className="max-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:opacity-70"
                         >
-                          <option value="">Chưa gắn gian hàng</option>
+                          <option value="">
+                            {isEn ? "No shop assigned" : "Chưa gắn gian hàng"}
+                          </option>
                           {shops.map((s) => (
                             <option key={s.id} value={s.id}>
                               [{s.platform === "shopee" ? "SP" : "TT"}] {s.name}
@@ -1272,8 +1357,8 @@ export function MultiFileWorkbench({
                             type="button"
                             disabled={processing}
                             onClick={() => handleRemoveBatchItem(item.id)}
-                            title="Bỏ file này"
-                            aria-label={`Bỏ file ${item.file.name}`}
+                            title={isEn ? "Remove this file" : "Bỏ file này"}
+                            aria-label={isEn ? `Remove file ${item.file.name}` : `Bỏ file ${item.file.name}`}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1290,27 +1375,25 @@ export function MultiFileWorkbench({
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
                   <div>
                     <p className="font-extrabold text-emerald-900">
-                      Đã đối soát &amp; lưu thành công {batchStats.saved} /{" "}
-                      {batchStats.eligibleCount} file (
-                      {batchStats.totalOrders.toLocaleString("vi-VN")} đơn)
-                      {batchStats.failed > 0
-                        ? ` • ${batchStats.failed} file cần kiểm tra lại`
-                        : ""}
+                      {isEn
+                        ? `Reconciled & saved ${batchStats.saved} / ${batchStats.eligibleCount} files (${formatNumber(batchStats.totalOrders, locale)} orders)${batchStats.failed > 0 ? ` • ${batchStats.failed} file(s) need review` : ""}`
+                        : `Đã đối soát & lưu thành công ${batchStats.saved} / ${batchStats.eligibleCount} file (${formatNumber(batchStats.totalOrders, locale)} đơn)${batchStats.failed > 0 ? ` • ${batchStats.failed} file cần kiểm tra lại` : ""}`}
                     </p>
                     <p className="mt-0.5 text-[11px] text-emerald-800 tabular-nums">
-                      Tổng lãi ròng:{" "}
-                      <strong>{formatVnd(batchStats.totalProfit)}</strong> •
-                      Tổng thất thoát/cờ đỏ phát hiện:{" "}
+                      {isEn ? "Total net profit:" : "Tổng lãi ròng:"}{" "}
+                      <strong>{formatVnd(batchStats.totalProfit, locale)}</strong> •{" "}
+                      {isEn ? "Detected red flags / loss:" : "Tổng thất thoát/cờ đỏ phát hiện:"}{" "}
                       <strong className="text-rose-700">
-                        {formatVnd(batchStats.totalLeak)}
+                        {formatVnd(batchStats.totalLeak, locale)}
                       </strong>
                     </p>
                   </div>
                   <Link
                     href="/dashboard"
+                    prefetch={false}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800"
                   >
-                    Xem Lịch sử &amp; Xuất Excel Gộp
+                    {isEn ? "View History & Consolidated Export" : "Xem Lịch sử & Xuất Excel Gộp"}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
@@ -1327,8 +1410,12 @@ export function MultiFileWorkbench({
               <span className="inline-flex items-center gap-2 truncate">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-900" />
                 {mode === "merge"
-                  ? `Đang đọc & gộp file ${progress.current} / ${progress.total}:`
-                  : `Đang đối soát & lưu file ${progress.current} / ${progress.total}:`}{" "}
+                  ? isEn
+                    ? `Reading & merging file ${progress.current} / ${progress.total}:`
+                    : `Đang đọc & gộp file ${progress.current} / ${progress.total}:`
+                  : isEn
+                    ? `Reconciling & saving file ${progress.current} / ${progress.total}:`
+                    : `Đang đối soát & lưu file ${progress.current} / ${progress.total}:`}{" "}
                 <span className="truncate font-semibold text-slate-600">
                   {progress.fileName}
                 </span>
@@ -1353,8 +1440,9 @@ export function MultiFileWorkbench({
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
             <span>
-              Xử lý tuần tự từng file trên trình duyệt — giữ RAM nhẹ, không tải
-              file Excel gốc lên server.
+              {isEn
+                ? "Processed sequentially inside your browser — lightweight RAM usage, raw Excel files are never uploaded."
+                : "Xử lý tuần tự từng file trên trình duyệt — giữ RAM nhẹ, không tải file Excel gốc lên server."}
             </span>
           </div>
 
@@ -1365,7 +1453,13 @@ export function MultiFileWorkbench({
               onClick={onCancel}
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              {hasSavedAnyBatch && mode === "batch" ? "Soi lượt mới" : "Hủy"}
+              {hasSavedAnyBatch && mode === "batch"
+                ? isEn
+                  ? "New Audit"
+                  : "Soi lượt mới"
+                : isEn
+                  ? "Cancel"
+                  : "Hủy"}
             </button>
 
             {mode === "merge" ? (
@@ -1378,12 +1472,14 @@ export function MultiFileWorkbench({
                 {processing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Đang gộp file...
+                    {isEn ? "Merging files..." : "Đang gộp file..."}
                   </>
                 ) : (
                   <>
                     <Layers className="h-4 w-4" />
-                    Gộp &amp; Soi ngay ({mergeLimitCheck.allowedCount} file)
+                    {isEn
+                      ? `Merge & Audit (${mergeLimitCheck.allowedCount} files)`
+                      : `Gộp & Soi ngay (${mergeLimitCheck.allowedCount} file)`}
                   </>
                 )}
               </button>
@@ -1397,26 +1493,31 @@ export function MultiFileWorkbench({
                 {processing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Đang xử lý hàng loạt...
+                    {isEn ? "Running batch..." : "Đang xử lý hàng loạt..."}
                   </>
                 ) : batchStats.saved > 0 ? (
                   <>
                     <RefreshCw className="h-4 w-4" />
-                    Chạy lại {batchStats.runnableCount} file chưa lưu
+                    {isEn
+                      ? `Retry ${batchStats.runnableCount} unsaved file(s)`
+                      : `Chạy lại ${batchStats.runnableCount} file chưa lưu`}
                   </>
                 ) : (
                   <>
                     <FolderKanban className="h-4 w-4" />
-                    Chạy &amp; Lưu hàng loạt ({batchStats.runnableCount} file)
+                    {isEn
+                      ? `Run & Save Batch (${batchStats.runnableCount} files)`
+                      : `Chạy & Lưu hàng loạt (${batchStats.runnableCount} file)`}
                   </>
                 )}
               </button>
             ) : (
               <Link
                 href="/dashboard"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800"
               >
-                Đi tới Lịch sử đối soát
+                {isEn ? "Go to Audit History" : "Đi tới Lịch sử đối soát"}
                 <ArrowRight className="h-4 w-4" />
               </Link>
             )}

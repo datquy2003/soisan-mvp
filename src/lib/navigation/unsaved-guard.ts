@@ -1,3 +1,5 @@
+import type { Locale } from "@/lib/i18n/types";
+
 export const UNSAVED_HISTORY_GUARD_KEY = "__soisanUnsavedGuard";
 
 export type PendingLeaveAction =
@@ -69,29 +71,49 @@ export interface AnchorClickContext {
 const NON_INTERCEPTED_SCHEMES = ["#", "mailto:", "tel:", "javascript:", "blob:", "data:"];
 
 /**
- * Returns a human-readable Vietnamese label for an internal route href
+ * Returns a human-readable localized label for an internal route href
  * so the unsaved-session confirmation popup clearly names the destination.
  */
-export function getRouteDisplayName(href: string): string {
+export function getRouteDisplayName(
+  href: string,
+  locale: Locale = "vi"
+): string {
+  const isEn = locale === "en";
   const trimmed = href.trim();
-  if (!trimmed || trimmed === "/") return "trang soi file";
+  if (!trimmed || trimmed === "/") return isEn ? "Audit Home" : "trang soi file";
 
   const [pathPart, queryPart = ""] = trimmed.split("#")[0].split("?");
   const normalizedPath = pathPart.replace(/\/+$/, "") || "/";
 
-  if (normalizedPath === "/") return "trang soi file";
-  if (normalizedPath === "/dashboard") return "Lịch sử & Shop";
-  if (normalizedPath === "/pricing") return "Gói Pro";
-  if (normalizedPath === "/guide") return "Hướng dẫn";
-  if (normalizedPath === "/privacy") return "Chính sách bảo mật";
-  if (normalizedPath === "/login") return "Đăng nhập";
+  if (normalizedPath === "/") return isEn ? "Audit Home" : "trang soi file";
+  if (normalizedPath === "/dashboard") {
+    return isEn ? "History & Shops" : "Lịch sử & Shop";
+  }
+  if (normalizedPath === "/pricing") return isEn ? "Pricing" : "Gói Pro";
+  if (normalizedPath === "/guide") return isEn ? "Guide" : "Hướng dẫn";
+  if (normalizedPath === "/privacy") {
+    return isEn ? "Privacy Policy" : "Chính sách bảo mật";
+  }
+  if (normalizedPath === "/login") return isEn ? "Sign In" : "Đăng nhập";
   if (normalizedPath === "/profile") {
-    return queryPart.includes("tab=password") ? "Đổi mật khẩu" : "Thông tin Shop";
+    return queryPart.includes("tab=password")
+      ? isEn
+        ? "Change Password"
+        : "Đổi mật khẩu"
+      : isEn
+        ? "Shop Profile"
+        : "Thông tin Shop";
   }
   if (normalizedPath === "/admin") {
-    return queryPart.includes("tab=reports") ? "Quản trị & Báo cáo" : "Quản trị";
+    return queryPart.includes("tab=reports")
+      ? isEn
+        ? "Admin & Reports"
+        : "Quản trị & Báo cáo"
+      : isEn
+        ? "Admin"
+        : "Quản trị";
   }
-  return "trang khác";
+  return isEn ? "another page" : "trang khác";
 }
 
 /**
