@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import {
+  formatDecimalVi,
   formatPercentVi,
   formatVndInput,
   parseVndInput,
@@ -363,7 +364,7 @@ export function SkuTab({
                 <p className="mt-0.5 text-xs text-slate-500">
                   {simSelectedSku
                     ? `${simSelectedSku.productName} — đã tự lấy % Phí + Thuế và Giá bán TB từ file vừa đối soát.`
-                    : `Tự động lấy tỷ lệ Phí + Thuế trung bình từ file này (${defaultShopFeePct}%). Bấm "Định giá" ở bất kỳ dòng SKU nào để nạp số liệu tức thì.`}
+                    : `Tự động lấy tỷ lệ Phí + Thuế trung bình từ file này (${formatDecimalVi(defaultShopFeePct, 1)}%). Bấm "Định giá" ở bất kỳ dòng SKU nào để nạp số liệu tức thì.`}
                 </p>
               </div>
             </div>
@@ -442,13 +443,13 @@ export function SkuTab({
               simSelectedSku.feeOnlyPct !== null &&
               simSelectedSku.taxOnlyPct !== null ? (
                 <span className="block text-[10px] font-medium text-slate-500 tabular-nums">
-                  Gồm Phí+Aff {simSelectedSku.feeOnlyPct}% + Thuế sàn{" "}
-                  {simSelectedSku.taxOnlyPct}%
+                  Gồm Phí+Aff {formatDecimalVi(simSelectedSku.feeOnlyPct, 1)}% + Thuế sàn{" "}
+                  {formatDecimalVi(simSelectedSku.taxOnlyPct, 1)}%
                 </span>
               ) : defaultShopFeeBreakdown ? (
                 <span className="block text-[10px] font-medium text-slate-500 tabular-nums">
-                  TB file: Phí+Aff {defaultShopFeeBreakdown.feeOnlyPct}% + Thuế{" "}
-                  {defaultShopFeeBreakdown.taxOnlyPct}%
+                  TB file: Phí+Aff {formatDecimalVi(defaultShopFeeBreakdown.feeOnlyPct, 1)}% + Thuế{" "}
+                  {formatDecimalVi(defaultShopFeeBreakdown.taxOnlyPct, 1)}%
                 </span>
               ) : null}
             </label>
@@ -541,12 +542,12 @@ export function SkuTab({
                   </div>
                   <div className="mt-1 text-[11px] text-amber-800">
                     Bán dưới mức này là lỗ • Chi phí biến đổi tổng{" "}
-                    <strong>{simResult.totalVariablePct}%</strong>
+                    <strong>{formatDecimalVi(simResult.totalVariablePct, 1)}%</strong>
                   </div>
                 </>
               ) : (
                 <div className="mt-2 font-bold text-rose-700">
-                  Không khả thi: Tổng % biến đổi ({simResult.totalVariablePct}%) ≥ 100% doanh thu!
+                  Không khả thi: Tổng % biến đổi ({formatDecimalVi(simResult.totalVariablePct, 1)}%) ≥ 100% doanh thu!
                 </div>
               )}
             </div>
@@ -591,7 +592,9 @@ export function SkuTab({
                   </div>
                   <div className="mt-1 text-[11px] text-slate-600">
                     Biên thực tế{" "}
-                    <strong>{simResult.currentNetMarginPct}%</strong>
+                    <strong>
+                      {formatDecimalVi(simResult.currentNetMarginPct ?? 0, 1)}%
+                    </strong>
                     {simResult.gapToBreakEven !== null &&
                     simResult.gapToBreakEven > 0 ? (
                       <span className="ml-1 font-bold text-rose-600">
@@ -762,7 +765,9 @@ export function SkuTab({
                   >
                     <div>{formatVnd(sku.totalNetProfit)}</div>
                     <div className="text-[10px] font-medium text-slate-400">
-                      Biên {formatPercentVi(sku.profitMargin, 1)}
+                      {sku.totalGmv > 0
+                        ? `Biên ${formatPercentVi(sku.profitMargin, 1)}`
+                        : "Không có GMV bán"}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-center">

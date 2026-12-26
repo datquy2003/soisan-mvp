@@ -162,6 +162,25 @@ export async function POST(request: Request) {
     now,
   });
 
+  // Never let a stale lower-tier pending invoice (e.g. Pro) overwrite or shorten an active higher tier (e.g. Agency)
+  if (PLANS[evalCurrent.effectiveTier].rank > PLANS[planCode].rank) {
+    await admin
+      .from("subscriptions")
+      .update({ status: "cancelled" })
+      .eq("id", sub.id)
+      .eq("status", "pending");
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Cannot activate lower-tier invoice while a higher-tier plan is active",
+        paymentRef,
+        currentTier: evalCurrent.effectiveTier,
+        incomingTier: planCode,
+      },
+      { status: 409 }
+    );
+  }
+
   const alreadyUsedPromo =
     Boolean(existingProfile?.has_used_first_month_promo) ||
     (pastSubsRes.count ?? 0) > 0;
@@ -330,15 +349,24 @@ export async function POST(request: Request) {
   }
 
   // AFTER profile upgrade succeeds: if upgrading to Agency, mark ALL prior active Pro subscriptions
-  // of this user as superseded ('expired') so no stacked Pro row remains active or reusable!
+  // as superseded ('expired') AND cancel any stale pending Pro invoices so they cannot interfere later!
   if (planCode === "agency") {
-    await admin
-      .from("subscriptions")
-      .update({ status: "expired" })
-      .eq("user_id", sub.user_id)
-      .eq("plan_code", "pro")
-      .eq("status", "active")
-      .neq("id", sub.id);
+    await Promise.all([
+      admin
+        .from("subscriptions")
+        .update({ status: "expired" })
+        .eq("user_id", sub.user_id)
+        .eq("plan_code", "pro")
+        .eq("status", "active")
+        .neq("id", sub.id),
+      admin
+        .from("subscriptions")
+        .update({ status: "cancelled" })
+        .eq("user_id", sub.user_id)
+        .eq("plan_code", "pro")
+        .eq("status", "pending")
+        .neq("id", sub.id),
+    ]);
   }
 
   return NextResponse.json({

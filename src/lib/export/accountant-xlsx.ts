@@ -48,7 +48,12 @@ export function buildAccountantWorkbook(
     ...(summary.totalPlatformSubsidy > 0
       ? [["1b. Sàn trợ giá / Hoàn bù từ sàn [14]", summary.totalPlatformSubsidy]]
       : []),
-    ["2. Mã giảm giá của Shop [13]", -summary.totalSellerVoucher],
+    summary.platform === "shopee"
+      ? ["2. Mã giảm giá của Shop [13]", -summary.totalSellerVoucher]
+      : [
+          "2. (Tham khảo) Mã giảm giá của Shop [13] — đã trừ sẵn trong GMV TikTok",
+          summary.totalSellerVoucher,
+        ],
     ...(summary.totalSellerCoinCashback > 0
       ? [["2b. Hoàn xu người bán tài trợ [11]", -summary.totalSellerCoinCashback]]
       : []),

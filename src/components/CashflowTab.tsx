@@ -267,6 +267,22 @@ export function CashflowTab({
       label: "Chênh lệch cước vận chuyển Shop chịu",
       value: summary.totalShippingLoss,
     },
+    ...(summary.totalSellerCoinCashback > 0
+      ? [
+          {
+            label: "Hoàn xu người bán tài trợ [11]",
+            value: summary.totalSellerCoinCashback,
+          },
+        ]
+      : []),
+    ...(summary.totalReturnFee > 0
+      ? [
+          {
+            label: "Phí hoàn hàng tách riêng [12]",
+            value: summary.totalReturnFee,
+          },
+        ]
+      : []),
     {
       label: "Thuế GTGT + TNCN sàn khấu trừ hộ",
       value: summary.totalTaxWithheld,
@@ -831,6 +847,22 @@ export function CashflowTab({
               );
             })}
 
+            {summary.totalPlatformSubsidy > 0 && (
+              <div className="flex items-center justify-between py-2.5 text-xs">
+                <span className="pr-2 font-semibold text-emerald-700">
+                  Sàn trợ giá / Hoàn bù từ sàn [14]
+                </span>
+                <div className="text-right tabular-nums">
+                  <div className="font-extrabold text-emerald-700">
+                    +{formatVnd(summary.totalPlatformSubsidy)}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Cộng thêm vào tiền về ví
+                  </div>
+                </div>
+              </div>
+            )}
+
             {summary.adjustmentCount > 0 && (
               <div className="flex items-center justify-between py-2.5 text-xs">
                 <span className="pr-2 font-semibold text-slate-800">
@@ -918,9 +950,9 @@ export function CashflowTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pagedAdjustments.map((adj) => (
+                  {pagedAdjustments.map((adj, idx) => (
                     <tr
-                      key={adj.orderId}
+                      key={`${adj.orderId}::${adj.skuCode}::${(adjPage - 1) * ADJ_PAGE_SIZE + idx}`}
                       onClick={() => onSelectOrder?.(adj)}
                       className={
                         onSelectOrder

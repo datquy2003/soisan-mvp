@@ -505,7 +505,8 @@ export function reconcileOrders(
   const skuSummaries: SkuSummary[] = Array.from(skuMap.values())
     .map((s) => {
       const profitMargin = s.totalGmv > 0 ? s.totalNetProfit / s.totalGmv : 0;
-      const missingCogs = s.cogsUnit === null;
+      // Only SKUs with completed units sold actually require COGS (returned/cancelled orders always have 0đ COGS)
+      const missingCogs = s.unitsSold > 0 && s.cogsUnit === null;
       return {
         ...s,
         profitMargin,

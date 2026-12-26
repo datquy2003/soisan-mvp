@@ -388,6 +388,24 @@ export function computeSubscriptionWindow(params: {
   const isCurrentlyActivePaid =
     (currentTier === "pro" || currentTier === "agency") && msRemaining > 0;
 
+  // Never shorten an active higher-tier plan (e.g. active Agency receiving a stale Pro invoice)
+  if (
+    isCurrentlyActivePaid &&
+    existingEnd &&
+    currentTier &&
+    PLANS[currentTier].rank > PLANS[incomingTier].rank
+  ) {
+    return {
+      startsAt:
+        existingStart && !Number.isNaN(existingStart.getTime())
+          ? existingStart
+          : now,
+      endsAt: existingEnd,
+      stackedRenewal: false,
+      bonusDaysAdded: 0,
+    };
+  }
+
   // Qualifies for +3 free days ONLY if renewing/upgrading within (0, 24h] pre-expiry window!
   const qualifiesForEarlyBonus =
     isCurrentlyActivePaid && msRemaining <= EXPIRY_WARNING_THRESHOLD_MS;

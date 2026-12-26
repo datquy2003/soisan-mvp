@@ -6,6 +6,7 @@ import {
   parseExcelWorkbook,
 } from "@/lib/parsers/common";
 import { reconcileOrders } from "@/lib/reconcile/engine";
+import { computeSubscriptionWindow } from "@/lib/payments/vietqr";
 import { analyzeUnsettledOrders } from "@/lib/reconcile/unsettled-checker";
 import {
   buildAccountantWorkbook,
@@ -331,5 +332,83 @@ describe("Financial Algorithm Accuracy Regression Suite", () => {
     );
     expect(sheet2[0]["Chi phí Ads"]).toBe(1_200_000);
     expect(sheet2[0]["Biên ròng (%)"]).toBe("26,5%");
+  });
+
+  it("never shortens an active Agency plan if a stale lower-tier Pro window is evaluated", () => {
+    const now = new Date("2026-12-26T10:00:00.000Z");
+    const agencyStart = "2026-12-01T10:00:00.000Z";
+    const agencyEnd = "2027-12-01T10:00:00.000Z";
+
+    const win = computeSubscriptionWindow({
+      now,
+      currentTier: "agency",
+      currentStartedAt: agencyStart,
+      currentExpiresAt: agencyEnd,
+      incomingTier: "pro",
+      billingMonths: 1,
+    });
+
+    expect(win.startsAt.toISOString()).toBe(agencyStart);
+    expect(win.endsAt.toISOString()).toBe(agencyEnd);
+    expect(win.stackedRenewal).toBe(false);
+    expect(win.bonusDaysAdded).toBe(0);
+  });
+
+  it("does not mark return-only SKUs (unitsSold=0) as missing COGS and flags them as losing money accurately", () => {
+    const orders: NormalizedOrder[] = [
+      {
+        orderId: "RET-ONLY-SKU-1",
+        skuCode: "SKU-ONLY-RETURN",
+        productName: "SP Chỉ Có Đơn Hoàn",
+        quantity: 1,
+        orderDate: "2026-12-01",
+        settlementDate: "2026-12-05",
+        orderStatus: "returned",
+        rawStatus: "Trả hàng/Hoàn tiền",
+        gmv: 250_000,
+        sellerVoucher: 0,
+        platformFeeFixed: 0,
+        platformFeePayment: 0,
+        platformFeeService: 0,
+        platformFeeInfra: 0,
+        affiliateFee: 0,
+        shippingDiff: -22_000,
+        taxWithheld: 0,
+        netPayout: -22_000,
+      },
+    ];
+
+    const res = reconcileOrders(orders, { platform: "shopee", skuCosts: {} });
+    expect(res.summary.missingCogsSkuCount).toBe(0);
+    expect(res.skuSummaries[0].missingCogs).toBe(false);
+    expect(res.skuSummaries[0].isLosingMoney).toBe(true);
+    expect(res.skuSummaries[0].totalGmv).toBe(0);
+    expect(res.skuSummaries[0].returnedGmv).toBe(250_000);
+    expect(res.skuSummaries[0].totalNetProfit).toBe(-22_000);
+  });
+
+  it("marks TikTok sellerVoucher as a reference row in Sheet 1 so accountants never double-deduct it from TikTok GMV", () => {
+    const ttBytes = generateTikTokSampleWorkbookBytes(true);
+    const ttPreview = parseExcelWorkbook(ttBytes, "tiktok.xlsx", "tiktok");
+    const ttOrders = extractNormalizedOrders(
+      ttPreview.rawRows,
+      ttPreview.suggestedMapping,
+      "tiktok"
+    );
+    const ttResult = reconcileOrders(ttOrders, {
+      platform: "tiktok",
+      skuCosts: SAMPLE_SKU_COSTS,
+    });
+    const wb = buildAccountantWorkbook(ttResult);
+    const sheet1 = XLSX.utils.sheet_to_json<unknown[]>(
+      wb.Sheets["Tong_Quan_Dong_Tien"],
+      { header: 1 }
+    );
+    const voucherRow = sheet1.find((r) =>
+      String(r[0] ?? "").includes("Mã giảm giá của Shop")
+    );
+    expect(voucherRow).toBeDefined();
+    expect(String(voucherRow![0])).toContain("đã trừ sẵn trong GMV TikTok");
+    expect(Number(voucherRow![1])).toBeGreaterThanOrEqual(0);
   });
 });
