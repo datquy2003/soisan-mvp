@@ -292,7 +292,10 @@ export function PricingPageClient({
   const currentRank = PLANS[currentTier].rank;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/pricing"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
       <main className="mx-auto min-h-[760px] max-w-6xl px-4 pt-9 sm:px-6">
         {/* Hero */}
@@ -502,21 +505,29 @@ export function PricingPageClient({
                   </span>
                 </div>
 
-                <ul className="mb-8 flex-1 space-y-2.5 text-xs text-slate-700">
+                <ul className="mb-8 flex-1 space-y-2.5 text-xs leading-relaxed text-slate-700">
                   {PLANS.free.features.map((feat) => {
                     const isHeroFeature = feat.includes("giam tiền quá 15 ngày");
+                    const isNewFeature = feat.includes("Đua hạn khiếu nại");
                     return (
                       <li key={feat} className="flex items-start gap-2">
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                         <span
                           className={
-                            isHeroFeature ? "font-extrabold text-slate-900" : ""
+                            isHeroFeature || isNewFeature
+                              ? "font-bold text-slate-900"
+                              : ""
                           }
                         >
                           {feat}
                           {isHeroFeature && (
                             <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
                               HOT
+                            </span>
+                          )}
+                          {isNewFeature && (
+                            <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                              MỚI
                             </span>
                           )}
                         </span>
@@ -670,18 +681,29 @@ export function PricingPageClient({
                       </div>
                     </div>
 
-                    <ul className="mb-8 flex-1 space-y-2.5 text-xs text-slate-700">
+                    <ul className="mb-8 flex-1 space-y-2.5 text-xs leading-relaxed text-slate-700">
                       {plan.features.map((feat) => {
                         const isHeroFeature = feat.includes(
                           "giam tiền quá 15 ngày"
                         );
+                        const isNewFeature = feat.includes("Đua hạn khiếu nại");
+                        const isExclusiveFeature =
+                          feat.startsWith("Độc quyền:");
                         return (
                           <li key={feat} className="flex items-start gap-2">
-                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                            <Check
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                isExclusiveFeature
+                                  ? "text-indigo-600"
+                                  : "text-emerald-600"
+                              }`}
+                            />
                             <span
                               className={
-                                isHeroFeature
-                                  ? "font-extrabold text-slate-900"
+                                isHeroFeature ||
+                                isNewFeature ||
+                                isExclusiveFeature
+                                  ? "font-bold text-slate-900"
                                   : ""
                               }
                             >
@@ -689,6 +711,11 @@ export function PricingPageClient({
                               {isHeroFeature && (
                                 <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
                                   HOT
+                                </span>
+                              )}
+                              {isNewFeature && (
+                                <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                                  MỚI
                                 </span>
                               )}
                             </span>

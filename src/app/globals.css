@@ -333,6 +333,13 @@ html.dark .text-orange-700,
 html.dark .text-orange-800 {
   color: #fdba74;
 }
+html.dark .hover\:bg-orange-100:hover,
+html.dark .hover\:bg-orange-100\/70:hover {
+  background-color: rgba(249, 115, 22, 0.26);
+}
+html.dark .hover\:border-orange-300:hover {
+  border-color: rgba(251, 146, 60, 0.55);
+}
 
 html.dark .bg-sky-50,
 html.dark .bg-sky-50\/60,

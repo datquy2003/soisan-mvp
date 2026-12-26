@@ -700,7 +700,11 @@ export function SkuTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pagedSkus.map((sku) => (
+              {(() => {
+                const hasReturnedOnPage = pagedSkus.some(
+                  (item) => item.returnedOrders > 0
+                );
+                return pagedSkus.map((sku) => (
                 <tr
                   key={sku.skuCode}
                   className={
@@ -717,13 +721,23 @@ export function SkuTab({
                       {sku.productName}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">
-                    <span className="font-semibold text-slate-900">
-                      {sku.unitsSold}
-                    </span>
-                    {sku.returnedOrders > 0 && (
-                      <span className="ml-1 text-rose-600">
-                        / {sku.returnedOrders} hoàn
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                    {hasReturnedOnPage ? (
+                      <div className="inline-grid grid-cols-[minmax(2ch,auto)_58px] items-baseline justify-end gap-1">
+                        <span className="text-right font-semibold text-slate-900">
+                          {sku.unitsSold}
+                        </span>
+                        {sku.returnedOrders > 0 ? (
+                          <span className="text-left text-rose-600">
+                            / {sku.returnedOrders} hoàn
+                          </span>
+                        ) : (
+                          <span aria-hidden="true" />
+                        )}
+                      </div>
+                    ) : (
+                      <span className="font-semibold text-slate-900">
+                        {sku.unitsSold}
                       </span>
                     )}
                   </td>
@@ -770,19 +784,19 @@ export function SkuTab({
                         : "Không có GMV bán"}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-center">
-                    <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                  <td className="whitespace-nowrap px-4 py-3 text-center">
+                    <div className="inline-grid grid-cols-[112px_84px] items-center gap-2">
                       {sku.missingCogs ? (
-                        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                        <span className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                           Thiếu giá vốn
                         </span>
                       ) : sku.isLosingMoney ? (
-                        <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-800">
+                        <span className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-full border border-rose-200 bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
                           ĐANG BÁN LỖ
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" />
+                        <span className="inline-flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3 shrink-0" />
                           Có lãi
                         </span>
                       )}
@@ -790,15 +804,16 @@ export function SkuTab({
                         type="button"
                         onClick={() => handleLoadSkuIntoCalc(sku)}
                         title="Tính giá hòa vốn & giá đề xuất cho SKU này"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
+                        className="inline-flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
                       >
-                        <Calculator className="h-3 w-3" />
+                        <Calculator className="h-3 w-3 shrink-0" />
                         Định giá
                       </button>
                     </div>
                   </td>
                 </tr>
-              ))}
+              ));
+              })()}
             </tbody>
           </table>
         </div>

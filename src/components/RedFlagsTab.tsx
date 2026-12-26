@@ -448,13 +448,29 @@ export function RedFlagsTab({
               />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    {deadlineSummary.activeDeadlineOrders.length > 0
-                      ? `Đua hạn khiếu nại (${claimWindowDays} ngày): Có ${deadlineSummary.activeDeadlineOrders.length} đơn cần gửi sớm`
-                      : `Hạn khiếu nại (${claimWindowDays} ngày): ${deadlineSummary.expiredOrders.length} đơn cờ đỏ đã quá mốc ${claimWindowDays} ngày`}
+                  <h3 className="text-sm font-extrabold text-slate-900 tabular-nums">
+                    {deadlineSummary.activeDeadlineOrders.length > 0 ? (
+                      <>
+                        Đua hạn khiếu nại (
+                        <span className="inline-block min-w-[2ch] text-center">
+                          {claimWindowDays}
+                        </span>{" "}
+                        ngày): Có {deadlineSummary.activeDeadlineOrders.length}{" "}
+                        đơn cần gửi sớm
+                      </>
+                    ) : (
+                      <>
+                        Hạn khiếu nại (
+                        <span className="inline-block min-w-[2ch] text-center">
+                          {claimWindowDays}
+                        </span>{" "}
+                        ngày): {deadlineSummary.expiredOrders.length} đơn cờ đỏ
+                        đã quá mốc {claimWindowDays} ngày
+                      </>
+                    )}
                   </h3>
                   {deadlineSummary.urgentOrders.length > 0 && (
-                    <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                    <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
                       Khẩn ≤2 ngày: {deadlineSummary.urgentOrders.length} đơn
                     </span>
                   )}
@@ -464,7 +480,7 @@ export function RedFlagsTab({
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                <p className="mt-1 text-xs leading-relaxed text-slate-700 tabular-nums">
                   {deadlineSummary.activeDeadlineOrders.length > 0 ? (
                     <>
                       Tính theo mốc <strong>Ngày quyết toán</strong> (tự ẩn đơn đã gửi Ticket / đã hoàn tiền).{" "}
@@ -474,7 +490,9 @@ export function RedFlagsTab({
                     </>
                   ) : (
                     <>
-                      Toàn bộ đơn có thể khiếu nại trong kỳ này đã qua mốc {claimWindowDays} ngày từ ngày quyết toán. Bạn có thể đổi sang mốc 14 ngày hoặc vẫn gửi Ticket kiểm tra với sàn.
+                      Toàn bộ đơn có thể khiếu nại trong kỳ này đã qua mốc{" "}
+                      {claimWindowDays} ngày từ ngày quyết toán. Bạn vẫn có thể
+                      đổi mốc đối chiếu hoặc gửi Ticket kiểm tra với sàn.
                     </>
                   )}
                 </p>
@@ -482,7 +500,7 @@ export function RedFlagsTab({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {/* 7-day / 14-day window toggle */}
+              {/* 7-day / 14-day window toggle (fixed equal widths prevent horizontal shift) */}
               <div
                 role="group"
                 aria-label="Chọn khung hạn khiếu nại"
@@ -492,8 +510,9 @@ export function RedFlagsTab({
                   <button
                     key={days}
                     type="button"
+                    aria-pressed={claimWindowDays === days}
                     onClick={() => setClaimWindowDays(days)}
-                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                    className={`min-h-[34px] w-[72px] whitespace-nowrap rounded-lg px-2 py-1 text-center text-xs font-bold tabular-nums transition-colors ${
                       claimWindowDays === days
                         ? "bg-slate-900 text-white"
                         : "text-slate-600 hover:text-slate-900"
@@ -650,33 +669,48 @@ export function RedFlagsTab({
       {visibleOrders.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto [contain:layout_style]">
-            <table className="w-full min-w-[820px] text-left text-xs">
+            <table
+              className={`w-full table-fixed text-left text-xs ${
+                hasTicketTracking ? "min-w-[1060px]" : "min-w-[920px]"
+              }`}
+            >
+              <colgroup>
+                <col className="w-[172px]" />
+                <col className="w-[148px]" />
+                <col className="w-[96px]" />
+                <col className="w-[96px]" />
+                <col className="w-[102px]" />
+                <col className="w-[98px]" />
+                <col className="w-[106px]" />
+                <col />
+                {hasTicketTracking && <col className="w-[146px]" />}
+              </colgroup>
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                 <tr>
-                  <th className="min-w-[130px] whitespace-nowrap px-4 py-3">
+                  <th className="whitespace-nowrap px-4 py-3">
                     Mã đơn / Ngày
                   </th>
-                  <th className="min-w-[140px] whitespace-nowrap px-4 py-3">
+                  <th className="whitespace-nowrap px-4 py-3">
                     SKU / Trạng thái
                   </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">GMV</th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                  <th className="whitespace-nowrap px-3 py-3 text-right">GMV</th>
+                  <th className="whitespace-nowrap px-3 py-3 text-right">
                     Phí + Aff
                   </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                  <th className="whitespace-nowrap px-3 py-3 text-right">
                     Thực nhận
                   </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                  <th className="whitespace-nowrap px-3 py-3 text-right">
                     Lãi ròng
                   </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">
+                  <th className="whitespace-nowrap px-3 py-3 text-right">
                     Ước tính lệch
                   </th>
-                  <th className="min-w-[220px] px-4 py-3">
+                  <th className="px-4 py-3">
                     Chi tiết Cờ Đỏ / Diễn giải
                   </th>
                   {hasTicketTracking && (
-                    <th className="min-w-[130px] whitespace-nowrap px-4 py-3">
+                    <th className="whitespace-nowrap px-4 py-3">
                       Tiến độ Ticket
                     </th>
                   )}
@@ -699,20 +733,23 @@ export function RedFlagsTab({
                           : "hover:bg-rose-50/30"
                       }
                     >
-                      <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-slate-900">
+                      <td className="px-4 py-3 font-mono font-semibold text-slate-900">
                         <div className="flex items-center gap-1.5">
-                          <span className="underline decoration-slate-300 underline-offset-2">
+                          <span
+                            title={order.orderId}
+                            className="truncate underline decoration-slate-300 underline-offset-2"
+                          >
                             {order.orderId}
                           </span>
                         </div>
-                        <div className="mt-0.5 font-sans text-[11px] font-normal text-slate-400">
+                        <div className="mt-0.5 font-sans text-[11px] font-normal text-slate-400 tabular-nums">
                           {order.settlementDate || order.orderDate || "N/A"}
                         </div>
                         {deadlineInfo && (
                           <div className="mt-1">
                             <span
                               title={`Hạn dự kiến (${deadlineInfo.windowDays} ngày từ ${deadlineInfo.anchorLabel}): ${formatIsoDateVi(deadlineInfo.deadlineDate)}`}
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-sans text-[11px] font-bold ${
+                              className={`inline-flex w-[136px] items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-sans text-[11px] font-bold tabular-nums ${
                                 deadlineInfo.tier === "urgent"
                                   ? "bg-rose-600 text-white"
                                   : deadlineInfo.tier === "soon"
@@ -726,29 +763,35 @@ export function RedFlagsTab({
                           </div>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <div className="font-semibold text-slate-800">
+                      <td className="px-4 py-3">
+                        <div
+                          title={order.skuCode}
+                          className="truncate font-semibold text-slate-800"
+                        >
                           {order.skuCode}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
+                        <div
+                          title={order.rawStatus}
+                          className="mt-0.5 truncate text-[11px] text-slate-500"
+                        >
                           {order.rawStatus}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700">
                         {formatVnd(order.gmv)}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-orange-700">
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-orange-700">
                         {formatVnd(order.totalFeesWithAffiliate)}
                       </td>
                       <td
-                        className={`px-4 py-3 text-right font-bold tabular-nums ${
+                        className={`whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums ${
                           order.netPayout < 0 ? "text-rose-600" : "text-slate-900"
                         }`}
                       >
                         {formatVnd(order.netPayout)}
                       </td>
                       <td
-                        className={`px-4 py-3 text-right font-bold tabular-nums ${
+                        className={`whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums ${
                           order.netProfit < 0
                             ? "text-rose-600"
                             : "text-emerald-700"
@@ -756,7 +799,7 @@ export function RedFlagsTab({
                       >
                         {formatVnd(order.netProfit)}
                       </td>
-                      <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-extrabold tabular-nums text-rose-700">
                         {order.estimatedLeakAmount > 0
                           ? formatVnd(order.estimatedLeakAmount)
                           : "-"}
