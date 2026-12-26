@@ -532,7 +532,10 @@ export function normalizeGuideQuery(text: string): string {
 
 function matchesNormalized(normQuery: string, ...fields: string[]): boolean {
   if (!normQuery) return true;
-  return fields.some((f) => normalizeGuideQuery(f).includes(normQuery));
+  const combined = fields.map((f) => normalizeGuideQuery(f)).join(" ");
+  if (combined.includes(normQuery)) return true;
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((tok) => combined.includes(tok));
 }
 
 export interface GuideSearchResults {

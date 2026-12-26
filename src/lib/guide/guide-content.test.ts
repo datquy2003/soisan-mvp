@@ -93,6 +93,11 @@ describe("Guide content structure, parity & accent-insensitive search", () => {
     expect(overdue.platforms.length).toBe(2);
     expect(overdue.reportTabs.some((t) => t.tabNumber === 3)).toBe(true);
 
+    // Multi-word token matching: "đua hạn 7 ngày" matches "Đua hạn khiếu nại 7 ngày" in both Tab 3 and FAQ
+    const claim7d = searchGuideContent("đua hạn 7 ngày");
+    expect(claim7d.reportTabs.some((t) => t.tabNumber === 3)).toBe(true);
+    expect(claim7d.faqs.some((f) => f.id === "faq-claim-window")).toBe(true);
+
     const notFound = searchGuideContent("tu-khoa-khong-ton-tai-xyz");
     expect(notFound.totalCount).toBe(0);
   });
