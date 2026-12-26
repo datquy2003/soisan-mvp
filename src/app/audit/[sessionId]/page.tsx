@@ -1,7 +1,6 @@
 "use client";
 
 import React, {
-  startTransition,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -418,7 +417,10 @@ export default function SavedAuditDetailPage() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/audit/[sessionId]"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
       <main className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
         {loading ? (
@@ -566,7 +568,7 @@ export default function SavedAuditDetailPage() {
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => startTransition(() => setActiveTab(tab.id))}
+                      onClick={() => setActiveTab(tab.id)}
                       className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
                         active
                           ? "border-slate-900 text-slate-900"

@@ -34,6 +34,7 @@ export function SiteFooter() {
         >
           <Link
             href="/pricing"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <Crown className="h-3.5 w-3.5" />
@@ -41,6 +42,7 @@ export function SiteFooter() {
           </Link>
           <Link
             href="/guide"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <BookOpen className="h-3.5 w-3.5" />
@@ -48,6 +50,7 @@ export function SiteFooter() {
           </Link>
           <Link
             href="/privacy"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <ShieldCheck className="h-3.5 w-3.5" />

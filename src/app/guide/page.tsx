@@ -98,7 +98,10 @@ export default function UserGuidePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/guide"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
 
       <main className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 sm:pt-8">

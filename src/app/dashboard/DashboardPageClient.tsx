@@ -694,7 +694,10 @@ export function DashboardPageClient({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/dashboard"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
       <main className="mx-auto min-h-[760px] max-w-7xl space-y-6 px-4 pt-7 sm:px-6">
         {/* Header Strip */}

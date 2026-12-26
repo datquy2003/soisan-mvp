@@ -326,7 +326,10 @@ export function AdminPageClient() {
   }, [filteredUsers, page]);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/admin"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
       <main className="mx-auto min-h-[720px] max-w-7xl space-y-6 px-4 pt-7 sm:px-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

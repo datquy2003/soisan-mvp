@@ -1,24 +1,38 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   computeNextProgress,
+  doesRenderedRouteMatchPathname,
   NAV_CANCEL_EVENT,
   NAV_PENDING_STATE_EVENT,
   NAV_START_EVENT,
   normalizePathname,
+  planRapidNavClick,
   resolveInternalNavTarget,
+  resolvePostCommitQueue,
+  setNavCoordinatorSnapshot,
+  shouldSettleInFlightOnRouteChange,
   type NavPendingStateDetail,
   type NavStartDetail,
+  type ResolvedNavTarget,
 } from "@/lib/ui/navigation-progress";
 
-const SAFETY_TIMEOUT_MS = 12_000;
+const STALL_RECOVERY_MS = 8_500;
 const TRICKLE_INTERVAL_MS = 180;
 const COMPLETE_SWEEP_MS = 140;
 const COMPLETE_FADE_MS = 180;
+const ROUTE_INTEGRITY_CHECK_MS = 160;
+const ROUTE_INTEGRITY_CONFIRM_MS = 160;
+const ROUTE_HEAL_GUARD_KEY = "soisan_route_heal_guard_v1";
+const ROUTE_HEAL_COOLDOWN_MS = 5_000;
 
-function broadcastPendingPathname(pendingPathname: string | null) {
+function broadcastPendingPathname(
+  pendingPathname: string | null,
+  inFlight: boolean
+) {
+  setNavCoordinatorSnapshot({ inFlight, pendingPathname });
   window.dispatchEvent(
     new CustomEvent<NavPendingStateDetail>(NAV_PENDING_STATE_EVENT, {
       detail: { pendingPathname },
@@ -46,23 +60,62 @@ function animateMainOnRouteEnter() {
   mainEl.addEventListener("animationend", cleanup, { once: true });
 }
 
+function attemptSelfHealDesyncIfNeeded() {
+  if (typeof window === "undefined") return;
+  const marker = document
+    .querySelector("[data-soisan-route]")
+    ?.getAttribute("data-soisan-route");
+  if (!marker) return;
+
+  const actualPath = normalizePathname(window.location.pathname);
+  if (doesRenderedRouteMatchPathname(marker, actualPath)) return;
+
+  // Guard against any hypothetical reload loop (allow at most 1 self-heal per path per 5s)
+  try {
+    const raw = window.sessionStorage.getItem(ROUTE_HEAL_GUARD_KEY);
+    if (raw) {
+      const prev = JSON.parse(raw) as { path?: string; ts?: number };
+      if (
+        prev.path === actualPath &&
+        typeof prev.ts === "number" &&
+        Date.now() - prev.ts < ROUTE_HEAL_COOLDOWN_MS
+      ) {
+        return;
+      }
+    }
+    window.sessionStorage.setItem(
+      ROUTE_HEAL_GUARD_KEY,
+      JSON.stringify({ path: actualPath, ts: Date.now() })
+    );
+  } catch {
+    // Ignore storage errors and still heal cleanly once
+  }
+
+  window.location.replace(window.location.href);
+}
+
 export function NavigationProgress() {
+  const router = useRouter();
   const pathname = usePathname() || "/";
   const searchParams = useSearchParams();
   const searchString = searchParams?.toString() ?? "";
-  const routeKey = searchString
-    ? `${normalizePathname(pathname)}?${searchString}`
-    : normalizePathname(pathname);
+  const normPathname = normalizePathname(pathname);
+  const routeKey = searchString ? `${normPathname}?${searchString}` : normPathname;
 
   const [visible, setVisible] = useState(false);
   const [progress, setProgress] = useState(0);
   const [completing, setCompleting] = useState(false);
 
   const activeRef = useRef(false);
+  const inFlightRef = useRef<ResolvedNavTarget | null>(null);
+  const queuedRef = useRef<ResolvedNavTarget | null>(null);
   const trickleTimerRef = useRef<number | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
+  const integrityTimerRef = useRef<number | null>(null);
+  const integrityConfirmTimerRef = useRef<number | null>(null);
+  const queuedFlushRafRef = useRef<number | null>(null);
   const prevRouteKeyRef = useRef<string | null>(null);
   const prevPathnameRef = useRef<string | null>(null);
 
@@ -85,24 +138,65 @@ export function NavigationProgress() {
     }
   }, []);
 
+  const clearIntegrityTimers = useCallback(() => {
+    if (integrityTimerRef.current !== null) {
+      window.clearTimeout(integrityTimerRef.current);
+      integrityTimerRef.current = null;
+    }
+    if (integrityConfirmTimerRef.current !== null) {
+      window.clearTimeout(integrityConfirmTimerRef.current);
+      integrityConfirmTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleRouteIntegrityCheck = useCallback(
+    (delayMs = ROUTE_INTEGRITY_CHECK_MS) => {
+      clearIntegrityTimers();
+      integrityTimerRef.current = window.setTimeout(() => {
+        if (inFlightRef.current || queuedRef.current) return;
+        const marker = document
+          .querySelector("[data-soisan-route]")
+          ?.getAttribute("data-soisan-route");
+        if (
+          marker &&
+          !doesRenderedRouteMatchPathname(marker, window.location.pathname)
+        ) {
+          // Confirm once more after a short grace period so an active React commit is never interrupted
+          integrityConfirmTimerRef.current = window.setTimeout(() => {
+            if (inFlightRef.current || queuedRef.current) return;
+            attemptSelfHealDesyncIfNeeded();
+          }, ROUTE_INTEGRITY_CONFIRM_MS);
+        }
+      }, delayMs);
+    },
+    [clearIntegrityTimers]
+  );
+
   const cancelProgress = useCallback(() => {
     clearTimers();
+    if (queuedFlushRafRef.current !== null) {
+      window.cancelAnimationFrame(queuedFlushRafRef.current);
+      queuedFlushRafRef.current = null;
+    }
     activeRef.current = false;
+    inFlightRef.current = null;
+    queuedRef.current = null;
     setCompleting(false);
     setVisible(false);
     setProgress(0);
-    broadcastPendingPathname(null);
+    broadcastPendingPathname(null, false);
   }, [clearTimers]);
 
   const finishProgress = useCallback(() => {
+    inFlightRef.current = null;
     if (!activeRef.current) {
-      broadcastPendingPathname(null);
+      broadcastPendingPathname(null, false);
       return;
     }
     clearTimers();
     activeRef.current = false;
     setProgress(100);
-    broadcastPendingPathname(null);
+    broadcastPendingPathname(null, false);
 
     fadeTimerRef.current = window.setTimeout(() => {
       setCompleting(true);
@@ -115,42 +209,87 @@ export function NavigationProgress() {
   }, [clearTimers]);
 
   const startProgress = useCallback(
-    (targetPathname: string | null) => {
+    (target: ResolvedNavTarget | null, displayPathnameOverride?: string | null) => {
       clearTimers();
+      clearIntegrityTimers();
       activeRef.current = true;
+      if (target) {
+        inFlightRef.current = target;
+      }
+      const displayPath =
+        displayPathnameOverride !== undefined
+          ? displayPathnameOverride
+          : (target?.pathname ?? null);
+
       setCompleting(false);
       setVisible(true);
       setProgress((prev) => (prev > 18 && prev < 90 ? prev : 18));
-      broadcastPendingPathname(targetPathname);
+      broadcastPendingPathname(displayPath, true);
 
       trickleTimerRef.current = window.setInterval(() => {
         setProgress((prev) => computeNextProgress(prev));
       }, TRICKLE_INTERVAL_MS);
 
       safetyTimerRef.current = window.setTimeout(() => {
+        const desiredTarget = queuedRef.current ?? inFlightRef.current;
+        const currentKey = `${normalizePathname(window.location.pathname)}${window.location.search || ""}`;
         cancelProgress();
-      }, SAFETY_TIMEOUT_MS);
+        // If Next.js silently stalled or swallowed the RSC transition, recover cleanly via hard navigation
+        if (desiredTarget && desiredTarget.routeKey !== currentKey) {
+          window.location.assign(desiredTarget.routeKey);
+        } else {
+          scheduleRouteIntegrityCheck(80);
+        }
+      }, STALL_RECOVERY_MS);
     },
-    [cancelProgress, clearTimers]
+    [cancelProgress, clearIntegrityTimers, clearTimers, scheduleRouteIntegrityCheck]
   );
 
-  // Detect actual client-side route completion & play subtle `<main>` enter animation
+  // Detect actual client-side route completion, flush queued latest-intent nav cleanly,
+  // play subtle `<main>` enter animation, and verify rendered route integrity.
   useEffect(() => {
-    const normPath = normalizePathname(pathname);
     if (prevRouteKeyRef.current === null) {
       prevRouteKeyRef.current = routeKey;
-      prevPathnameRef.current = normPath;
+      prevPathnameRef.current = normPathname;
+      scheduleRouteIntegrityCheck(200);
       return;
     }
 
+    const prevPath = prevPathnameRef.current ?? normPathname;
     const routeChanged = prevRouteKeyRef.current !== routeKey;
-    const pathChanged = prevPathnameRef.current !== normPath;
+    const pathChanged = prevPath !== normPathname;
     prevRouteKeyRef.current = routeKey;
-    prevPathnameRef.current = normPath;
+    prevPathnameRef.current = normPathname;
 
     if (!routeChanged) return;
 
+    const settled = shouldSettleInFlightOnRouteChange({
+      prevPathname: prevPath,
+      nextPathname: normPathname,
+      nextRouteKey: routeKey,
+      inFlight: inFlightRef.current,
+    });
+    if (!settled) return;
+
+    const nextQueued = resolvePostCommitQueue(routeKey, queuedRef.current);
+    queuedRef.current = null;
+
+    if (nextQueued) {
+      // Flush the user's latest clicked tab sequentially in ONE clean transition!
+      inFlightRef.current = nextQueued;
+      startProgress(nextQueued, nextQueued.pathname);
+      if (queuedFlushRafRef.current !== null) {
+        window.cancelAnimationFrame(queuedFlushRafRef.current);
+      }
+      queuedFlushRafRef.current = window.requestAnimationFrame(() => {
+        queuedFlushRafRef.current = null;
+        router.push(nextQueued.routeKey);
+      });
+      return;
+    }
+
     finishProgress();
+    scheduleRouteIntegrityCheck(ROUTE_INTEGRITY_CHECK_MS);
 
     if (pathChanged) {
       const rafId = window.requestAnimationFrame(() => {
@@ -158,11 +297,19 @@ export function NavigationProgress() {
       });
       return () => window.cancelAnimationFrame(rafId);
     }
-  }, [pathname, routeKey, finishProgress]);
+  }, [
+    normPathname,
+    routeKey,
+    router,
+    finishProgress,
+    startProgress,
+    scheduleRouteIntegrityCheck,
+  ]);
 
   // Listen to global internal link clicks, programmatic nav events, and browser Back/Forward
   useEffect(() => {
     const handleDocumentClick = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
       const targetEl = e.target as HTMLElement | null;
       const anchor = targetEl?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
@@ -170,6 +317,7 @@ export function NavigationProgress() {
       // Guarded header links (unsaved report prompt) invoke dispatchNavStart explicitly after passing guards
       if (anchor.closest('[data-header-nav-guarded="true"]')) return;
 
+      const hasInFlight = inFlightRef.current !== null;
       const resolved = resolveInternalNavTarget({
         hrefAttr: anchor.getAttribute("href"),
         targetAttr: anchor.getAttribute("target"),
@@ -180,16 +328,49 @@ export function NavigationProgress() {
         currentOrigin: window.location.origin,
         currentPathname: window.location.pathname,
         currentSearch: window.location.search,
+        allowSameRoute: hasInFlight,
       });
 
-      if (resolved) {
-        startProgress(resolved.pathname);
+      if (!resolved) return;
+
+      const activeKey = `${normalizePathname(window.location.pathname)}${window.location.search || ""}`;
+      const decision = planRapidNavClick(
+        {
+          activeRouteKey: activeKey,
+          inFlight: inFlightRef.current,
+          queued: queuedRef.current,
+        },
+        resolved
+      );
+
+      if (decision.action === "noop") return;
+
+      if (decision.shouldPreventDefault) {
+        e.preventDefault();
+      }
+
+      inFlightRef.current = decision.nextState.inFlight;
+      queuedRef.current = decision.nextState.queued;
+
+      if (decision.action === "navigate_now") {
+        startProgress(decision.target, decision.displayPendingPathname);
+      } else {
+        // Already in-flight: keep single Next.js transition running, immediately move visual pending indicator to user's latest clicked tab!
+        broadcastPendingPathname(decision.displayPendingPathname, true);
       }
     };
 
     const handleNavStart = (e: Event) => {
       const detail = (e as CustomEvent<NavStartDetail>).detail;
-      startProgress(detail?.pathname ?? null);
+      if (detail?.pathname && detail?.routeKey) {
+        queuedRef.current = null;
+        startProgress(
+          { pathname: detail.pathname, routeKey: detail.routeKey },
+          detail.pathname
+        );
+      } else {
+        startProgress(null, null);
+      }
     };
 
     const handleNavCancel = () => {
@@ -198,9 +379,12 @@ export function NavigationProgress() {
 
     const handlePopState = () => {
       const nextNorm = normalizePathname(window.location.pathname);
+      const nextKey = `${nextNorm}${window.location.search || ""}`;
+      queuedRef.current = null;
       if (nextNorm !== prevPathnameRef.current) {
-        startProgress(nextNorm);
+        startProgress({ pathname: nextNorm, routeKey: nextKey }, nextNorm);
       }
+      scheduleRouteIntegrityCheck(360);
     };
 
     document.addEventListener("click", handleDocumentClick, true);
@@ -213,9 +397,20 @@ export function NavigationProgress() {
       window.removeEventListener(NAV_START_EVENT, handleNavStart);
       window.removeEventListener(NAV_CANCEL_EVENT, handleNavCancel);
       window.removeEventListener("popstate", handlePopState);
+      if (queuedFlushRafRef.current !== null) {
+        window.cancelAnimationFrame(queuedFlushRafRef.current);
+        queuedFlushRafRef.current = null;
+      }
       clearTimers();
+      clearIntegrityTimers();
     };
-  }, [startProgress, cancelProgress, clearTimers]);
+  }, [
+    startProgress,
+    cancelProgress,
+    clearTimers,
+    clearIntegrityTimers,
+    scheduleRouteIntegrityCheck,
+  ]);
 
   if (!visible) return null;
 

@@ -17,7 +17,10 @@ export default function PrivacyPolicyPage() {
   const siteUrl = getSiteUrl();
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/privacy"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
       <main className="mx-auto max-w-3xl px-4 pt-8 sm:px-6">
         <div className="mb-5">

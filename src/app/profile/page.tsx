@@ -26,6 +26,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { isNavInFlight } from "@/lib/ui/navigation-progress";
 import { IssueReportModal } from "@/components/IssueReportModal";
 import {
   fetchProfilePageData,
@@ -186,8 +187,11 @@ export default function ProfilePage() {
     setAvatarImgBroken(false);
   }, []);
 
+  const reportsReqSeqRef = useRef(0);
+
   const loadReports = useCallback(async () => {
     if (mode !== "supabase") return;
+    const reqSeq = ++reportsReqSeqRef.current;
     if (peekCachedMyReports() === null) {
       setReportsLoading(true);
     }
@@ -198,6 +202,7 @@ export default function ProfilePage() {
         reports?: SupportReportRecord[];
         migrationPending?: boolean;
       };
+      if (reqSeq !== reportsReqSeqRef.current) return;
       if (data.ok) {
         const list = data.reports ?? [];
         setReports(list);
@@ -215,7 +220,9 @@ export default function ProfilePage() {
     } catch {
       // Ignore transient error
     } finally {
-      setReportsLoading(false);
+      if (reqSeq === reportsReqSeqRef.current) {
+        setReportsLoading(false);
+      }
     }
   }, [mode]);
 
@@ -285,7 +292,9 @@ export default function ProfilePage() {
 
   const switchTab = (next: ProfileTab) => {
     setTab(next);
-    window.history.replaceState(null, "", `/profile?tab=${next}`);
+    if (!isNavInFlight()) {
+      window.history.replaceState(null, "", `/profile?tab=${next}`);
+    }
   };
 
   const handleAvatarSelected = async (
@@ -461,7 +470,10 @@ export default function ProfilePage() {
   const planLabel = PLANS[effectivePlanTier].name;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/profile"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
 
       <main className="mx-auto min-h-[680px] max-w-4xl space-y-6 px-4 pt-6 sm:px-6">

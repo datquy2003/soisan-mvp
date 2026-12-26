@@ -317,7 +317,10 @@ export default function ShopDetailPage() {
   const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div
+      data-soisan-route="/shops/[shopId]"
+      className="min-h-screen bg-slate-50 pb-16"
+    >
       <AppHeader />
       <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center gap-3">

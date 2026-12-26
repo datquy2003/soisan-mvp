@@ -54,6 +54,8 @@ import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import {
   dispatchNavCancel,
   dispatchNavStart,
+  getCurrentNavPendingPathname,
+  isNavInFlight,
   isNavItemPending,
   NAV_PENDING_STATE_EVENT,
   type NavPendingStateDetail,
@@ -152,7 +154,9 @@ export function AppHeader({
   const [reportModalInitialTab, setReportModalInitialTab] = useState<
     "new" | "mine"
   >("new");
-  const [pendingPathname, setPendingPathname] = useState<string | null>(null);
+  const [pendingPathname, setPendingPathname] = useState<string | null>(() =>
+    getCurrentNavPendingPathname()
+  );
   const [showPendingSpinner, setShowPendingSpinner] = useState(false);
 
   const cachedUnread = peekCachedSupportUnread();
@@ -336,7 +340,7 @@ export function AppHeader({
   }, []);
 
   useEffect(() => {
-    setPendingPathname(null);
+    setPendingPathname(getCurrentNavPendingPathname());
   }, [pathname]);
 
   useEffect(() => {
@@ -359,8 +363,12 @@ export function AppHeader({
       e.preventDefault();
       return;
     }
+    if (e.defaultPrevented) {
+      // Rapid-click coordinator queued this navigation cleanly; still run UI cleanup (e.g. close dropdown)
+      afterClick?.();
+      return;
+    }
     if (
-      e.defaultPrevented ||
       e.button !== 0 ||
       e.metaKey ||
       e.ctrlKey ||
@@ -370,7 +378,7 @@ export function AppHeader({
       return;
     }
 
-    if (href === "/" && pathname === "/" && onHomeClick) {
+    if (href === "/" && pathname === "/" && onHomeClick && !isNavInFlight()) {
       e.preventDefault();
       onHomeClick();
       afterClick?.();
@@ -455,6 +463,7 @@ export function AppHeader({
           >
             <Link
               href="/"
+              prefetch={false}
               tabIndex={locked ? -1 : undefined}
               aria-disabled={locked || undefined}
               data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
@@ -499,6 +508,7 @@ export function AppHeader({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     tabIndex={locked ? -1 : undefined}
                     aria-disabled={locked || undefined}
                     aria-busy={pending || undefined}
@@ -663,6 +673,7 @@ export function AppHeader({
                     >
                       <Link
                         href="/profile?tab=info"
+                        prefetch={false}
                         role="menuitem"
                         onMouseEnter={() => handlePrefetchHref("/profile")}
                         onClick={(e) =>
@@ -678,6 +689,7 @@ export function AppHeader({
 
                       <Link
                         href="/profile?tab=password"
+                        prefetch={false}
                         role="menuitem"
                         onMouseEnter={() => handlePrefetchHref("/profile")}
                         onClick={(e) =>
@@ -699,6 +711,7 @@ export function AppHeader({
 
                       <Link
                         href="/pricing"
+                        prefetch={false}
                         role="menuitem"
                         onMouseEnter={() => handlePrefetchHref("/pricing")}
                         onClick={(e) =>
@@ -724,6 +737,7 @@ export function AppHeader({
                       {displayProfile.role === "superadmin" && (
                         <Link
                           href="/admin?tab=reports"
+                          prefetch={false}
                           role="menuitem"
                           onMouseEnter={() =>
                             handlePrefetchHref("/admin?tab=reports")
@@ -804,6 +818,7 @@ export function AppHeader({
             ) : (
               <Link
                 href="/login"
+                prefetch={false}
                 tabIndex={locked ? -1 : undefined}
                 aria-disabled={locked || undefined}
                 aria-current={pathname === "/login" ? "page" : undefined}
@@ -840,6 +855,7 @@ export function AppHeader({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   tabIndex={locked ? -1 : undefined}
                   aria-disabled={locked || undefined}
                   aria-busy={pending || undefined}

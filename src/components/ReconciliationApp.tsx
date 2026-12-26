@@ -1,7 +1,6 @@
 "use client";
 
 import React, {
-  startTransition,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -1165,7 +1164,7 @@ export function ReconciliationApp() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div data-soisan-route="/" className="min-h-screen bg-slate-50 pb-16">
       <AppHeader
         rightSlot={headerActions}
         onHomeClick={
@@ -1576,7 +1575,7 @@ export function ReconciliationApp() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => startTransition(() => setActiveTab(tab.id))}
+                    onClick={() => setActiveTab(tab.id)}
                     className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
                       isActive
                         ? "border-slate-900 text-slate-900"

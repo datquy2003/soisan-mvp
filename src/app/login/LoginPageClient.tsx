@@ -525,7 +525,7 @@ export function LoginPageClient({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div data-soisan-route="/login" className="min-h-screen bg-slate-50">
       <AppHeader locked={isSyncBusy} />
       <AuthSyncLockOverlay
         active={isSyncBusy}
