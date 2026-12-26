@@ -65,6 +65,10 @@ import {
   type MultiFileGuardState,
   type PendingLeaveAction,
 } from "@/lib/navigation/unsaved-guard";
+import {
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  type ClaimWindowDays,
+} from "@/lib/reconcile/claim-deadline";
 import type { ShopRecord, UserProfile } from "@/lib/db/types";
 import type {
   ColumnMapping,
@@ -186,6 +190,9 @@ export function ReconciliationApp() {
   const [parserMod, setParserMod] = useState<CommonParserMod | null>(null);
   const [unsettledMod, setUnsettledMod] = useState<UnsettledMod | null>(null);
   const [showMapper, setShowMapper] = useState(false);
+  const [claimWindowDays, setClaimWindowDays] = useState<ClaimWindowDays>(
+    DEFAULT_CLAIM_WINDOW_DAYS
+  );
   const [pendingUnvalidatedFile, setPendingUnvalidatedFile] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -1632,6 +1639,8 @@ export function ReconciliationApp() {
                 adjustmentOrders={result.adjustmentOrders}
                 unsettledResult={unsettledResult}
                 onSelectOrder={setSelectedOrder}
+                claimWindowDays={claimWindowDays}
+                onChangeClaimWindowDays={setClaimWindowDays}
               />
             )}
             {activeTab === "skus" && (
@@ -1682,6 +1691,7 @@ export function ReconciliationApp() {
         <OrderDetailDrawer
           order={selectedOrder}
           platform={selectedPlatform}
+          claimWindowDays={claimWindowDays}
           onClose={() => setSelectedOrder(null)}
         />
       )}

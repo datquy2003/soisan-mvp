@@ -41,6 +41,10 @@ import {
   filterOrdersByDateRange,
   reconcileOrders,
 } from "@/lib/reconcile/engine";
+import {
+  DEFAULT_CLAIM_WINDOW_DAYS,
+  type ClaimWindowDays,
+} from "@/lib/reconcile/claim-deadline";
 import { canAccessPlanFeature } from "@/lib/payments/vietqr";
 import type {
   DateFilterConfig,
@@ -135,6 +139,9 @@ export default function SavedAuditDetailPage() {
   const [loading, setLoading] = useState(() => !initialDetail);
   const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
   const [initialDeadlineFilter, setInitialDeadlineFilter] = useState(false);
+  const [claimWindowDays, setClaimWindowDays] = useState<ClaimWindowDays>(
+    DEFAULT_CLAIM_WINDOW_DAYS
+  );
 
   // Support deep-links from Dashboard 7-day Claim Deadline banner (?tab=flags&deadline=soon)
   useEffect(() => {
@@ -638,6 +645,8 @@ export default function SavedAuditDetailPage() {
                     void handleUpdateTicketStatus(orderId, status)
                   }
                   initialDeadlineFilter={initialDeadlineFilter}
+                  claimWindowDays={claimWindowDays}
+                  onChangeClaimWindowDays={setClaimWindowDays}
                 />
               )}
               {activeTab === "skus" && (
@@ -705,6 +714,7 @@ export default function SavedAuditDetailPage() {
           order={selectedOrder}
           platform={session.platform}
           ticketStatus={ticketStatusByOrderId[selectedOrder.orderId] ?? "open"}
+          claimWindowDays={claimWindowDays}
           onClose={() => setSelectedOrder(null)}
         />
       )}

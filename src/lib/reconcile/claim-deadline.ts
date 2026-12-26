@@ -48,7 +48,11 @@ export function normalizeIsoDate(raw?: string | null): string | null {
   const trimmed = String(raw).trim().slice(0, 10);
   if (!ISO_DATE_RE.test(trimmed)) return null;
   const parsed = Date.parse(`${trimmed}T00:00:00Z`);
-  return Number.isNaN(parsed) ? null : trimmed;
+  if (Number.isNaN(parsed)) return null;
+  // Reject overflowed impossible calendar dates like "2026-02-31" -> "2026-03-03"
+  return new Date(parsed).toISOString().slice(0, 10) === trimmed
+    ? trimmed
+    : null;
 }
 
 /**

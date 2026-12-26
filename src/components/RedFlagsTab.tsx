@@ -57,6 +57,8 @@ interface RedFlagsTabProps {
   canTrackTicketStatus?: boolean;
   onUpdateTicketStatus?: (orderId: string, status: TicketStatus) => void;
   initialDeadlineFilter?: boolean;
+  claimWindowDays?: ClaimWindowDays;
+  onChangeClaimWindowDays?: (days: ClaimWindowDays) => void;
 }
 
 type FilterKey = FlagCode | "ALL" | "ADJUSTMENTS" | "DEADLINE_SOON";
@@ -88,13 +90,19 @@ export function RedFlagsTab({
   canTrackTicketStatus = true,
   onUpdateTicketStatus,
   initialDeadlineFilter = false,
+  claimWindowDays: controlledClaimWindowDays,
+  onChangeClaimWindowDays,
 }: RedFlagsTabProps) {
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>(() =>
     initialDeadlineFilter ? "DEADLINE_SOON" : "ALL"
   );
-  const [claimWindowDays, setClaimWindowDays] = useState<ClaimWindowDays>(
-    DEFAULT_CLAIM_WINDOW_DAYS
-  );
+  const [internalClaimWindowDays, setInternalClaimWindowDays] =
+    useState<ClaimWindowDays>(DEFAULT_CLAIM_WINDOW_DAYS);
+  const claimWindowDays = controlledClaimWindowDays ?? internalClaimWindowDays;
+  const setClaimWindowDays = (next: ClaimWindowDays) => {
+    setInternalClaimWindowDays(next);
+    onChangeClaimWindowDays?.(next);
+  };
   const [page, setPage] = useState(1);
   const [overduePage, setOverduePage] = useState(1);
   const [copied, setCopied] = useState(false);

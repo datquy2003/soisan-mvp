@@ -137,7 +137,7 @@ export default function UserGuidePage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label="Tìm kiếm hướng dẫn SoiSàn"
-                placeholder="Tìm nhanh bất kỳ mục nào: hòa vốn, Zalo, 15 ngày, bù trừ, gộp file..."
+                placeholder="Tìm nhanh bất kỳ mục nào: đua hạn 7 ngày, hòa vốn, Zalo, 15 ngày, bù trừ, gộp file..."
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-9 text-xs font-medium text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none sm:text-sm"
               />
               {isSearching && (

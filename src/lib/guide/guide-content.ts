@@ -484,8 +484,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         id: "faq-claim-window",
         groupId: "usage",
-        q: "Khiếu nại đòi lại phí hoàn / lệch cước ship trên sàn có thời hạn bao lâu?",
-        a: "Shopee và TikTok Shop thường chỉ tiếp nhận khiếu nại cước vận chuyển và sai lệch quyết toán trong vòng 15–30 ngày kể từ ngày hoàn thành. Bạn nên soi định kỳ tối thiểu 2 lần/tháng để không bị quá hạn đòi tiền.",
+        q: "Đua hạn khiếu nại 7 ngày hoạt động thế nào và khiếu nại sàn có thời hạn bao lâu?",
+        a: "Trên Shopee và TikTok Shop, nhiều khoản lệch cước ship / phí hoàn hàng chỉ được tiếp nhận khiếu nại trong cửa sổ ngắn (thường 7 ngày kể từ ngày quyết toán, một số loại đến 14–30 ngày). SoiSàn tự động đếm ngược hạn khiếu nại 7 ngày (có thể chuyển nhanh sang 14 ngày ngay ở Tab 3), gắn nhãn 'Hạn chót hôm nay' / 'Còn X ngày' trên từng đơn, in sẵn cột Hạn khiếu nại trong file Excel khiếu nại, và hiện banner nhắc ngay trên Bảng điều khiển cho đến khi bạn đánh dấu 'Đã gửi sàn' hoặc 'Đã được hoàn tiền'.",
       },
     ],
   },

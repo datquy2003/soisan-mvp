@@ -891,6 +891,11 @@ export function DashboardPageClient({
                 </Link>
               ))}
             </div>
+            {scopedClaimDeadlines.items.length > 3 && (
+              <p className="mt-2 text-[11px] font-medium text-slate-600">
+                Đang hiện 3 / {scopedClaimDeadlines.items.length} phiên gấp nhất — các phiên còn lại hiển thị đầy đủ trong bảng lịch sử bên dưới.
+              </p>
+            )}
           </section>
         )}
 

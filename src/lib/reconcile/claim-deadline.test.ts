@@ -171,9 +171,9 @@ describe("claim-deadline tracker (Đua hạn 7 ngày)", () => {
     ).toBeNull();
   });
 
-  it("falls back cleanly from settlementDate -> completedDate -> orderDate", () => {
+  it("falls back cleanly from settlementDate -> completedDate -> orderDate and rejects invalid calendar dates", () => {
     const res = evaluateClaimDeadline({
-      settlementDate: "",
+      settlementDate: "2026-02-31", // impossible calendar date -> falls back to completedDate!
       completedDate: "2026-12-23",
       orderDate: "2026-12-18",
       flags: [{ code: "NEGATIVE_PAYOUT" }],
