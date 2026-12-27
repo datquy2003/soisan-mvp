@@ -22,7 +22,6 @@ import {
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { PLANS } from "@/lib/payments/vietqr";
 import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
-import { useLocale } from "@/components/LocaleProvider";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 
@@ -63,7 +62,6 @@ export function UploadPanel({
   onLoadSample,
   errorMessage,
 }: UploadPanelProps) {
-  const { isEn, t } = useLocale();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const orderReportInputRef = useRef<HTMLInputElement | null>(null);
   const generatorModRef = useRef<
@@ -135,31 +133,27 @@ export function UploadPanel({
         <div className="mb-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
             <ShieldCheck className="h-3.5 w-3.5" />
-            {t.upload.browserPrivacyBadge}
+            100% xử lý trên trình duyệt — Không lưu file Excel gốc
           </span>
           <span className="hidden text-slate-300 sm:inline">•</span>
           <Link
             href="/guide"
-            prefetch={false}
             className="inline-flex items-center gap-1 py-2 font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-950 hover:decoration-slate-900 sm:py-0"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            {t.upload.guide60s}
+            Hướng dẫn 60 giây
           </Link>
         </div>
 
         <h1 className="text-balance text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-          {t.upload.heroPrefix}{" "}
-          <span className="text-orange-600">Shopee</span> &amp;{" "}
-          <span className="text-slate-950">TikTok Shop</span>{" "}
-          {t.upload.heroSuffix}
+          SoiSàn — Đối soát Excel <span className="text-orange-600">Shopee</span>{" "}
+          &amp; <span className="text-slate-950">TikTok Shop</span> trong 30 giây
         </h1>
         <p className="mx-auto mt-2.5 max-w-2xl text-pretty text-sm text-slate-500 sm:text-base">
-          {t.upload.heroDescLead ? `${t.upload.heroDescLead} ` : ""}
-          <strong className="font-semibold text-slate-700">
-            {isEn ? "SoiSàn" : "Soi Sàn"}
-          </strong>{" "}
-          {t.upload.heroDescRest}
+          Công cụ <strong className="font-semibold text-slate-700">Soi Sàn</strong>{" "}
+          (soisan.io.vn) giúp đối soát doanh thu sàn thương mại điện tử: bắt ngay
+          đơn lỗ, đơn hoàn sót phí, đơn giam tiền &gt;15 ngày và xuất bảng kê
+          chuẩn kế toán.
         </p>
       </div>
 
@@ -170,7 +164,7 @@ export function UploadPanel({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
                 <Store className="h-3.5 w-3.5 text-slate-400" />
-                {t.upload.shopLabel}
+                Gian hàng:
               </span>
 
               {shops.length <= 5 ? (
@@ -184,7 +178,7 @@ export function UploadPanel({
                         : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
                     }`}
                   >
-                    {t.upload.sharedDefault}
+                    Dùng chung
                   </button>
                   {shops.map((s) => {
                     const active = selectedShopId === s.id;
@@ -225,8 +219,8 @@ export function UploadPanel({
                   shops={shops}
                   selectedShopId={selectedShopId}
                   onSelect={onSelectShopId}
-                  emptyLabel={t.upload.sharedDefaultLong}
-                  ariaLabel={t.upload.selectShopAria}
+                  emptyLabel="Dùng chung (Chưa chọn gian hàng)"
+                  ariaLabel="Chọn gian hàng đối soát"
                   compact
                 />
               )}
@@ -234,20 +228,20 @@ export function UploadPanel({
 
             <Link
               href={`/dashboard?action=create-shop&platform=${selectedPlatform}`}
-              prefetch={false}
               className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-              title={t.upload.manageShopsTitle}
+              title="Thêm hoặc quản lý gian hàng"
             >
               <Plus className="h-3.5 w-3.5" />
-              {t.upload.manageShops}
+              Quản lý shop
             </Link>
           </div>
 
           {selectedShop && (
             <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-emerald-700">
               <CheckCircle2 className="mr-1 inline h-3 w-3" />
-              {t.upload.shopAutoCogsPrefix}{" "}
-              <strong>{selectedShop.name}</strong> {t.upload.shopAutoCogsSuffix}
+              Tự động nạp giá vốn SKU đã lưu của{" "}
+              <strong>{selectedShop.name}</strong> &amp; gắn lịch sử vào shop
+              này.
             </p>
           )}
         </div>
@@ -264,28 +258,17 @@ export function UploadPanel({
           <span className="flex items-center gap-2 text-slate-600">
             <Store className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <span>
-              {isEn ? (
-                <>
-                  Create a shop to auto-remember{" "}
-                  <strong className="text-slate-900">SKU COGS</strong> for
-                  future audits.
-                </>
-              ) : (
-                <>
-                  Tạo gian hàng riêng để tự nhớ{" "}
-                  <strong className="text-slate-900">Giá vốn SKU</strong> cho
-                  những kỳ sau.
-                </>
-              )}
+              Tạo gian hàng riêng để tự nhớ{" "}
+              <strong className="text-slate-900">Giá vốn SKU</strong> cho những
+              kỳ sau.
             </span>
           </span>
           <Link
             href={`/dashboard?action=create-shop&platform=${selectedPlatform}`}
-            prefetch={false}
             className="inline-flex shrink-0 items-center gap-1 py-1.5 font-bold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 sm:py-0"
           >
             <Plus className="h-3.5 w-3.5" />
-            {isEn ? "Create Shop" : "Tạo gian hàng"}
+            Tạo gian hàng
           </Link>
         </div>
       ) : null}
@@ -304,7 +287,7 @@ export function UploadPanel({
             }`}
           >
             <span className="h-2 w-2 rounded-full bg-orange-500" />
-            {isEn ? "Shopee Vietnam" : "Shopee Việt Nam"}
+            Shopee Việt Nam
           </button>
           <button
             type="button"
@@ -350,56 +333,33 @@ export function UploadPanel({
             <Upload className="h-6 w-6" />
           </div>
           <p className="text-sm font-bold text-slate-900 sm:text-base">
-            {canMultiFile ? t.upload.dropTitleMulti : t.upload.dropTitleSingle}
+            Kéo thả {canMultiFile ? "1 hoặc nhiều " : ""}file Báo cáo Doanh thu / Quyết toán (.xlsx, .xls, .csv) vào đây
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {selectedPlatform === "shopee"
-              ? t.upload.shopeeHint
-              : t.upload.tiktokHint}
+              ? "Shopee Seller Center → Tài chính → Doanh thu → Xuất file Excel"
+              : "TikTok Shop Seller Center → Finance → Settlements → Export"}
           </p>
           {canMultiFile ? (
             <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
-              {isEn
-                ? `Multi-file supported: merge up to ${maxMergeFiles} files/shop${maxBatchFiles > 1 ? ` • batch up to ${maxBatchFiles} shops` : ""}`
-                : `Hỗ trợ kéo nhiều file: gộp tối đa ${maxMergeFiles} file/shop${maxBatchFiles > 1 ? ` • chạy hàng loạt tối đa ${maxBatchFiles} shop` : ""}`}
+              Hỗ trợ kéo nhiều file: gộp tối đa {maxMergeFiles} file/shop
+              {maxBatchFiles > 1 ? ` • chạy hàng loạt tối đa ${maxBatchFiles} shop` : ""}
             </p>
           ) : (
             <p className="mt-1.5 text-[11px] text-slate-500">
-              {isEn ? (
-                <>
-                  Free plan: up to{" "}
-                  <strong className="font-semibold text-slate-700">
-                    {PLANS.free.monthlyOrderLimit} orders/run
-                  </strong>{" "}
-                  • {PLANS.free.maxShops} shop • {PLANS.free.maxSavedSessions}{" "}
-                  saved periods{" "}
-                  <Link
-                    href="/pricing"
-                    prefetch={false}
-                    onClick={(e) => e.stopPropagation()}
-                    className="ml-1 font-semibold text-indigo-700 hover:underline"
-                  >
-                    Unlock unlimited →
-                  </Link>
-                </>
-              ) : (
-                <>
-                  Gói Miễn phí: tối đa{" "}
-                  <strong className="font-semibold text-slate-700">
-                    {PLANS.free.monthlyOrderLimit} đơn/lần
-                  </strong>{" "}
-                  • {PLANS.free.maxShops} gian hàng • lưu{" "}
-                  {PLANS.free.maxSavedSessions} kỳ{" "}
-                  <Link
-                    href="/pricing"
-                    prefetch={false}
-                    onClick={(e) => e.stopPropagation()}
-                    className="ml-1 font-semibold text-indigo-700 hover:underline"
-                  >
-                    Mở không giới hạn →
-                  </Link>
-                </>
-              )}
+              Gói Miễn phí: tối đa{" "}
+              <strong className="font-semibold text-slate-700">
+                {PLANS.free.monthlyOrderLimit} đơn/lần
+              </strong>{" "}
+              • {PLANS.free.maxShops} gian hàng • lưu {PLANS.free.maxSavedSessions}{" "}
+              kỳ{" "}
+              <Link
+                href="/pricing"
+                onClick={(e) => e.stopPropagation()}
+                className="ml-1 font-semibold text-indigo-700 hover:underline"
+              >
+                Mở không giới hạn →
+              </Link>
             </p>
           )}
           <button
@@ -411,11 +371,11 @@ export function UploadPanel({
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {t.upload.pickSettlementBtn}
+            Chọn file Quyết toán từ thiết bị
           </button>
         </div>
 
-        {/* Optional Collapsible Order List Attachment */}
+        {/* Optional Collapsible Order List Attachment (No visual clutter!) */}
         {onOrderReportSelected && (
           <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
             <input
@@ -438,7 +398,9 @@ export function UploadPanel({
                   className="inline-flex items-center gap-2 text-left text-xs font-semibold text-slate-700 hover:text-slate-950"
                 >
                   <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                  <span>{t.upload.optionalOrderToggle}</span>
+                  <span>
+                    Tùy chọn: Kẹp thêm File Đơn hàng bắt đơn giam tiền &gt;15 ngày
+                  </span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
                       showOrderExtra ? "rotate-180" : ""
@@ -447,8 +409,8 @@ export function UploadPanel({
                 </button>
                 <p className="mt-0.5 pl-5.5 text-[11px] text-slate-500">
                   {selectedPlatform === "shopee"
-                    ? t.upload.optionalOrderShopeePath
-                    : t.upload.optionalOrderTiktokPath}
+                    ? "Shopee Seller Center → Quản lý đơn hàng → Tất cả → Xuất file Excel"
+                    : "TikTok Shop Seller Center → Orders → Manage Orders → Export"}
                 </p>
               </div>
 
@@ -463,9 +425,7 @@ export function UploadPanel({
                       type="button"
                       onClick={() => onOrderReportSelected(null)}
                       className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
-                      title={
-                        isEn ? "Remove order report" : "Gỡ file đơn hàng"
-                      }
+                      title="Gỡ file đơn hàng"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -477,7 +437,7 @@ export function UploadPanel({
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50 sm:min-h-0 sm:px-2.5 sm:py-1"
                   >
                     <FilePlus2 className="h-3 w-3" />
-                    {t.upload.attachBtn}
+                    Đính kèm
                   </button>
                 )}
               </div>
@@ -486,9 +446,10 @@ export function UploadPanel({
             {showOrderExtra && (
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-500">
                 <p className="max-w-lg">
-                  {isEn
-                    ? "Free on every plan — cross-checks your Order Report against Settlement to reveal total pending payouts and catch orders delivered >15 days ago still unpaid. (Can also be attached after viewing results.)"
-                    : "Miễn phí mọi gói — đối chiếu chéo File Đơn hàng với File Quyết toán để biết tổng tiền đang chờ sàn trả & bắt đơn giao xong quá 15 ngày chưa giải ngân. (Có thể kẹp sau khi xem kết quả)."}
+                  Miễn phí mọi gói — đối chiếu chéo File Đơn hàng với File Quyết
+                  toán để biết tổng tiền đang chờ sàn trả &amp; bắt đơn giao
+                  xong quá 15 ngày chưa giải ngân. (Có thể kẹp sau khi xem kết
+                  quả).
                 </p>
                 <button
                   type="button"
@@ -496,14 +457,14 @@ export function UploadPanel({
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   <Download className="h-3 w-3" />
-                  {t.upload.downloadOrderSample}
+                  Tải mẫu Đơn hàng
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* Compact Collapsible Upload Notes */}
+        {/* Compact Collapsible Upload Notes (Style 1: 1-line collapsed by default) */}
         <div className="mt-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
           <button
             type="button"
@@ -514,11 +475,11 @@ export function UploadPanel({
             <span className="inline-flex min-w-0 items-center gap-2">
               <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span className="truncate sm:whitespace-normal">
-                {t.upload.tipsTitle}
+                Lưu ý khi tải file lên để soi chuẩn nhất
               </span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-slate-400">
-              <span className="hidden sm:inline">{t.upload.tipsCountBadge}</span>
+              <span className="hidden sm:inline">4 mẹo nhanh</span>
               <ChevronDown
                 className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
                   showUploadTips ? "rotate-180" : ""
@@ -530,120 +491,52 @@ export function UploadPanel({
           {showUploadTips && (
             <div className="mt-2.5 space-y-2 border-t border-slate-200/80 pt-2.5 text-[11px] leading-relaxed text-slate-600">
               <ul className="space-y-1.5">
-                {isEn ? (
-                  <>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Upload the Revenue / Settlement report:
-                        </strong>{" "}
-                        export from <em>Finance → My Income</em> (Shopee) or{" "}
-                        <em>Finance → Statements</em> (TikTok Shop). Do not drop
-                        an Order List into the main box (use the optional slot
-                        above to catch payouts held &gt;15 days).
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Keep the original marketplace file:
-                        </strong>{" "}
-                        supports <strong>.xlsx, .xls, .csv</strong> directly
-                        (multi-sheet, up to 25 MB / 100,000 rows). No manual
-                        cleanup needed — if a marketplace renames columns, use{" "}
-                        <em>Columns</em> mapping anytime.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Multi-file &amp; auto SKU COGS:
-                        </strong>{" "}
-                        pick your <em>Shop</em> above before uploading to auto-load
-                        saved SKU COGS. Pro/Agency plans can drop multiple files
-                        to <strong>Merge up to 12 files</strong> (auto-dedupe) or{" "}
-                        <strong>Batch-run 5–15 shops</strong>.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Privacy &amp; quotas:
-                        </strong>{" "}
-                        files are parsed{" "}
-                        <strong>100% locally in your browser</strong> — raw
-                        Excel files are never stored on our server. Free plan
-                        audits up to <strong>50 orders/run</strong> (unlimited
-                        on Pro/Agency).
-                      </span>
-                    </li>
-                  </>
-                ) : (
-                  <>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Chọn đúng File Quyết toán / Doanh thu:
-                        </strong>{" "}
-                        tải ở mục <em>Tài chính → Doanh thu</em> (Shopee) hoặc{" "}
-                        <em>Finance → Settlements</em> (TikTok). Không thả nhầm
-                        File Đơn hàng vào ô chính (File Đơn hàng chỉ kẹp ở mục
-                        tùy chọn ngay phía trên để soi đơn giam &gt;15 ngày).
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Giữ nguyên file gốc từ sàn:
-                        </strong>{" "}
-                        hỗ trợ trực tiếp <strong>.xlsx, .xls, .csv</strong> (kể
-                        cả file nhiều sheet, tối đa 25 MB / 100.000 dòng). Không
-                        cần xóa cột hay định dạng lại — nếu sàn đổi tên cột, web
-                        tự mở bảng <em>Sửa cột</em> trực quan.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Mẹo nhiều file &amp; tự nạp Giá vốn:
-                        </strong>{" "}
-                        chọn đúng <em>Gian hàng</em> ở trên trước khi thả file
-                        để tự nạp bảng giá vốn SKU cũ. Gói Pro/Agency có thể kéo
-                        thả nhiều file cùng lúc để{" "}
-                        <strong>Gộp tối đa 12 file</strong> (tự lọc trùng đơn)
-                        hoặc <strong>Chạy hàng loạt 5–15 shop</strong>.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>
-                        <strong className="text-slate-800">
-                          Bảo mật &amp; hạn mức:
-                        </strong>{" "}
-                        file được đọc{" "}
-                        <strong>100% cục bộ trên trình duyệt</strong>, không lưu
-                        file gốc lên server. Bản Miễn phí soi trước tối đa{" "}
-                        <strong>50 đơn/lần</strong> (Pro/Agency không giới hạn
-                        đơn).
-                      </span>
-                    </li>
-                  </>
-                )}
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Chọn đúng File Quyết toán / Doanh thu:</strong>{" "}
+                    tải ở mục <em>Tài chính → Doanh thu</em> (Shopee) hoặc{" "}
+                    <em>Finance → Settlements</em> (TikTok). Không thả nhầm File
+                    Đơn hàng vào ô chính (File Đơn hàng chỉ kẹp ở mục tùy chọn
+                    ngay phía trên để soi đơn giam &gt;15 ngày).
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Giữ nguyên file gốc từ sàn:</strong>{" "}
+                    hỗ trợ trực tiếp <strong>.xlsx, .xls, .csv</strong> (kể cả
+                    file nhiều sheet, tối đa 25 MB / 100.000 dòng). Không cần
+                    xóa cột hay định dạng lại — nếu sàn đổi tên cột, web tự mở
+                    bảng <em>Sửa cột</em> trực quan.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Mẹo nhiều file &amp; tự nạp Giá vốn:</strong>{" "}
+                    chọn đúng <em>Gian hàng</em> ở trên trước khi thả file để tự
+                    nạp bảng giá vốn SKU cũ. Gói Pro/Agency có thể kéo thả nhiều
+                    file cùng lúc để <strong>Gộp tối đa 12 file</strong> (tự lọc
+                    trùng đơn) hoặc <strong>Chạy hàng loạt 5–15 shop</strong>.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="text-slate-800">Bảo mật &amp; hạn mức:</strong>{" "}
+                    file được đọc <strong>100% cục bộ trên trình duyệt</strong>,
+                    không lưu file gốc lên server. Bản Miễn phí soi trước tối đa{" "}
+                    <strong>50 đơn/lần</strong> (Pro/Agency không giới hạn đơn).
+                  </span>
+                </li>
               </ul>
               <div className="pt-0.5 text-right">
                 <Link
                   href="/guide"
-                  prefetch={false}
                   className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
                 >
-                  {t.upload.tipsSeeGuide}
+                  Xem hướng dẫn chi tiết cách xuất file từ Shopee &amp; TikTok →
                 </Link>
               </div>
             </div>
@@ -655,27 +548,27 @@ export function UploadPanel({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center gap-1 font-medium">
               <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              {t.upload.demoPrompt}
+              Chưa có file? Chạy thử nhanh:
             </span>
             <button
               type="button"
               onClick={() => onLoadSample("shopee")}
               className="min-h-[38px] whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:py-1"
             >
-              {t.upload.demoShopee}
+              Demo Shopee
             </button>
             <button
               type="button"
               onClick={() => onLoadSample("tiktok")}
               className="min-h-[38px] whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:py-1"
             >
-              {t.upload.demoTiktok}
+              Demo TikTok Shop
             </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="text-[11px] font-medium text-slate-400">
-              {t.upload.downloadSamplePrompt}
+              Hoặc tải file Excel mẫu:
             </span>
             <button
               type="button"
@@ -683,7 +576,7 @@ export function UploadPanel({
               className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-2 text-xs font-semibold text-orange-700 transition hover:border-orange-300 hover:bg-orange-100 sm:min-h-0 sm:py-1"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
-              {t.upload.downloadSampleShopee}
+              Tải mẫu Shopee
             </button>
             <button
               type="button"
@@ -691,7 +584,7 @@ export function UploadPanel({
               className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 sm:min-h-0 sm:py-1"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
-              {t.upload.downloadSampleTiktok}
+              Tải mẫu TikTok Shop
             </button>
           </div>
         </div>
@@ -708,16 +601,16 @@ export function UploadPanel({
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         {[
           {
-            title: t.upload.pillar1Title,
-            desc: t.upload.pillar1Desc,
+            title: "7 Luật Cờ Đỏ & Giam tiền >15 ngày",
+            desc: "Bắt đơn lỗ, lệch tiền sàn trả, hoàn sót phí, lệch ship và đơn giao xong chưa về tiền.",
           },
           {
-            title: t.upload.pillar2Title,
-            desc: t.upload.pillar2Desc,
+            title: "Bóc tách đơn & Copy Ticket 1 chạm",
+            desc: "Bấm vào từng mã đơn để soi chi tiết từng khoản phí và tạo mẫu khiếu nại gửi sàn.",
           },
           {
-            title: t.upload.pillar3Title,
-            desc: t.upload.pillar3Desc,
+            title: "Sổ chi tiết & Excel 4 Sheet Kế toán",
+            desc: "Biểu đồ lãi/lỗ theo ngày, bảng kế toán 21 cột và tách riêng thuế sàn khấu trừ hộ.",
           },
         ].map((item) => (
           <div

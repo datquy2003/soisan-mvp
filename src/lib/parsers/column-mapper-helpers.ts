@@ -1,4 +1,3 @@
-import type { Locale } from "@/lib/i18n/types";
 import {
   FIELD_LABELS,
   type CanonicalField,
@@ -286,16 +285,11 @@ export function getVietnameseHeaderHint(header: string): string | null {
 
 /**
  * Formats an Excel column header for dropdown display in ColumnMapperModal:
- * - In English UI (`locale === "en"`), always keeps original header clean without Vietnamese suffixes.
- * - In Vietnamese UI (`locale === "vi"`): already Vietnamese headers stay verbatim;
- *   known English TikTok/Shopee headers display "Tiếng Việt (Original English)"
+ * - Already Vietnamese headers -> displayed verbatim.
+ * - Known English TikTok/Shopee headers -> "Tiếng Việt (Original English)"
  *   while keeping `<option value={header}>` untouched.
  */
-export function formatExcelHeaderOptionLabel(
-  header: string,
-  locale: Locale = "vi"
-): string {
-  if (locale === "en") return header;
+export function formatExcelHeaderOptionLabel(header: string): string {
   const hint = getVietnameseHeaderHint(header);
   if (!hint) return header;
   return `${hint} (${header})`;

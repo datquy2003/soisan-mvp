@@ -1,5 +1,4 @@
-import { formatDecimal, getIntlLocale } from "@/lib/i18n/format";
-import type { Locale } from "@/lib/i18n/types";
+import { formatDecimalVi } from "@/lib/reconcile/formatters";
 import type {
   DailyTrendPoint,
   DateFilterConfig,
@@ -12,9 +11,9 @@ import type {
   SkuSummary,
 } from "@/lib/reconcile/types";
 
-export function formatVnd(amount: number, locale: Locale = "vi"): string {
+export function formatVnd(amount: number): string {
   const sign = amount < 0 ? "-" : "";
-  return `${sign}${Math.abs(Math.round(amount)).toLocaleString(getIntlLocale(locale))}₫`;
+  return `${sign}${Math.abs(Math.round(amount)).toLocaleString("vi-VN")}₫`;
 }
 
 /**
@@ -75,8 +74,6 @@ export function reconcileOrders(
   const skuCosts = options.skuCosts ?? {};
   const guestLimit = options.guestRowLimit ?? null;
   const dateField = options.dateField ?? "settlementDate";
-  const locale: Locale = options.locale ?? "vi";
-  const isEn = locale === "en";
 
   const originalRowCount = inputOrders.length;
   const truncatedByGuestLimit =
@@ -250,10 +247,8 @@ export function reconcileOrders(
       flags.push({
         code: "NEGATIVE_PAYOUT",
         severity: "critical",
-        title: isEn ? "Negative Wallet Payout" : "Đơn âm tiền về ví",
-        detail: isEn
-          ? `Net payout ${formatVnd(order.netPayout, locale)} (deducted directly from seller wallet balance).`
-          : `Thực nhận ${formatVnd(order.netPayout, locale)} (bị sàn cấn trừ ngược vào số dư ví).`,
+        title: "Đơn âm tiền về ví",
+        detail: `Thực nhận ${formatVnd(order.netPayout)} (bị sàn cấn trừ ngược vào số dư ví).`,
         estimatedLoss: loss,
       });
     }
@@ -279,63 +274,31 @@ export function reconcileOrders(
         returnFee;
       const leakParts: string[] = [];
       if (order.platformFeeFixed > 0) {
-        leakParts.push(
-          isEn
-            ? `commission fee (${formatVnd(order.platformFeeFixed, locale)})`
-            : `phí cố định (${formatVnd(order.platformFeeFixed, locale)})`
-        );
+        leakParts.push(`phí cố định (${formatVnd(order.platformFeeFixed)})`);
       }
       if (order.platformFeePayment > 0) {
-        leakParts.push(
-          isEn
-            ? `payment fee (${formatVnd(order.platformFeePayment, locale)})`
-            : `phí thanh toán (${formatVnd(order.platformFeePayment, locale)})`
-        );
+        leakParts.push(`phí thanh toán (${formatVnd(order.platformFeePayment)})`);
       }
       if (order.platformFeeService > 0) {
-        leakParts.push(
-          isEn
-            ? `service fee (${formatVnd(order.platformFeeService, locale)})`
-            : `phí dịch vụ (${formatVnd(order.platformFeeService, locale)})`
-        );
+        leakParts.push(`phí dịch vụ (${formatVnd(order.platformFeeService)})`);
       }
       if (order.platformFeeInfra > 0) {
-        leakParts.push(
-          isEn
-            ? `infrastructure fee (${formatVnd(order.platformFeeInfra, locale)})`
-            : `phí hạ tầng (${formatVnd(order.platformFeeInfra, locale)})`
-        );
+        leakParts.push(`phí hạ tầng (${formatVnd(order.platformFeeInfra)})`);
       }
       if (order.affiliateFee > 0) {
-        leakParts.push(
-          isEn
-            ? `affiliate commission (${formatVnd(order.affiliateFee, locale)})`
-            : `hoa hồng Affiliate (${formatVnd(order.affiliateFee, locale)})`
-        );
+        leakParts.push(`hoa hồng Affiliate (${formatVnd(order.affiliateFee)})`);
       }
       if (order.shippingDiff < 0) {
-        leakParts.push(
-          isEn
-            ? `return shipping (${formatVnd(order.shippingDiff, locale)})`
-            : `cước hoàn (${formatVnd(order.shippingDiff, locale)})`
-        );
+        leakParts.push(`cước hoàn (${formatVnd(order.shippingDiff)})`);
       }
       if (returnFee > 0) {
-        leakParts.push(
-          isEn
-            ? `return fee (${formatVnd(returnFee, locale)})`
-            : `phí hoàn hàng (${formatVnd(returnFee, locale)})`
-        );
+        leakParts.push(`phí hoàn hàng (${formatVnd(returnFee)})`);
       }
       flags.push({
         code: "RETURN_FEE_LEAK",
         severity: "critical",
-        title: isEn
-          ? "Returned Order With Unrefunded Fees / Return Shipping"
-          : "Đơn hoàn nghi ngờ chưa hoàn phí / trừ cước hoàn",
-        detail: isEn
-          ? `Returned order still charged ${leakParts.join(", ")}.`
-          : `Đơn hoàn nhưng vẫn phát sinh ${leakParts.join(", ")}.`,
+        title: "Đơn hoàn nghi ngờ chưa hoàn phí / trừ cước hoàn",
+        detail: `Đơn hoàn nhưng vẫn phát sinh ${leakParts.join(", ")}.`,
         estimatedLoss: leakedFees,
       });
     }
@@ -350,12 +313,8 @@ export function reconcileOrders(
       flags.push({
         code: "PAYOUT_MISMATCH",
         severity: "critical",
-        title: isEn
-          ? "Platform Payout Mismatch (Underpaid)"
-          : "Lệch tiền sàn trả (Sàn trả thiếu)",
-        detail: isEn
-          ? `Expected payout ${formatVnd(expectedNetPayout, locale)} but platform settled ${formatVnd(order.netPayout, locale)} (short by ${formatVnd(payoutDiscrepancy, locale)}). Check hidden deductions or unmapped columns.`
-          : `Tiền phải thu lý thuyết ${formatVnd(expectedNetPayout, locale)} nhưng sàn chỉ trả ${formatVnd(order.netPayout, locale)} (thiếu ${formatVnd(payoutDiscrepancy, locale)}). Kiểm tra khoản trừ ẩn hoặc cột chưa ánh xạ.`,
+        title: "Lệch tiền sàn trả (Sàn trả thiếu)",
+        detail: `Tiền phải thu lý thuyết ${formatVnd(expectedNetPayout)} nhưng sàn chỉ trả ${formatVnd(order.netPayout)} (thiếu ${formatVnd(payoutDiscrepancy)}). Kiểm tra khoản trừ ẩn hoặc cột chưa ánh xạ.`,
         estimatedLoss: payoutDiscrepancy,
       });
     }
@@ -370,10 +329,8 @@ export function reconcileOrders(
       flags.push({
         code: "NEGATIVE_PROFIT",
         severity: "high",
-        title: isEn ? "Net Loss Order After COGS" : "Đơn bán lỗ ròng sau giá vốn",
-        detail: isEn
-          ? `Net payout ${formatVnd(order.netPayout, locale)} is below COGS ${formatVnd(orderTotalCogs, locale)} (loss ${formatVnd(loss, locale)}).`
-          : `Thực nhận ${formatVnd(order.netPayout, locale)} thấp hơn giá vốn ${formatVnd(orderTotalCogs, locale)} (lỗ ${formatVnd(loss, locale)}).`,
+        title: "Đơn bán lỗ ròng sau giá vốn",
+        detail: `Thực nhận ${formatVnd(order.netPayout)} thấp hơn giá vốn ${formatVnd(orderTotalCogs)} (lỗ ${formatVnd(loss)}).`,
         estimatedLoss: loss,
       });
     }
@@ -384,7 +341,7 @@ export function reconcileOrders(
       order.gmv > 0 &&
       feeRatio > threshold
     ) {
-      const pct = formatDecimal(feeRatio * 100, 1, locale);
+      const pct = formatDecimalVi(feeRatio * 100, 1);
       const excess = Math.max(
         0,
         Math.round(totalFeesWithAffiliate - order.gmv * threshold)
@@ -392,12 +349,8 @@ export function reconcileOrders(
       flags.push({
         code: "HIGH_FEE_RATIO",
         severity: "medium",
-        title: isEn
-          ? `High Platform + Affiliate Fees (${pct}%)`
-          : `Phí sàn + Affiliate cao (${pct}%)`,
-        detail: isEn
-          ? `Total fees ${formatVnd(totalFeesWithAffiliate, locale)} exceed the ${(threshold * 100).toFixed(0)}% GMV threshold.`
-          : `Tổng phí ${formatVnd(totalFeesWithAffiliate, locale)} vượt ngưỡng ${(threshold * 100).toFixed(0)}% doanh thu đơn.`,
+        title: `Phí sàn + Affiliate cao (${pct}%)`,
+        detail: `Tổng phí ${formatVnd(totalFeesWithAffiliate)} vượt ngưỡng ${(threshold * 100).toFixed(0)}% doanh thu đơn.`,
         estimatedLoss: excess,
       });
     }
@@ -408,10 +361,8 @@ export function reconcileOrders(
       flags.push({
         code: "SHIPPING_OVERCHARGE",
         severity: "medium",
-        title: isEn ? "Shipping Fee Overcharge" : "Chênh lệch cước vận chuyển",
-        detail: isEn
-          ? `Extra ${formatVnd(loss, locale)} shipping fee deducted (verify SKU weight & parcel dimensions).`
-          : `Shop bị trừ thêm ${formatVnd(loss, locale)} tiền ship (kiểm tra cân nặng/kích thước quy đổi SKU).`,
+        title: "Chênh lệch cước vận chuyển",
+        detail: `Shop bị trừ thêm ${formatVnd(loss)} tiền ship (kiểm tra cân nặng/kích thước quy đổi SKU).`,
         estimatedLoss: loss,
       });
     }
@@ -421,10 +372,8 @@ export function reconcileOrders(
       flags.push({
         code: "MISSING_COGS",
         severity: "info",
-        title: isEn ? "Missing SKU COGS" : "Chưa nhập giá vốn SKU",
-        detail: isEn
-          ? `SKU ${order.skuCode} has no COGS yet -> net profit currently equals net payout.`
-          : `Mã ${order.skuCode} chưa có giá vốn -> lãi ròng đang tạm tính bằng tiền thực nhận.`,
+        title: "Chưa nhập giá vốn SKU",
+        detail: `Mã ${order.skuCode} chưa có giá vốn -> lãi ròng đang tạm tính bằng tiền thực nhận.`,
         estimatedLoss: 0,
       });
     }

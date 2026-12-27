@@ -1,4 +1,3 @@
-import type { Locale } from "@/lib/i18n/types";
 import {
   calculateCyclePrice,
   EARLY_RENEWAL_BONUS_DAYS,
@@ -72,8 +71,7 @@ export interface RedFlagGuideItem {
 
 export interface ProAgencyToolItem {
   id: string;
-  tierKey?: "all" | "pro_agency" | "agency_only";
-  tierBadge: string;
+  tierBadge: "Pro & Agency" | "Độc quyền Agency" | "Tất cả gói";
   title: string;
   summary: string;
   howToUse: string;
@@ -519,488 +517,6 @@ export const FAQ_GROUPS: FaqGroup[] = [
 
 export const ALL_FAQS: FaqItem[] = FAQ_GROUPS.flatMap((g) => g.items);
 
-// ===================== ENGLISH GUIDE CONTENT (SCOPED TO /guide) =====================
-const PRO_FIRST_VND_EN = formatVnd(
-  calculateCyclePrice("pro", 1, true).finalTotalVnd,
-  "en"
-);
-const PRO_BASE_VND_EN = formatVnd(PLANS.pro.priceVnd, "en");
-const AGENCY_FIRST_VND_EN = formatVnd(
-  calculateCyclePrice("agency", 1, true).finalTotalVnd,
-  "en"
-);
-const AGENCY_BASE_VND_EN = formatVnd(PLANS.agency.priceVnd, "en");
-
-const GUIDE_TABS_EN: GuideTabDef[] = [
-  {
-    id: "start",
-    shortLabel: "1. Quick Start",
-    label: "1. Quick Start",
-    subtitle: "Reconcile in 30 seconds + safe multi-file upload workflows",
-  },
-  {
-    id: "export",
-    shortLabel: "2. Export from Platforms",
-    label: "2. How to Export Platform Files",
-    subtitle: "Exact paths to download Settlement & Order reports on Shopee and TikTok Shop",
-  },
-  {
-    id: "tabs-flags",
-    shortLabel: "3. 5 Tabs & 7 Red Flags",
-    label: "3. 5 Report Tabs & 7 Red Flag Rules",
-    subtitle: "Understand every report screen and how to recover overcharged fees",
-  },
-  {
-    id: "pro-agency",
-    shortLabel: "4. Pro & Agency Tools",
-    label: "4. Pro & Agency Power Tools",
-    subtitle: "Break-even pricing, bulk claims, ROI tracking & multi-shop reports",
-  },
-  {
-    id: "faq",
-    shortLabel: "5. FAQ",
-    label: "5. FAQ & Billing",
-    subtitle: "File security, error handling, prorated upgrades & expiry rules",
-  },
-];
-
-const QUICK_STEPS_EN: QuickStepItem[] = [
-  {
-    id: "step-1",
-    stepNumber: 1,
-    title: "Select Shop & Drop Settlement File",
-    summary:
-      "Pick your shop at the top (to auto-load saved SKU COGS), then drop 1 or multiple Settlement / Income files (.xlsx, .xls, .csv) exported from Shopee or TikTok Shop.",
-    tip: "Don't have a real file handy? Click 'Demo Shopee' or 'Demo TikTok Shop' on the home page to explore all 5 Tabs in 3 seconds.",
-  },
-  {
-    id: "step-2",
-    stepNumber: 2,
-    title: "Enter SKU COGS & Ad Spend",
-    summary:
-      "Open Tab 2 to enter unit COGS (or bulk-import a 2-column Excel file), and enter your Ad Spend in Tab 1 to calculate true net profit down to the dong.",
-    tip: "While typing unit COGS inline, SKU rows stay pinned so nothing jumps under your cursor — click 'Re-sort by Profit/Loss' when done.",
-  },
-  {
-    id: "step-3",
-    stepNumber: 3,
-    title: "Bundle Claim Tickets & Export Accountant Excel",
-    summary:
-      "Use Tab 3 to bundle Red-Flagged order IDs into a 1-tap platform claim ticket, inspect the 21-column ledger in Tab 4, and download the 4-Sheet Excel report in Tab 5.",
-    tip: "Remember to click 'Save Session' before leaving — SoiSàn protects unsaved data with 3-layer exit warnings.",
-  },
-];
-
-const MULTI_FILE_MODES_EN: MultiFileModeItem[] = [
-  {
-    id: "merge",
-    badge: "Same Shop",
-    title: "Merge into 1 Period (Merge)",
-    limitText: `Pro & Agency: up to ${PLANS.pro.maxMergeFiles} files / run`,
-    whenToUse:
-      "When a platform splits income into weekly files (Weeks 1–4) or multiple files within the same month for 1 shop.",
-    highlights: [
-      "Automatically combines all files into a single consolidated report for that shop.",
-      "Automatically deduplicates overlapping Order IDs across weekly exports.",
-      "Safely skips invalid/missing-column files without disrupting valid files.",
-    ],
-  },
-  {
-    id: "batch",
-    badge: "Multiple Shops",
-    title: "Multi-Shop Batch Run (Batch)",
-    limitText: `Pro: ${PLANS.pro.maxBatchFiles} shops • Agency: ${PLANS.agency.maxBatchFiles} shops / run`,
-    whenToUse:
-      `When multi-store sellers or e-commerce accountants need to reconcile ${PLANS.pro.maxBatchFiles}–${PLANS.agency.maxBatchFiles} Shopee & TikTok shops in one go.`,
-    highlights: [
-      "Auto-detects whether each file belongs to Shopee or TikTok Shop.",
-      "Auto-suggests the matching saved shop based on filename.",
-      "Click 'Run & Save Batch' once to generate complete Cloud history for every shop.",
-    ],
-  },
-];
-
-const PLATFORM_EXPORT_GUIDES_EN: PlatformExportGuide[] = [
-  {
-    id: "shopee",
-    platform: "Shopee Vietnam",
-    badgeCls: "bg-orange-600 text-white",
-    borderCls: "border-orange-200",
-    requiredTitle: "1. Settlement / Income Report (Required)",
-    requiredPathSteps: [
-      "Seller Center",
-      "Finance",
-      "My Income",
-      "Released Tab",
-      "Select Date Range",
-      "Export (.xlsx)",
-    ],
-    requiredFileHint:
-      "Contains Order ID, GMV, all 4 platform fees, withheld taxes, and Total Released Payout.",
-    optionalTitle: "2. Order List Report (Optional — Detect Held Orders >15d)",
-    optionalPathSteps: [
-      "Seller Center",
-      "My Orders",
-      "All",
-      "Select Date Range",
-      "Export (.xlsx)",
-    ],
-    optionalFileHint:
-      "Attach in Tab 1 to cross-check and catch delivered orders held unsettled for more than 15 days.",
-  },
-  {
-    id: "tiktok",
-    platform: "TikTok Shop VN",
-    badgeCls: "bg-slate-900 text-white",
-    borderCls: "border-slate-300",
-    requiredTitle: "1. Settlement Statement (Required)",
-    requiredPathSteps: [
-      "Seller Center",
-      "Finance",
-      "Transactions / Settlements",
-      "Select Period",
-      "Export (.xlsx / .csv)",
-    ],
-    requiredFileHint:
-      "Automatically parses signed fee columns and Subtotal after seller discounts per TikTok Shop VN format.",
-    optionalTitle: "2. Orders Report (Optional — Detect Held Orders >15d)",
-    optionalPathSteps: [
-      "Seller Center",
-      "Orders",
-      "Manage Orders",
-      "Export (.xlsx / .csv)",
-    ],
-    optionalFileHint:
-      "Attach in Tab 1 to catch completed orders delivered over 15 days ago that are still missing from settlements.",
-  },
-];
-
-const REPORT_TABS_GUIDE_EN: ReportTabGuideItem[] = [
-  {
-    tabNumber: 1,
-    name: "Overview",
-    goal: "Get an instant view of Net Wallet Payout, Real Net Profit, and held funds.",
-    highlights: [
-      "4 hero KPI cards (GMV counts delivered orders only; returned/cancelled value is tracked separately) + daily trend chart and fee/tax breakdown.",
-      "Enter Ad Spend and slide the High Fee + Affiliate threshold right at the top — when filtering by date range with Ad Spend entered, SoiSàn reminds you to adjust Ad Spend to match.",
-      "Attach an Order List to catch orders held >15 days and click 'Copy Chat Summary' for 1-tap Zalo/Telegram sharing.",
-    ],
-    quickTip:
-      "Whenever you reopen a saved session from History, SoiSàn opens Tab 1 Overview by default so you see top-line metrics immediately.",
-  },
-  {
-    tabNumber: 2,
-    name: "SKU COGS",
-    goal: "Spot bestselling SKUs that are secretly losing money and price for profit.",
-    highlights: [
-      "Automatically sorts net-loss SKUs to the top (isolates standalone adjustments and assigns 0₫ COGS to returned/cancelled orders).",
-      "Bulk-import unit COGS from a 2-column Excel file (SKU, COGS) or edit inline — rows stay stationary while typing; click 'Re-sort by Profit/Loss' once finished.",
-      "Click 'Pricing' on any SKU row to open the Break-Even & Target Margin Calculator pre-filled with real fee + tax rates.",
-    ],
-    quickTip:
-      "On Pro/Agency plans, entered COGS automatically save per shop in the Cloud so you never re-type them next month.",
-  },
-  {
-    tabNumber: 3,
-    name: "Red Flags & Tickets",
-    goal: "Bundle all leaky/overcharged orders into platform claim tickets fast.",
-    highlights: [
-      "Automatically flags orders matching any of the 7 Red Flag rules + dedicated table for delivered orders held unpaid >15 days.",
-      "7-day Claim Deadline tracker (switchable between 7 / 14 days from settlement date): displays 'Due today' / 'Xd left' countdown badges, filters expiring orders, auto-clears alerts once marked Submitted/Refunded, and shows Dashboard alerts.",
-      "3 bulk claim actions: Copy All Order IDs, Download Claim Excel (.xlsx with Claim Deadline column), and Copy Claim Ticket (1-tap) — with an optional 'Only bundle Not Submitted orders' filter to avoid duplicate tickets.",
-      "Click any order row to inspect the itemized fee drawer (press ESC to close) and update ticket progress (Not Submitted / Submitted / Refunded).",
-    ],
-    quickTip:
-      "Mark orders as 'Refunded' when the platform reimburses you — SoiSàn automatically adds them to your 'Recovered From Platforms' ROI card on Dashboard.",
-  },
-  {
-    tabNumber: 4,
-    name: "Order Ledger",
-    goal: "Search, filter, and audit every order across 21 numbered accounting columns.",
-    highlights: [
-      "Fast search by Order ID or SKU, status filters, and smooth pagination even for >1,000-order files.",
-      "Clearly compares Expected Payout [17], Actual Payout [18], and Discrepancy [19] = [17] − [18] to surface hidden deductions immediately.",
-    ],
-    quickTip:
-      "Select specific rows via checkboxes to copy a targeted claim ticket or export only those selected orders to Excel.",
-  },
-  {
-    tabNumber: 5,
-    name: "Tax & Export",
-    goal: "Summarize platform-withheld taxes and download accountant-ready Excel reports.",
-    highlights: [
-      "Isolates VAT + PIT withheld by the platform under Decree 117/2025/ND-CP (typically 1% VAT + 0.5% PIT = 1.5% for household/individual sellers) directly from settlement data.",
-      "Exports a clean, formula-safe 4-Sheet Accountant Excel workbook (.xlsx) protected against spreadsheet formula injection.",
-      "Agency plan automatically prints your company / accounting firm name (White-label) on exported client workbooks.",
-    ],
-    quickTip:
-      `Free plan previews all 5 Tabs for up to ${PLANS.free.monthlyOrderLimit} orders/run; upgrade to Pro or Agency for unlimited orders and 4-Sheet Excel exports.`,
-  },
-];
-
-const RED_FLAG_RULES_EN: RedFlagGuideItem[] = [
-  {
-    code: "NEGATIVE_PAYOUT",
-    severity: "critical",
-    severityLabel: "Critical",
-    title: "Negative Wallet Payout",
-    meaning:
-      "Net payout < 0₫ on an order — the platform debited your seller wallet balance (standalone adjustments/penalties are tracked separately to avoid double counting).",
-    action: "Inspect the order detail drawer and submit a platform dispute ticket if deducted incorrectly.",
-  },
-  {
-    code: "RETURN_FEE_LEAK",
-    severity: "critical",
-    severityLabel: "Critical",
-    title: "Returned Order With Unrefunded Fees / Return Shipping",
-    meaning:
-      "Order was returned/refunded yet the platform still charged commission, payment, service, infrastructure, affiliate, return handling, or return shipping fees.",
-    action: "Use 'Download Claim Excel' to bundle these orders and request fee reimbursement from Seller Support.",
-  },
-  {
-    code: "PAYOUT_MISMATCH",
-    severity: "critical",
-    severityLabel: "Critical",
-    title: "Platform Payout Mismatch (Underpaid)",
-    meaning:
-      "Expected payout [17] exceeds Actual Payout [18] by ≥ 1,000₫ — indicates hidden deductions or unmapped columns.",
-    action: "Check Discrepancy [19] in Tab 4 or click 'Columns' to verify all fee columns are mapped.",
-  },
-  {
-    code: "NEGATIVE_PROFIT",
-    severity: "high",
-    severityLabel: "High Priority",
-    title: "Net Loss Order After COGS",
-    meaning:
-      "Net wallet payout is lower than SKU COGS (commonly caused by stacked Seller Vouchers + high Affiliate commissions).",
-    action: "Open Tab 2 and click 'Pricing' on that SKU to compute a profitable minimum selling price.",
-  },
-  {
-    code: "HIGH_FEE_RATIO",
-    severity: "medium",
-    severityLabel: "Warning",
-    title: "High Platform + Affiliate Fee Ratio",
-    meaning:
-      "Total platform fees + Affiliate commission exceed your configured threshold in Tab 1 (default 30%).",
-    action: "Review Affiliate commission rates or enrolled Freeship Xtra / Voucher Xtra packages.",
-  },
-  {
-    code: "SHIPPING_OVERCHARGE",
-    severity: "medium",
-    severityLabel: "Warning",
-    title: "Shipping Fee Overcharge",
-    meaning:
-      "Extra shipping fee was deducted due to carrier weight/dimension miscalculation.",
-    action: "Take photos of the parcel on a scale with dimensions and file a shipping discrepancy ticket.",
-  },
-  {
-    code: "MISSING_COGS",
-    severity: "info",
-    severityLabel: "Reminder",
-    title: "Missing SKU COGS",
-    meaning:
-      "This SKU has no purchase cost entered yet, so Net Profit temporarily equals Net Payout.",
-    action: "Go to Tab 2 to enter unit COGS or import your Excel COGS sheet for accurate profit.",
-  },
-];
-
-const PRO_AGENCY_TOOLS_EN: ProAgencyToolItem[] = [
-  {
-    id: "pricing-sim",
-    tierKey: "all",
-    tierBadge: "All Plans",
-    title: "SKU Break-Even & Target Price Calculator",
-    summary:
-      "Pre-fills each SKU's unit COGS, actual Platform Fee + Tax %, and return rate to calculate exact break-even price and target-margin selling price (e.g. 20%–30%).",
-    howToUse: "Go to Tab 2 (SKU COGS) → click 'Pricing' at the end of any SKU row.",
-    href: "/",
-    ctaLabel: "Open Audit Tool",
-  },
-  {
-    id: "bulk-claim",
-    tierKey: "pro_agency",
-    tierBadge: "Pro & Agency",
-    title: "1-Tap Bulk Claims & Refund ROI Tracker",
-    summary:
-      "Copy all faulty Order IDs, export Claim Excel files, and track ticket progress (Not Submitted / Submitted / Refunded) to automatically sum your RECOVERED MONEY on Dashboard.",
-    howToUse:
-      "Use the 3 bulk action buttons in Tab 3 (check 'Only bundle Not Submitted orders') and monitor ROI on Dashboard.",
-    href: "/dashboard",
-    ctaLabel: "Open Dashboard",
-  },
-  {
-    id: "compare-periods",
-    tierKey: "all",
-    tierBadge: "All Plans",
-    title: "2-Period Comparison (Period A ↔ Period B)",
-    summary:
-      "Place 2 sessions side-by-side to instantly see % changes in GMV, Net Payout, Fee Ratio, Real Net Profit, and Discrepancies — with 1-click ↔ swap.",
-    howToUse: "Open 'History & Shops' → select 2 sessions in the Period Comparison card.",
-    href: "/dashboard",
-    ctaLabel: "Open Comparison",
-  },
-  {
-    id: "shop-mgmt",
-    tierKey: "pro_agency",
-    tierBadge: "Pro & Agency",
-    title: "Smart Shop & Audit History Management",
-    summary:
-      "Filter shops by Shopee/TikTok, clean pagination (6 shops/page), inline shop rename/platform edit, inline session rename, search, and bulk delete.",
-    howToUse:
-      `Open 'History & Shops' to manage all your stores (Pro up to ${PLANS.pro.maxShops} shops • Agency up to ${PLANS.agency.maxShops} shops).`,
-    href: "/dashboard",
-    ctaLabel: "Manage Shops",
-  },
-  {
-    id: "agency-suite",
-    tierKey: "agency_only",
-    tierBadge: "Agency Exclusive",
-    title: "3-Sheet Consolidated Multi-Shop Excel & White-Label",
-    summary:
-      "Consolidate data across multiple stores by month or selected client group into a single 3-sheet Excel workbook branded with your company / accounting firm name.",
-    howToUse:
-      "Open 'History & Shops' → Agency Toolkit card to save your White-label brand and export consolidated reports.",
-    href: "/pricing",
-    ctaLabel: "View Agency Plan",
-  },
-  {
-    id: "theme-support",
-    tierKey: "all",
-    tierBadge: "All Plans",
-    title: "Light / Dark Mode & Two-Way Support Inbox",
-    summary:
-      "Switch between Light and Dark Mode for late-night auditing (persisted automatically) and submit bug reports with direct replies from the SoiSàn team.",
-    howToUse:
-      "Click the Moon/Sun icon in the header or open your account menu → 'Report Issue'.",
-    href: "/profile?tab=reports",
-    ctaLabel: "Open Profile & Support",
-  },
-];
-
-const FAQ_GROUPS_EN: FaqGroup[] = [
-  {
-    id: "security",
-    title: "File Security & Excel Privacy",
-    items: [
-      {
-        id: "faq-privacy",
-        groupId: "security",
-        q: "Are my shop's revenue Excel files uploaded to anyone's server?",
-        a: "No. All Excel/CSV parsing and reconciliation runs 100% inside your browser. Normalized results are only saved to your private account (protected by Postgres Row-Level Security) when you explicitly click 'Save Session'.",
-      },
-      {
-        id: "faq-wrong-file",
-        groupId: "security",
-        q: "What if I accidentally drop an Order List into the Settlement box or a file has missing columns?",
-        a: "SoiSàn automatically detects invalid, empty, or missing-column files (Order ID, GMV, Net Payout) and opens the Column Mapper modal so you can pick the right sheet or map columns in seconds — without breaking your active report.",
-      },
-      {
-        id: "faq-unsaved",
-        groupId: "security",
-        q: "Will I lose unsaved reconciliation work if I click another tab or browser Back?",
-        a: "SoiSàn protects unsaved sessions with 3 automatic warning layers: clicking 'Back' inside the page, clicking another header link, or pressing browser Back (←) will all prompt for confirmation before leaving.",
-      },
-    ],
-  },
-  {
-    id: "usage",
-    title: "Reconciliation Workflow & Numbers",
-    items: [
-      {
-        id: "faq-sku-remember",
-        groupId: "usage",
-        q: "How do I avoid re-entering SKU COGS every month?",
-        a: "Create a dedicated shop in 'History & Shops' (e.g. Shopee Store A, TikTok Store B) and select it before dropping files on the home page. On Pro/Agency plans, your entire SKU COGS table saves and reloads automatically per shop.",
-      },
-      {
-        id: "faq-date-filter",
-        groupId: "usage",
-        q: "Should I filter by 'Settlement Date' or 'Order Date'?",
-        a: "Use 'Settlement Date' when reconciling wallet payouts and monthly bank statements with accounting. Use 'Order Date' when measuring whether a Mega Sale campaign (11/11, 12/12...) actually made profit.",
-      },
-      {
-        id: "faq-claim-window",
-        groupId: "usage",
-        q: "How does the 7-day Claim Deadline tracker work?",
-        a: "On Shopee and TikTok Shop, shipping and return fee disputes often have tight claim windows (typically 7 days from settlement date, up to 14–30 days for certain claims). SoiSàn counts down 7 days automatically (toggleable to 14 days in Tab 3), shows 'Due today' / 'Xd left' badges, includes the deadline column in exported Claim Excel files, and displays Dashboard alerts until marked 'Submitted' or 'Refunded'.",
-      },
-    ],
-  },
-  {
-    id: "billing",
-    title: "Plans, Prorated Upgrades & Expiry",
-    items: [
-      {
-        id: "faq-pricing",
-        groupId: "billing",
-        q: "How are Pro / Agency plans and cycle discounts priced?",
-        a: `Free is free forever (up to ${PLANS.free.monthlyOrderLimit} orders/run, ${PLANS.free.maxShops} shop). Pro starts at ${PRO_BASE_VND_EN}/month (-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% first month = ${PRO_FIRST_VND_EN}); Agency starts at ${AGENCY_BASE_VND_EN}/month (-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% first month = ${AGENCY_FIRST_VND_EN}). Multi-month cycles of 3 / 6 / 12 months always save ${MULTI_MONTH_DISCOUNT_PCT[3]}% / ${MULTI_MONTH_DISCOUNT_PCT[6]}% / ${MULTI_MONTH_DISCOUNT_PCT[12]}% unlimited times.`,
-      },
-      {
-        id: "faq-proration",
-        groupId: "billing",
-        q: "If I upgrade from Pro to Agency mid-cycle, do I lose my remaining Pro balance?",
-        a: "No. SoiSàn automatically calculates your prorated credit (unused cash value of your active Pro plan, including stacked Pro renewals) and deducts it directly from your Agency upgrade price. If your unused Pro credit exceeds a short cycle, Pricing warns you and suggests the smallest cycle that applies 100% credit.",
-      },
-      {
-        id: "faq-expiry",
-        groupId: "billing",
-        q: "Will my saved shops or history be deleted when my plan expires?",
-        a: `Never. Your shops and audit history remain safely stored. Within 24 hours before expiry, SoiSàn shows an early-renewal banner — renewing in that 24h window stacks your remaining time plus +${EARLY_RENEWAL_BONUS_DAYS} bonus free days. Once expired, the account simply reverts to Free (locking Pro/Agency actions) and unlocks instantly upon VietQR renewal.`,
-      },
-    ],
-  },
-];
-
-const ALL_FAQS_EN: FaqItem[] = FAQ_GROUPS_EN.flatMap((g) => g.items);
-
-export interface GuideBundle {
-  tabs: GuideTabDef[];
-  quickSteps: QuickStepItem[];
-  multiFileModes: MultiFileModeItem[];
-  platforms: PlatformExportGuide[];
-  reportTabs: ReportTabGuideItem[];
-  redFlags: RedFlagGuideItem[];
-  proTools: ProAgencyToolItem[];
-  faqGroups: FaqGroup[];
-  allFaqs: FaqItem[];
-}
-
-export function getGuideBundle(locale: Locale = "vi"): GuideBundle {
-  if (locale === "en") {
-    return {
-      tabs: GUIDE_TABS_EN,
-      quickSteps: QUICK_STEPS_EN,
-      multiFileModes: MULTI_FILE_MODES_EN,
-      platforms: PLATFORM_EXPORT_GUIDES_EN,
-      reportTabs: REPORT_TABS_GUIDE_EN,
-      redFlags: RED_FLAG_RULES_EN,
-      proTools: PRO_AGENCY_TOOLS_EN,
-      faqGroups: FAQ_GROUPS_EN,
-      allFaqs: ALL_FAQS_EN,
-    };
-  }
-  return {
-    tabs: GUIDE_TABS,
-    quickSteps: QUICK_STEPS,
-    multiFileModes: MULTI_FILE_MODES,
-    platforms: PLATFORM_EXPORT_GUIDES,
-    reportTabs: REPORT_TABS_GUIDE,
-    redFlags: RED_FLAG_RULES,
-    proTools: PRO_AGENCY_TOOLS.map((t) => ({
-      ...t,
-      tierKey:
-        t.tierBadge === "Độc quyền Agency"
-          ? "agency_only"
-          : t.tierBadge === "Pro & Agency"
-            ? "pro_agency"
-            : "all",
-    })),
-    faqGroups: FAQ_GROUPS,
-    allFaqs: ALL_FAQS,
-  };
-}
-
 /**
  * Strips Vietnamese diacritics and normalizes case so searching "hoa von", "bu tru",
  * or "co do" matches "hòa vốn", "bù trừ", and "Cờ Đỏ" effortlessly.
@@ -1033,46 +549,35 @@ export interface GuideSearchResults {
   totalCount: number;
 }
 
-export function searchGuideContent(
-  query: string,
-  locale: Locale = "vi"
-): GuideSearchResults {
-  const bundle = getGuideBundle(locale);
+export function searchGuideContent(query: string): GuideSearchResults {
   const q = normalizeGuideQuery(query);
   if (!q) {
     return {
-      steps: bundle.quickSteps,
-      multiFileModes: bundle.multiFileModes,
-      platforms: bundle.platforms,
-      reportTabs: bundle.reportTabs,
-      redFlags: bundle.redFlags,
-      proTools: bundle.proTools,
-      faqs: bundle.allFaqs,
+      steps: QUICK_STEPS,
+      multiFileModes: MULTI_FILE_MODES,
+      platforms: PLATFORM_EXPORT_GUIDES,
+      reportTabs: REPORT_TABS_GUIDE,
+      redFlags: RED_FLAG_RULES,
+      proTools: PRO_AGENCY_TOOLS,
+      faqs: ALL_FAQS,
       totalCount:
-        bundle.quickSteps.length +
-        bundle.multiFileModes.length +
-        bundle.platforms.length +
-        bundle.reportTabs.length +
-        bundle.redFlags.length +
-        bundle.proTools.length +
-        bundle.allFaqs.length,
+        QUICK_STEPS.length +
+        MULTI_FILE_MODES.length +
+        PLATFORM_EXPORT_GUIDES.length +
+        REPORT_TABS_GUIDE.length +
+        RED_FLAG_RULES.length +
+        PRO_AGENCY_TOOLS.length +
+        ALL_FAQS.length,
     };
   }
 
-  const steps = bundle.quickSteps.filter((s) =>
-    matchesNormalized(
-      q,
-      `buoc ${s.stepNumber}`,
-      `step ${s.stepNumber}`,
-      s.title,
-      s.summary,
-      s.tip
-    )
+  const steps = QUICK_STEPS.filter((s) =>
+    matchesNormalized(q, `buoc ${s.stepNumber}`, s.title, s.summary, s.tip)
   );
-  const multiFileModes = bundle.multiFileModes.filter((m) =>
+  const multiFileModes = MULTI_FILE_MODES.filter((m) =>
     matchesNormalized(q, m.badge, m.title, m.limitText, m.whenToUse, ...m.highlights)
   );
-  const platforms = bundle.platforms.filter((p) =>
+  const platforms = PLATFORM_EXPORT_GUIDES.filter((p) =>
     matchesNormalized(
       q,
       p.platform,
@@ -1084,7 +589,7 @@ export function searchGuideContent(
       ...p.optionalPathSteps
     )
   );
-  const reportTabs = bundle.reportTabs.filter((t) =>
+  const reportTabs = REPORT_TABS_GUIDE.filter((t) =>
     matchesNormalized(
       q,
       `tab ${t.tabNumber}`,
@@ -1094,13 +599,13 @@ export function searchGuideContent(
       ...t.highlights
     )
   );
-  const redFlags = bundle.redFlags.filter((r) =>
+  const redFlags = RED_FLAG_RULES.filter((r) =>
     matchesNormalized(q, r.code, r.severityLabel, r.title, r.meaning, r.action)
   );
-  const proTools = bundle.proTools.filter((t) =>
+  const proTools = PRO_AGENCY_TOOLS.filter((t) =>
     matchesNormalized(q, t.tierBadge, t.title, t.summary, t.howToUse)
   );
-  const faqs = bundle.allFaqs.filter((f) => matchesNormalized(q, f.q, f.a));
+  const faqs = ALL_FAQS.filter((f) => matchesNormalized(q, f.q, f.a));
 
   return {
     steps,

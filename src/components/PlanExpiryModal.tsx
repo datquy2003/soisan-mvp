@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Clock, AlertTriangle, X, ArrowRight, ShieldAlert } from "lucide-react";
-import type { PlanTier, UserProfile } from "@/lib/db/types";
+import type { UserProfile } from "@/lib/db/types";
 import {
   invalidateBillingAndProfileCache,
   setCachedProfile,
@@ -15,23 +15,20 @@ import {
   EXPIRY_WARNING_THRESHOLD_MS,
   formatExactDateTimeVn,
   formatRemainingDurationVn,
-  getLocalizedPlan,
   PLANS,
 } from "@/lib/payments/vietqr";
-import { useLocale } from "@/components/LocaleProvider";
 
 interface PlanExpiryModalProps {
   profile: UserProfile | null;
 }
 
 export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
-  const { locale } = useLocale();
-  const isEn = locale === "en";
   const pathname = usePathname();
   const [now, setNow] = useState<Date>(() => new Date());
   const [dismissedModal, setDismissedModal] = useState(false);
-  const [justExpiredPlanTier, setJustExpiredPlanTier] =
-    useState<PlanTier | null>(null);
+  const [justExpiredPlanName, setJustExpiredPlanName] = useState<string | null>(
+    null
+  );
   const syncedExpiryKeyRef = useRef<string | null>(null);
   const syncRetryTimerRef = useRef<number | null>(null);
 
@@ -99,7 +96,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
   // Clear stale red "just expired" strip immediately if user signs out OR upgrades/renews back to a paid plan!
   useEffect(() => {
     if (!profile) {
-      setJustExpiredPlanTier(null);
+      setJustExpiredPlanName(null);
       syncedExpiryKeyRef.current = null;
       return;
     }
@@ -107,7 +104,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       profile.planTier !== "free" &&
       (!evalState || !evalState.isExpired)
     ) {
-      setJustExpiredPlanTier(null);
+      setJustExpiredPlanName(null);
     }
   }, [profile, evalState]);
 
@@ -126,7 +123,8 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     if (syncedExpiryKeyRef.current === expiryKey) return;
     syncedExpiryKeyRef.current = expiryKey;
 
-    setJustExpiredPlanTier(profile.planTier);
+    const expiredLabel = PLANS[profile.planTier].name;
+    setJustExpiredPlanName(expiredLabel);
 
     // 1. Immediately downgrade in-memory profile & notify Header + active pages in 0ms
     const downgraded: UserProfile = {
@@ -171,7 +169,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
   }, [profile, evalState]);
 
   const is24hPopupVisible = Boolean(
-    !justExpiredPlanTier &&
+    !justExpiredPlanName &&
       profile &&
       evalState &&
       evalState.shouldShow24hWarning &&
@@ -200,44 +198,31 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
   }, [is24hPopupVisible, profile?.planExpiresAt]);
 
   // Show expired confirmation strip if plan just expired during this live session
-  if (justExpiredPlanTier) {
-    const expiredPlanName = getLocalizedPlan(justExpiredPlanTier, locale).name;
+  if (justExpiredPlanName) {
     return (
       <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-950">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
             <span>
-              {isEn ? (
-                <>
-                  Your <strong>{expiredPlanName}</strong> plan has expired — your account has automatically switched to the{" "}
-                  <strong>Free</strong> plan.
-                </>
-              ) : (
-                <>
-                  Gói <strong>{expiredPlanName}</strong> của bạn đã hết hạn — tài khoản đã tự động chuyển về gói{" "}
-                  <strong>Miễn phí (Free)</strong>.
-                </>
-              )}
+              Gói <strong>{justExpiredPlanName}</strong> của bạn đã hết hạn — tài khoản đã tự động chuyển về gói{" "}
+              <strong>Miễn phí (Free)</strong>.
             </span>
           </div>
           <div className="flex items-center gap-2">
             {pathname !== "/pricing" && (
               <Link
                 href="/pricing"
-                prefetch={false}
                 className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
               >
-                {isEn ? "Renew now" : "Gia hạn lại ngay"}
+                Gia hạn lại ngay
                 <ArrowRight className="h-3 w-3" />
               </Link>
             )}
             <button
               type="button"
-              onClick={() => setJustExpiredPlanTier(null)}
-              aria-label={
-                isEn ? "Dismiss expiry notice" : "Đóng thông báo hết hạn"
-              }
+              onClick={() => setJustExpiredPlanName(null)}
+              aria-label="Đóng thông báo hết hạn"
               className="rounded-lg p-1 text-rose-600 hover:bg-rose-100"
             >
               <X className="h-3.5 w-3.5" />
@@ -258,9 +243,9 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     return null;
   }
 
-  const planName = getLocalizedPlan(profile.planTier, locale).name;
-  const remainingText = formatRemainingDurationVn(evalState.msRemaining, locale);
-  const exactExpiryText = formatExactDateTimeVn(profile.planExpiresAt, locale);
+  const planName = PLANS[profile.planTier].name;
+  const remainingText = formatRemainingDurationVn(evalState.msRemaining);
+  const exactExpiryText = formatExactDateTimeVn(profile.planExpiresAt);
 
   const handleDismiss = () => {
     setDismissedModal(true);
@@ -280,30 +265,17 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              {isEn ? (
-                <>
-                  Your <strong>{planName}</strong> plan expires in{" "}
-                  <strong className="text-rose-600">{remainingText}</strong> (at{" "}
-                  <strong>{exactExpiryText}</strong>).
-                </>
-              ) : (
-                <>
-                  Gói <strong>{planName}</strong> sắp hết hạn sau{" "}
-                  <strong className="text-rose-600">{remainingText}</strong> (lúc{" "}
-                  <strong>{exactExpiryText}</strong>).
-                </>
-              )}
+              Gói <strong>{planName}</strong> sắp hết hạn sau{" "}
+              <strong className="text-rose-600">{remainingText}</strong> (lúc{" "}
+              <strong>{exactExpiryText}</strong>).
             </span>
           </div>
           {pathname !== "/pricing" && (
             <Link
               href="/pricing"
-              prefetch={false}
               className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
             >
-              {isEn
-                ? "Renew now (+3 free bonus days)"
-                : "Gia hạn ngay (+Tặng 3 ngày miễn phí)"}
+              Gia hạn ngay (+Tặng 3 ngày miễn phí)
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
@@ -332,19 +304,13 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
                     id="plan-expiry-modal-title"
                     className="text-sm font-extrabold"
                   >
-                    {isEn
-                      ? "Notice: Your plan expires in less than 24 hours!"
-                      : "Thông báo: Gói cước sắp hết hạn trong chưa đầy 24 giờ!"}
+                    Thông báo: Gói cước sắp hết hạn trong chưa đầy 24 giờ!
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={handleDismiss}
-                  aria-label={
-                    isEn
-                      ? "Close expiry warning"
-                      : "Đóng thông báo sắp hết hạn"
-                  }
+                  aria-label="Đóng thông báo sắp hết hạn"
                   className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
                 >
                   <X className="h-4 w-4" />
@@ -353,34 +319,21 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
 
               <div className="space-y-4 p-6 text-xs text-slate-600">
                 <p className="leading-relaxed">
-                  {isEn ? (
-                    <>
-                      Your <strong className="text-slate-900">{planName}</strong> plan will expire in{" "}
-                      <strong className="text-rose-600">{remainingText}</strong>.
-                    </>
-                  ) : (
-                    <>
-                      Gói <strong className="text-slate-900">{planName}</strong> của bạn sẽ hết hạn sau{" "}
-                      <strong className="text-rose-600">{remainingText}</strong>.
-                    </>
-                  )}
+                  Gói <strong className="text-slate-900">{planName}</strong> của bạn sẽ hết hạn sau{" "}
+                  <strong className="text-rose-600">{remainingText}</strong>.
                 </p>
 
                 <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                   {profile.planStartedAt && (
                     <div className="flex justify-between">
-                      <span className="text-slate-500">
-                        {isEn ? "Activated at:" : "Đăng ký lúc:"}
-                      </span>
+                      <span className="text-slate-500">Đăng ký lúc:</span>
                       <span className="font-mono font-semibold text-slate-800">
-                        {formatExactDateTimeVn(profile.planStartedAt, locale)}
+                        {formatExactDateTimeVn(profile.planStartedAt)}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span className="text-slate-500">
-                      {isEn ? "Exact expiry:" : "Hết hạn chính xác lúc:"}
-                    </span>
+                    <span className="text-slate-500">Hết hạn chính xác lúc:</span>
                     <span className="font-mono font-bold text-rose-600">
                       {exactExpiryText}
                     </span>
@@ -388,19 +341,9 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
                 </div>
 
                 <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[11px] font-medium text-emerald-900">
-                  {isEn ? (
-                    <>
-                      🎁 <strong>On-time renewal bonus:</strong> Renew within the 24-hour window before expiry to receive{" "}
-                      <strong className="text-emerald-700">+3 FREE BONUS DAYS</strong>{" "}
-                      (stacked seamlessly onto your current expiry timestamp — zero lost minutes, plus up to <strong>25% off</strong> 3/6/12-month plans)!
-                    </>
-                  ) : (
-                    <>
-                      🎁 <strong>Quà thưởng gia hạn đúng hạn:</strong> Gia hạn ngay trong khung 24h trước khi hết giờ bạn sẽ được{" "}
-                      <strong className="text-emerald-700">TẶNG THÊM +3 NGÀY SỬ DỤNG MIỄN PHÍ</strong>{" "}
-                      (cộng dồn nối tiếp vào giờ hết hạn hiện tại, không mất bất kỳ phút nào + giảm thêm tới <strong>25%</strong> gói 3/6/12 tháng)!
-                    </>
-                  )}
+                  🎁 <strong>Quà thưởng gia hạn đúng hạn:</strong> Gia hạn ngay trong khung 24h trước khi hết giờ bạn sẽ được{" "}
+                  <strong className="text-emerald-700">TẶNG THÊM +3 NGÀY SỬ DỤNG MIỄN PHÍ</strong>{" "}
+                  (cộng dồn nối tiếp vào giờ hết hạn hiện tại, không mất bất kỳ phút nào + giảm thêm tới <strong>25%</strong> gói 3/6/12 tháng)!
                 </p>
 
                 <div className="flex items-center justify-end gap-2 pt-1">
@@ -409,15 +352,14 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
                     onClick={handleDismiss}
                     className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-600 hover:bg-slate-50"
                   >
-                    {isEn ? "Remind me later" : "Nhắc lại sau"}
+                    Nhắc lại sau
                   </button>
                   <Link
                     href="/pricing"
-                    prefetch={false}
                     onClick={handleDismiss}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-bold text-white hover:bg-slate-800"
                   >
-                    {isEn ? "Renew now" : "Gia hạn ngay"}
+                    Gia hạn ngay
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>

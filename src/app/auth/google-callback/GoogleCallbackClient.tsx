@@ -24,7 +24,6 @@ import {
 } from "@/lib/payments/pricing-intent";
 import { AppHeader } from "@/components/AppHeader";
 import { AuthSyncLockOverlay } from "@/components/AuthSyncLockOverlay";
-import { useLocale } from "@/components/LocaleProvider";
 
 function readAndConsumeStoredOidcState(): StoredGoogleOidcState | null {
   if (typeof window === "undefined") return null;
@@ -59,8 +58,6 @@ function consumeGoogleOidcGateCookie(): void {
 }
 
 export function GoogleCallbackClient() {
-  const { locale } = useLocale();
-  const isEn = locale === "en";
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,7 +85,7 @@ export function GoogleCallbackClient() {
         : parseGoogleOidcHashFragment(rawSearch.replace(/^\?/, "#"));
       const stored = readAndConsumeStoredOidcState();
 
-      const validation = validateGoogleOidcCallback({ parsed, stored, locale });
+      const validation = validateGoogleOidcCallback({ parsed, stored });
       if (!validation.ok) {
         if (validation.code === "google_cancelled") {
           window.location.replace("/login?error=google_cancelled");
@@ -103,11 +100,7 @@ export function GoogleCallbackClient() {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         if (active) {
-          setErrorMessage(
-            isEn
-              ? "Supabase connection is not configured for this app."
-              : "Chưa cấu hình kết nối Supabase cho ứng dụng."
-          );
+          setErrorMessage("Chưa cấu hình kết nối Supabase cho ứng dụng.");
         }
         return;
       }
@@ -122,7 +115,7 @@ export function GoogleCallbackClient() {
           });
 
         if (idTokenErr) {
-          throw new Error(mapGoogleIdTokenError(idTokenErr.message, locale));
+          throw new Error(mapGoogleIdTokenError(idTokenErr.message));
         }
 
         if (data.user) {
@@ -148,9 +141,7 @@ export function GoogleCallbackClient() {
           setErrorMessage(
             err instanceof Error
               ? err.message
-              : isEn
-                ? "Could not verify your Google account right now."
-                : "Không thể xác thực tài khoản Google lúc này."
+              : "Không thể xác thực tài khoản Google lúc này."
           );
         }
       }
@@ -160,7 +151,7 @@ export function GoogleCallbackClient() {
     return () => {
       active = false;
     };
-  }, [isEn, locale]);
+  }, []);
 
   const isSyncing = !errorMessage;
 
@@ -170,16 +161,8 @@ export function GoogleCallbackClient() {
       <AuthSyncLockOverlay
         active={isSyncing}
         variant="modal"
-        title={
-          isEn
-            ? "Completing Google Sign-In..."
-            : "Đang hoàn tất đăng nhập Google..."
-        }
-        description={
-          isEn
-            ? "Please wait a moment and stay on this page while SoiSàn syncs your account."
-            : "Vui lòng chờ giây lát và không đóng hay chuyển trang để SoiSàn đồng bộ tài khoản của bạn."
-        }
+        title="Đang hoàn tất đăng nhập Google..."
+        description="Vui lòng chờ giây lát và không đóng hay chuyển trang để SoiSàn đồng bộ tài khoản của bạn."
       />
       {errorMessage ? (
         <main className="mx-auto flex max-w-md items-center justify-center px-4 py-16">
@@ -188,20 +171,17 @@ export function GoogleCallbackClient() {
               <AlertCircle className="h-6 w-6" />
             </div>
             <h1 className="text-lg font-extrabold text-slate-900">
-              {isEn
-                ? "Google Sign-In Incomplete"
-                : "Đăng nhập Google chưa hoàn tất"}
+              Đăng nhập Google chưa hoàn tất
             </h1>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">
               {errorMessage}
             </p>
             <Link
               href="/login"
-              prefetch={false}
               className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {isEn ? "Back to Sign In" : "Quay lại trang đăng nhập"}
+              Quay lại trang đăng nhập
             </Link>
           </div>
         </main>

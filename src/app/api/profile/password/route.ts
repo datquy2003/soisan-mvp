@@ -9,22 +9,15 @@ import {
 } from "@/lib/auth/account-status";
 import { toSessionCookieOptions } from "@/lib/auth/session-cookies";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
-import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 export async function POST(request: NextRequest) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
-  const isEn = getRequestLocale(request) === "en";
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Supabase is not configured."
-          : "Supabase chưa được cấu hình.",
-      },
+      { ok: false, error: "Supabase chưa được cấu hình." },
       { status: 503 }
     );
   }
@@ -35,12 +28,7 @@ export async function POST(request: NextRequest) {
 
   if (!user || !user.email) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Please sign in again to change your password."
-          : "Vui lòng đăng nhập lại để đổi mật khẩu.",
-      },
+      { ok: false, error: "Vui lòng đăng nhập lại để đổi mật khẩu." },
       { status: 401 }
     );
   }
@@ -54,10 +42,7 @@ export async function POST(request: NextRequest) {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn ? "Invalid request payload." : "Dữ liệu gửi lên không hợp lệ.",
-      },
+      { ok: false, error: "Dữ liệu gửi lên không hợp lệ." },
       { status: 400 }
     );
   }
@@ -68,34 +53,19 @@ export async function POST(request: NextRequest) {
 
   if (newPassword.length < 6) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "New password must be at least 6 characters."
-          : "Mật khẩu mới cần tối thiểu 6 ký tự.",
-      },
+      { ok: false, error: "Mật khẩu mới cần tối thiểu 6 ký tự." },
       { status: 400 }
     );
   }
   if (newPassword.length > 128) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "New password can be at most 128 characters."
-          : "Mật khẩu mới tối đa 128 ký tự.",
-      },
+      { ok: false, error: "Mật khẩu mới tối đa 128 ký tự." },
       { status: 400 }
     );
   }
   if (newPassword !== confirmPassword) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Password confirmation does not match."
-          : "Mật khẩu xác nhận không khớp.",
-      },
+      { ok: false, error: "Mật khẩu xác nhận không khớp." },
       { status: 400 }
     );
   }
@@ -113,9 +83,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "This account is suspended and cannot change its password."
-          : "Tài khoản đang bị cấm sử dụng, không thể đổi mật khẩu.",
+        error: "Tài khoản đang bị cấm sử dụng, không thể đổi mật khẩu.",
       },
       { status: 403 }
     );
@@ -134,12 +102,7 @@ export async function POST(request: NextRequest) {
   if (hasExistingPassword) {
     if (!currentPassword) {
       return NextResponse.json(
-        {
-          ok: false,
-          error: isEn
-            ? "Please enter your current password."
-            : "Vui lòng nhập mật khẩu hiện tại.",
-        },
+        { ok: false, error: "Vui lòng nhập mật khẩu hiện tại." },
         { status: 400 }
       );
     }
@@ -147,9 +110,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: isEn
-            ? "New password must be different from your current password."
-            : "Mật khẩu mới phải khác với mật khẩu hiện tại.",
+          error: "Mật khẩu mới phải khác với mật khẩu hiện tại.",
         },
         { status: 400 }
       );
@@ -175,9 +136,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: isEn
-            ? "Current password is incorrect. Please check again (or use Forgot password if you don't remember it)."
-            : "Mật khẩu hiện tại không chính xác. Vui lòng kiểm tra lại (hoặc dùng Quên mật khẩu nếu bạn không nhớ).",
+          error:
+            "Mật khẩu hiện tại không chính xác. Vui lòng kiểm tra lại (hoặc dùng Quên mật khẩu nếu bạn không nhớ).",
         },
         { status: 400 }
       );
@@ -274,12 +234,8 @@ export async function POST(request: NextRequest) {
     ok: true,
     mode: hasExistingPassword ? "changed" : "created",
     message: hasExistingPassword
-      ? isEn
-        ? "Password changed successfully!"
-        : "Đã đổi mật khẩu thành công!"
-      : isEn
-        ? "Password created successfully! You can now sign in with either Google or Email & Password."
-        : "Đã tạo mật khẩu riêng thành công! Từ giờ bạn có thể đăng nhập bằng cả Google lẫn Email & Mật khẩu.",
+      ? "Đã đổi mật khẩu thành công!"
+      : "Đã tạo mật khẩu riêng thành công! Từ giờ bạn có thể đăng nhập bằng cả Google lẫn Email & Mật khẩu.",
     authMeta: {
       isEmailVerified: Boolean(authUser.email_confirmed_at),
       providers: nextProviders,

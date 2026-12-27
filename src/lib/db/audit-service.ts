@@ -46,92 +46,6 @@ import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
 import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
 import type { UnreadSupportSummary } from "@/lib/support/inbox-helpers";
-import { readClientLocale } from "@/lib/i18n/locale-manager";
-import type { Locale } from "@/lib/i18n/types";
-
-/**
- * Translates PostgreSQL trigger RAISE EXCEPTION & RLS error strings into English
- * when the UI is in English mode (`locale === "en"`), leaving Vietnamese intact by default.
- */
-export function localizeDbError(
-  rawMessage: string | null | undefined,
-  locale: Locale = "vi"
-): string {
-  const msg = (rawMessage ?? "").trim();
-  if (!msg || locale !== "en") return msg;
-
-  const shopLimitMatch = msg.match(
-    /Đã đạt giới hạn tối đa\s+(\d+)\s+gian hàng của gói\s+([A-Z0-9_]+)/i
-  );
-  if (shopLimitMatch) {
-    return `You have reached the maximum limit of ${shopLimitMatch[1]} shops for the ${shopLimitMatch[2]} plan.`;
-  }
-  if (msg.includes("Gói Miễn phí chỉ lưu tối đa 2 kỳ lịch sử")) {
-    return "The Free plan stores up to 2 reconciliation sessions. Please delete an older session or upgrade to Pro for unlimited history.";
-  }
-  if (msg.includes("Gói Miễn phí chỉ cho phép lưu tối đa 50 đơn hàng")) {
-    return "The Free plan allows saving up to 50 orders per reconciliation session.";
-  }
-  if (
-    msg.includes(
-      "Tài khoản đang bị cấm sử dụng, không thể thay đổi hoặc xóa dữ liệu"
-    )
-  ) {
-    return "This account is suspended and cannot modify or delete data.";
-  }
-  if (
-    msg.includes("Tài khoản đang bị cấm sử dụng, không thể cập nhật thông tin")
-  ) {
-    return "This account is suspended and cannot update profile information.";
-  }
-  if (msg.includes("Tài khoản đang bị cấm sử dụng")) {
-    return "This account is suspended.";
-  }
-  if (
-    msg.includes("Không có quyền tự thay đổi vai trò") ||
-    msg.includes("Không có quyền tự thay đổi gói cước")
-  ) {
-    return "You do not have permission to change your role, plan tier, expiry, or promo status.";
-  }
-  if (msg.includes("Tính năng White-label thương hiệu chỉ dành cho gói Agency")) {
-    return "White-label branding is exclusively available on an active Agency plan.";
-  }
-  if (msg.includes("Tên thương hiệu White-label tối đa 120 ký tự")) {
-    return "White-label brand name can be at most 120 characters.";
-  }
-  if (msg.includes("Tên hiển thị tối đa 80 ký tự")) {
-    return "Display name can be at most 80 characters.";
-  }
-  if (msg.includes("Số điện thoại không hợp lệ")) {
-    return "Invalid phone number.";
-  }
-  if (msg.includes("Link Shopee không hợp lệ")) {
-    return "Invalid Shopee link for security reasons.";
-  }
-  if (msg.includes("Link TikTok Shop không hợp lệ")) {
-    return "Invalid TikTok Shop link for security reasons.";
-  }
-  if (msg.includes("Ảnh đại diện vượt quá dung lượng cho phép")) {
-    return "Avatar image exceeds the maximum allowed size.";
-  }
-  if (msg.includes("Định dạng ảnh đại diện không hợp lệ")) {
-    return "Invalid avatar format (only HTTPS or JPG/PNG/WebP allowed).";
-  }
-  if (
-    msg.includes(
-      "Tính năng này yêu cầu gói Chủ Shop (Pro) hoặc Kế toán (Agency)"
-    )
-  ) {
-    return "This feature requires an active Pro or Agency plan.";
-  }
-  if (msg.includes("Theo dõi tiến độ Ticket hoàn tiền là tính năng của gói Pro")) {
-    return "Claim ticket progress tracking requires an active Pro or Agency plan.";
-  }
-  if (/row-level security/i.test(msg)) {
-    return "Permission denied by database security policy.";
-  }
-  return msg;
-}
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
 const LOCAL_SESSIONS_KEY = "soisan_local_sessions_v1";
@@ -978,8 +892,6 @@ export async function getCurrentProfile(opts?: {
 }
 
 export async function updateAgencyBrandName(brandName: string): Promise<void> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
   const trimmed = brandName.trim();
   const profile = await getCurrentProfile();
   if (
@@ -990,9 +902,7 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
     )
   ) {
     throw new Error(
-      isEn
-        ? "White-label branding is exclusively available on the Agency plan."
-        : "Tính năng White-label thương hiệu chỉ dành cho gói Kế toán / Agency."
+      "Tính năng White-label thương hiệu chỉ dành cho gói Kế toán / Agency."
     );
   }
 
@@ -1011,13 +921,7 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
     data: { session },
   } = await supabase.auth.getSession();
   const user = session?.user;
-  if (!user) {
-    throw new Error(
-      isEn
-        ? "Please sign in to save your brand name."
-        : "Bạn cần đăng nhập để lưu tên thương hiệu."
-    );
-  }
+  if (!user) throw new Error("Bạn cần đăng nhập để lưu tên thương hiệu.");
 
   const { error } = await supabase
     .from("profiles")
@@ -1025,7 +929,7 @@ export async function updateAgencyBrandName(brandName: string): Promise<void> {
     .eq("id", user.id);
 
   if (error) {
-    throw new Error(localizeDbError(error.message, locale));
+    throw new Error(error.message);
   }
 
   if (profileCache?.value) {
@@ -1142,9 +1046,7 @@ export async function createShop(
   name: string,
   platform: Platform
 ): Promise<ShopRecord> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
-  const validated = validateShopInput(name, platform, locale);
+  const validated = validateShopInput(name, platform);
   if (!validated.ok) {
     throw new ShopActionError("VALIDATION", validated.error);
   }
@@ -1158,7 +1060,7 @@ export async function createShop(
     if (!session?.user) {
       throw new ShopActionError(
         "UNAUTHENTICATED",
-        isEn ? "Please sign in to create a shop." : "Bạn cần đăng nhập để tạo Shop."
+        "Bạn cần đăng nhập để tạo Shop."
       );
     }
     authUserId = session.user.id;
@@ -1176,7 +1078,7 @@ export async function createShop(
   if (existingShops.length >= maxShops) {
     throw new ShopActionError(
       "PLAN_LIMIT_REACHED",
-      getShopQuotaExceededMessage(tier, maxShops, locale)
+      getShopQuotaExceededMessage(tier, maxShops)
     );
   }
 
@@ -1208,10 +1110,7 @@ export async function createShop(
     .single();
 
   if (error || !data) {
-    throw new Error(
-      localizeDbError(error?.message, locale) ||
-        (isEn ? "Unable to create a new shop." : "Không thể tạo Shop mới.")
-    );
+    throw new Error(error?.message ?? "Không thể tạo Shop mới.");
   }
 
   const created: ShopRecord = {
@@ -1270,9 +1169,7 @@ export async function updateShop(
   payload: { name: string; platform: Platform },
   opts?: { previousPlatform?: Platform }
 ): Promise<ShopRecord> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
-  const validated = validateShopInput(payload.name, payload.platform, locale);
+  const validated = validateShopInput(payload.name, payload.platform);
   if (!validated.ok) {
     throw new Error(validated.error);
   }
@@ -1282,9 +1179,7 @@ export async function updateShop(
     const shops = readLocalShops();
     const existing = shops.find((s) => s.id === shopId);
     if (!existing) {
-      throw new Error(
-        isEn ? "Shop not found." : "Không tìm thấy gian hàng cần cập nhật."
-      );
+      throw new Error("Không tìm thấy gian hàng cần cập nhật.");
     }
     const platformChanged = existing.platform !== validated.platform;
     const updated: ShopRecord = {
@@ -1342,10 +1237,7 @@ export async function updateShop(
 
   if (error || !data) {
     throw new Error(
-      localizeDbError(error?.message, locale) ||
-        (isEn
-          ? "Unable to update shop details."
-          : "Không thể cập nhật thông tin gian hàng.")
+      error?.message ?? "Không thể cập nhật thông tin gian hàng."
     );
   }
 
@@ -1380,15 +1272,9 @@ export async function deleteShop(shopId: string): Promise<void> {
     shopsCache = { value: next, fetchedAt: Date.now() };
     return;
   }
-  const locale = readClientLocale();
   const { error } = await supabase.from("shops").delete().eq("id", shopId);
   if (error) {
-    throw new Error(
-      localizeDbError(error.message, locale) ||
-        (locale === "en"
-          ? "Unable to delete this shop."
-          : "Không thể xóa gian hàng này.")
-    );
+    throw new Error(error.message || "Không thể xóa gian hàng này.");
   }
   if (shopsCache?.value) {
     shopsCache = {
@@ -1417,19 +1303,13 @@ export async function updateShopCustomColumnMap(
     return;
   }
 
-  const locale = readClientLocale();
   const { error } = await supabase
     .from("shops")
     .update({ custom_column_map: customMap })
     .eq("id", shopId);
 
   if (error) {
-    const detail = localizeDbError(error.message, locale);
-    throw new Error(
-      locale === "en"
-        ? `Unable to save column template for this shop: ${detail}`
-        : `Không thể lưu mẫu cột cho gian hàng: ${detail}`
-    );
+    throw new Error(`Không thể lưu mẫu cột cho gian hàng: ${error.message}`);
   }
 
   if (shopsCache?.value) {
@@ -1532,8 +1412,6 @@ export async function deleteShopSkuCost(
   shopId: string,
   skuCode: string
 ): Promise<void> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
   const profile = await getCurrentProfile();
   if (
     !canAccessPlanFeature(
@@ -1543,9 +1421,7 @@ export async function deleteShopSkuCost(
     )
   ) {
     throw new Error(
-      isEn
-        ? "Managing per-shop SKU COGS tables requires a Pro or Agency plan."
-        : "Quản lý Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
+      "Quản lý Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
     );
   }
 
@@ -1566,10 +1442,7 @@ export async function deleteShopSkuCost(
     .eq("shop_id", shopId)
     .eq("sku_code", skuCode);
   if (error) {
-    throw new Error(
-      localizeDbError(error.message, locale) ||
-        (isEn ? "Unable to delete this SKU COGS." : "Không thể xóa giá vốn SKU này.")
-    );
+    throw new Error(error.message || "Không thể xóa giá vốn SKU này.");
   }
 
   shopSkuRowsCache.delete(shopId);
@@ -1618,8 +1491,6 @@ export async function upsertShopSkuCosts(
   costs: Record<string, number>,
   productNames?: Record<string, string>
 ): Promise<void> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
   const profile = await getCurrentProfile();
   if (
     !canAccessPlanFeature(
@@ -1629,9 +1500,7 @@ export async function upsertShopSkuCosts(
     )
   ) {
     throw new Error(
-      isEn
-        ? "Saving per-shop SKU COGS tables to Cloud requires a Pro or Agency plan."
-        : "Lưu Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
+      "Lưu Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
     );
   }
 
@@ -1676,12 +1545,7 @@ export async function upsertShopSkuCosts(
       .from("sku_costs")
       .upsert(batch, { onConflict: "shop_id,sku_code" });
     if (error) {
-      throw new Error(
-        localizeDbError(error.message, locale) ||
-          (isEn
-            ? "Unable to save SKU COGS table."
-            : "Không thể lưu bảng giá vốn SKU.")
-      );
+      throw new Error(error.message || "Không thể lưu bảng giá vốn SKU.");
     }
   }
 
@@ -1698,8 +1562,6 @@ export async function saveAuditSession(params: {
   fileName: string;
   result: ReconciliationResult;
 }): Promise<AuditSessionRecord> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
   const { shopId, shopName, fileName, result } = params;
   const { summary, orders } = result;
 
@@ -1713,9 +1575,7 @@ export async function saveAuditSession(params: {
     profile?.role === "superadmin" ? 999999 : PLANS[tier].maxSavedSessions;
   if (existingSessions.length >= maxSaved) {
     throw new Error(
-      isEn
-        ? `The ${tier.toUpperCase()} plan stores up to ${maxSaved} reconciliation sessions. Please delete an older session or upgrade to Pro for unlimited history.`
-        : `Gói ${PLANS[tier].name} chỉ lưu tối đa ${maxSaved} kỳ lịch sử đối soát. Vui lòng xóa kỳ cũ hoặc nâng cấp gói Pro để lưu không giới hạn.`
+      `Gói ${PLANS[tier].name} chỉ lưu tối đa ${maxSaved} kỳ lịch sử đối soát. Vui lòng xóa kỳ cũ hoặc nâng cấp gói Pro để lưu không giới hạn.`
     );
   }
 
@@ -1800,11 +1660,7 @@ export async function saveAuditSession(params: {
   } = await supabase.auth.getSession();
   const user = authSession?.user;
   if (!user)
-    throw new Error(
-      isEn
-        ? "Please sign in to save this reconciliation session to Cloud."
-        : "Vui lòng đăng nhập để lưu phiên đối soát lên Cloud."
-    );
+    throw new Error("Vui lòng đăng nhập để lưu phiên đối soát lên Cloud.");
 
   const { data: sessionRow, error: sessionErr } = await supabase
     .from("audit_sessions")
@@ -1835,12 +1691,7 @@ export async function saveAuditSession(params: {
     .single();
 
   if (sessionErr || !sessionRow) {
-    throw new Error(
-      localizeDbError(sessionErr?.message, locale) ||
-        (isEn
-          ? "Unable to save reconciliation session."
-          : "Không thể lưu phiên đối soát.")
-    );
+    throw new Error(sessionErr?.message ?? "Không thể lưu phiên đối soát.");
   }
 
   // Batch insert orders in chunks of 500 to keep payload well within Postgres limits.
@@ -1908,12 +1759,7 @@ export async function saveAuditSession(params: {
     }
 
     if (orderErr) {
-      const detail = localizeDbError(orderErr.message, locale);
-      throw new Error(
-        isEn
-          ? `Failed to save order details: ${detail}`
-          : `Lỗi lưu chi tiết đơn hàng: ${detail}`
-      );
+      throw new Error(`Lỗi lưu chi tiết đơn hàng: ${orderErr.message}`);
     }
   }
 
@@ -2062,18 +1908,12 @@ export async function deleteAuditSessions(
     return;
   }
 
-  const locale = readClientLocale();
   const { error } = await supabase
     .from("audit_sessions")
     .delete()
     .in("id", uniqueIds);
   if (error) {
-    throw new Error(
-      localizeDbError(error.message, locale) ||
-        (locale === "en"
-          ? "Unable to delete selected reconciliation sessions."
-          : "Không thể xóa phiên đối soát đã chọn.")
-    );
+    throw new Error(error.message ?? "Không thể xóa phiên đối soát đã chọn.");
   }
 
   if (sessionsCache?.value) {
@@ -2132,9 +1972,7 @@ export async function renameAuditSession(
   sessionId: string,
   rawName: string
 ): Promise<AuditSessionRecord> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
-  const validated = validateSessionRename(rawName, locale);
+  const validated = validateSessionRename(rawName);
   if (!validated.ok) {
     throw new Error(validated.error);
   }
@@ -2144,11 +1982,7 @@ export async function renameAuditSession(
     const sessions = safeReadJson<AuditSessionRecord[]>(LOCAL_SESSIONS_KEY, []);
     const target = sessions.find((s) => s.id === sessionId);
     if (!target) {
-      throw new Error(
-        isEn
-          ? "Reconciliation session not found."
-          : "Không tìm thấy phiên đối soát cần đổi tên."
-      );
+      throw new Error("Không tìm thấy phiên đối soát cần đổi tên.");
     }
     const updated: AuditSessionRecord = {
       ...target,
@@ -2169,10 +2003,7 @@ export async function renameAuditSession(
 
   if (error || !data) {
     throw new Error(
-      localizeDbError(error?.message, locale) ||
-        (isEn
-          ? "Unable to rename reconciliation session."
-          : "Không thể cập nhật tên phiên đối soát.")
+      error?.message ?? "Không thể cập nhật tên phiên đối soát."
     );
   }
 
@@ -2497,8 +2328,6 @@ export async function updateOrderTicketStatus(
   orderRowId: string,
   ticketStatus: TicketStatus
 ): Promise<void> {
-  const locale = readClientLocale();
-  const isEn = locale === "en";
   const profile = await getCurrentProfile();
   if (
     !canAccessPlanFeature(
@@ -2508,9 +2337,7 @@ export async function updateOrderTicketStatus(
     )
   ) {
     throw new Error(
-      isEn
-        ? "Claim ticket progress tracking requires a Pro or Agency plan."
-        : "Theo dõi tiến độ Ticket hoàn tiền là tính năng của gói Pro / Agency."
+      "Theo dõi tiến độ Ticket hoàn tiền là tính năng của gói Pro / Agency."
     );
   }
 
@@ -2535,10 +2362,7 @@ export async function updateOrderTicketStatus(
     .eq("id", orderRowId);
   if (error) {
     throw new Error(
-      localizeDbError(error.message, locale) ||
-        (isEn
-          ? "Unable to update claim ticket status."
-          : "Không thể cập nhật trạng thái Ticket hoàn tiền.")
+      error.message || "Không thể cập nhật trạng thái Ticket hoàn tiền."
     );
   }
 
@@ -2665,13 +2489,7 @@ export async function createPendingSubscription(
   };
 
   if (!res.ok || !payload.ok || !payload.subscription) {
-    const locale = readClientLocale();
-    throw new Error(
-      payload.error ??
-        (locale === "en"
-          ? "Unable to create upgrade payment order."
-          : "Không thể tạo giao dịch nâng cấp.")
-    );
+    throw new Error(payload.error ?? "Không thể tạo giao dịch nâng cấp.");
   }
 
   return payload.subscription;

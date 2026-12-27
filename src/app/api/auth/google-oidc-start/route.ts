@@ -9,7 +9,6 @@ import {
   type GoogleOidcGatePayload,
   signGateToken,
 } from "@/lib/security/auth-gates";
-import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 /**
  * Mints a short-lived, server-signed HttpOnly gate cookie right before redirecting
@@ -22,14 +21,8 @@ export async function POST(request: NextRequest) {
 
   const secret = getAuthGateSecret();
   if (!secret) {
-    const isEn = getRequestLocale(request) === "en";
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Sign-in security key is not configured."
-          : "Chưa cấu hình khóa bảo mật đăng nhập.",
-      },
+      { ok: false, error: "Chưa cấu hình khóa bảo mật đăng nhập." },
       { status: 503 }
     );
   }

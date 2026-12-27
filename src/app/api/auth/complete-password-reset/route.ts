@@ -15,7 +15,6 @@ import {
   signGateToken,
   verifyGateToken,
 } from "@/lib/security/auth-gates";
-import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 // Bounded in-memory replay set (fast-path alongside DB updated_at check)
 const consumedResetJtis = new Set<string>();
@@ -37,7 +36,6 @@ export async function POST(request: NextRequest) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
-  const isEn = getRequestLocale(request) === "en";
   const isSecure =
     request.nextUrl.protocol === "https:" ||
     process.env.NODE_ENV === "production";
@@ -46,12 +44,7 @@ export async function POST(request: NextRequest) {
 
   if (!secret || !admin) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Authentication service is not fully configured."
-          : "Hệ thống xác thực chưa được cấu hình đầy đủ.",
-      },
+      { ok: false, error: "Hệ thống xác thực chưa được cấu hình đầy đủ." },
       { status: 503 }
     );
   }
@@ -68,9 +61,7 @@ export async function POST(request: NextRequest) {
       {
         ok: false,
         code: "LINK_EXPIRED",
-        error: isEn
-          ? "This password reset link has expired or has already been used."
-          : "Liên kết đặt lại mật khẩu đã hết hạn hoặc đã được sử dụng.",
+        error: "Liên kết đặt lại mật khẩu đã hết hạn hoặc đã được sử dụng.",
       },
       { status: 401 }
     );
@@ -87,10 +78,7 @@ export async function POST(request: NextRequest) {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn ? "Invalid request payload." : "Dữ liệu gửi lên không hợp lệ.",
-      },
+      { ok: false, error: "Dữ liệu gửi lên không hợp lệ." },
       { status: 400 }
     );
   }
@@ -99,34 +87,19 @@ export async function POST(request: NextRequest) {
   const confirmPassword = String(body.confirmPassword ?? "");
   if (password.length < 6) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "New password must be at least 6 characters."
-          : "Mật khẩu mới cần tối thiểu 6 ký tự.",
-      },
+      { ok: false, error: "Mật khẩu mới cần tối thiểu 6 ký tự." },
       { status: 400 }
     );
   }
   if (password.length > 128) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "New password can be at most 128 characters."
-          : "Mật khẩu mới tối đa 128 ký tự.",
-      },
+      { ok: false, error: "Mật khẩu mới tối đa 128 ký tự." },
       { status: 400 }
     );
   }
   if (password !== confirmPassword) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Password confirmation does not match."
-          : "Mật khẩu xác nhận không khớp.",
-      },
+      { ok: false, error: "Mật khẩu xác nhận không khớp." },
       { status: 400 }
     );
   }
@@ -148,9 +121,7 @@ export async function POST(request: NextRequest) {
       {
         ok: false,
         code: "LINK_EXPIRED",
-        error: isEn
-          ? "Account no longer exists or this reset link has expired."
-          : "Tài khoản không còn tồn tại hoặc liên kết đã hết hạn.",
+        error: "Tài khoản không còn tồn tại hoặc liên kết đã hết hạn.",
       },
       { status: 401 }
     );
@@ -166,9 +137,7 @@ export async function POST(request: NextRequest) {
     const res = NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "This account is suspended and cannot reset its password."
-          : "Tài khoản đang bị cấm sử dụng, không thể đặt lại mật khẩu.",
+        error: "Tài khoản đang bị cấm sử dụng, không thể đặt lại mật khẩu.",
       },
       { status: 403 }
     );
@@ -189,9 +158,7 @@ export async function POST(request: NextRequest) {
       {
         ok: false,
         code: "LINK_EXPIRED",
-        error: isEn
-          ? "This password reset link has already been used."
-          : "Liên kết đặt lại mật khẩu này đã được sử dụng trước đó.",
+        error: "Liên kết đặt lại mật khẩu này đã được sử dụng trước đó.",
       },
       { status: 401 }
     );
@@ -223,9 +190,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "Unable to update password right now. Please try again."
-          : "Không thể cập nhật mật khẩu lúc này. Vui lòng thử lại.",
+        error: "Không thể cập nhật mật khẩu lúc này. Vui lòng thử lại.",
       },
       { status: 500 }
     );

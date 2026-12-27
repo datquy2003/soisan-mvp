@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import Link from "next/link";
 import {
@@ -15,26 +13,23 @@ import {
   FACEBOOK_FANPAGE_URL,
   TIKTOK_CHANNEL_URL,
 } from "@/lib/seo/metadata";
-import { useLocale } from "@/components/LocaleProvider";
 
 export function SiteFooter() {
-  const { isEn, t } = useLocale();
-
   return (
     <footer className="border-t border-slate-200 bg-white">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-600 sm:flex-row sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
           <span className="font-extrabold text-slate-900">
-            {isEn ? "SoiSàn" : "SoiSàn (Soi Sàn)"}
+            SoiSàn (Soi Sàn)
           </span>
           <span aria-hidden="true" className="text-slate-300">
             •
           </span>
-          <span>{t.footer.tagline}</span>
+          <span>Đối soát Excel Shopee &amp; TikTok Shop</span>
         </div>
 
         <nav
-          aria-label={t.footer.navAria}
+          aria-label="Liên kết chân trang"
           className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:gap-y-2"
         >
           <Link
@@ -43,7 +38,7 @@ export function SiteFooter() {
             className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <Crown className="h-3.5 w-3.5" />
-            {t.footer.pricing}
+            Bảng giá
           </Link>
           <Link
             href="/guide"
@@ -51,7 +46,7 @@ export function SiteFooter() {
             className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            {t.footer.guide}
+            Hướng dẫn
           </Link>
           <Link
             href="/privacy"
@@ -59,7 +54,7 @@ export function SiteFooter() {
             className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            {t.footer.privacy}
+            Chính sách bảo mật
           </Link>
           <a
             href={FACEBOOK_FANPAGE_URL}

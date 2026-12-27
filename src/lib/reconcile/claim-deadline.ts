@@ -1,6 +1,4 @@
 import type { TicketStatus } from "@/lib/db/types";
-import { formatIsoDateLocalized } from "@/lib/i18n/format";
-import type { Locale } from "@/lib/i18n/types";
 import type { FlagCode, ReconciledOrder } from "@/lib/reconcile/types";
 
 export const DEFAULT_CLAIM_WINDOW_DAYS = 7;
@@ -77,12 +75,13 @@ export function diffCalendarDays(fromIso: string, toIso: string): number {
 }
 
 /**
- * Formats YYYY-MM-DD -> DD/MM/YYYY for Vietnamese UI display (or MMM D, YYYY in EN).
+ * Formats YYYY-MM-DD -> DD/MM/YYYY for Vietnamese UI display.
  */
-export function formatIsoDateVi(dateIso: string, locale: Locale = "vi"): string {
+export function formatIsoDateVi(dateIso: string): string {
   const normalized = normalizeIsoDate(dateIso);
   if (!normalized) return dateIso || "N/A";
-  return formatIsoDateLocalized(normalized, locale);
+  const [y, m, d] = normalized.split("-");
+  return `${d}/${m}/${y}`;
 }
 
 /**
@@ -111,7 +110,6 @@ export function evaluateClaimDeadline(params: {
   ticketStatus?: TicketStatus;
   windowDays?: number;
   todayIso?: string;
-  locale?: Locale;
 }): ClaimDeadlineInfo | null {
   const {
     settlementDate,
@@ -121,9 +119,7 @@ export function evaluateClaimDeadline(params: {
     ticketStatus = "open",
     windowDays = DEFAULT_CLAIM_WINDOW_DAYS,
     todayIso = getVietnamTodayIso(),
-    locale = "vi",
   } = params;
-  const isEn = locale === "en";
 
   if (!hasClaimableRedFlag(flags)) return null;
   if (ticketStatus !== "open") return null;
@@ -134,20 +130,20 @@ export function evaluateClaimDeadline(params: {
 
   let anchorDate: string | null = null;
   let anchorSource: ClaimDeadlineInfo["anchorSource"] = "settlementDate";
-  let anchorLabel = isEn ? "Settlement date" : "Ngày quyết toán";
+  let anchorLabel = "Ngày quyết toán";
 
   if (sDate) {
     anchorDate = sDate;
     anchorSource = "settlementDate";
-    anchorLabel = isEn ? "Settlement date" : "Ngày quyết toán";
+    anchorLabel = "Ngày quyết toán";
   } else if (cDate) {
     anchorDate = cDate;
     anchorSource = "completedDate";
-    anchorLabel = isEn ? "Completed date" : "Ngày hoàn thành";
+    anchorLabel = "Ngày hoàn thành";
   } else if (oDate) {
     anchorDate = oDate;
     anchorSource = "orderDate";
-    anchorLabel = isEn ? "Order date" : "Ngày đặt đơn";
+    anchorLabel = "Ngày đặt đơn";
   }
 
   if (!anchorDate) return null;
@@ -164,22 +160,17 @@ export function evaluateClaimDeadline(params: {
   if (daysRemaining < 0) {
     tier = "expired";
     const overdue = Math.abs(daysRemaining);
-    shortLabel = isEn
-      ? overdue > 30
-        ? "Overdue >30d"
-        : `Overdue ${overdue}d`
-      : overdue > 30
-        ? "Quá hạn >30 ngày"
-        : `Quá hạn ${overdue} ngày`;
+    shortLabel =
+      overdue > 30 ? "Quá hạn >30 ngày" : `Quá hạn ${overdue} ngày`;
   } else if (daysRemaining === 0) {
     tier = "urgent";
-    shortLabel = isEn ? "Due today" : "Hạn chót hôm nay";
+    shortLabel = "Hạn chót hôm nay";
   } else if (daysRemaining <= CLAIM_URGENT_THRESHOLD_DAYS) {
     tier = "urgent";
-    shortLabel = isEn ? `${daysRemaining}d left` : `Còn ${daysRemaining} ngày`;
+    shortLabel = `Còn ${daysRemaining} ngày`;
   } else {
     tier = "soon";
-    shortLabel = isEn ? `${daysRemaining}d left` : `Còn ${daysRemaining} ngày`;
+    shortLabel = `Còn ${daysRemaining} ngày`;
   }
 
   return {
@@ -224,13 +215,11 @@ export function summarizeClaimDeadlines(
     ticketStatusByOrderId?: Record<string, TicketStatus>;
     windowDays?: number;
     todayIso?: string;
-    locale?: Locale;
   }
 ): ClaimDeadlineSummary {
   const windowDays = options?.windowDays ?? DEFAULT_CLAIM_WINDOW_DAYS;
   const todayIso = options?.todayIso ?? getVietnamTodayIso();
   const ticketMap = options?.ticketStatusByOrderId;
-  const locale = options?.locale ?? "vi";
 
   const urgentPairs: Array<{ order: ReconciledOrder; info: ClaimDeadlineInfo }> = [];
   const soonPairs: Array<{ order: ReconciledOrder; info: ClaimDeadlineInfo }> = [];
@@ -252,7 +241,6 @@ export function summarizeClaimDeadlines(
       ticketStatus,
       windowDays,
       todayIso,
-      locale,
     });
     if (!info) continue;
 

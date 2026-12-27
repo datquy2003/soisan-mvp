@@ -9,7 +9,6 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
-import { useLocale } from "@/components/LocaleProvider";
 import {
   broadcastForceSignOut,
   clearTabSessionMarkers,
@@ -21,8 +20,6 @@ export function SwitchConfirmClient({
 }: {
   currentEmail: string;
 }) {
-  const { locale } = useLocale();
-  const isEn = locale === "en";
   const [busyAction, setBusyAction] = useState<"confirm" | "cancel" | null>(
     null
   );
@@ -44,10 +41,7 @@ export function SwitchConfirmClient({
       };
       if (!res.ok || !payload.ok) {
         throw new Error(
-          payload.error ??
-            (isEn
-              ? "Could not confirm password-reset session switch."
-              : "Không thể xác nhận chuyển phiên đặt lại mật khẩu.")
+          payload.error ?? "Không thể xác nhận chuyển phiên đặt lại mật khẩu."
         );
       }
 
@@ -64,11 +58,7 @@ export function SwitchConfirmClient({
       window.location.replace(payload.redirectTo || "/reset-password");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? "An error occurred. Please try again."
-            : "Đã xảy ra lỗi. Vui lòng thử lại."
+        err instanceof Error ? err.message : "Đã xảy ra lỗi. Vui lòng thử lại."
       );
       setBusyAction(null);
     }
@@ -97,45 +87,21 @@ export function SwitchConfirmClient({
           </div>
 
           <h1 className="text-lg font-extrabold text-slate-900">
-            {isEn
-              ? "Signed in to Another Account"
-              : "Bạn đang đăng nhập tài khoản khác"}
+            Bạn đang đăng nhập tài khoản khác
           </h1>
 
           <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
-            {isEn ? (
-              <>
-                This browser is currently signed in as{" "}
-                <strong className="text-slate-900">{currentEmail}</strong>. To
-                safely reset a password via your email link without mixing
-                accounts, we need to sign out of the current session first.
-              </>
-            ) : (
-              <>
-                Trình duyệt hiện đang đăng nhập{" "}
-                <strong className="text-slate-900">{currentEmail}</strong>. Để đặt
-                lại mật khẩu từ liên kết trong email an toàn (không bị lẫn tài
-                khoản), hệ thống cần đăng xuất phiên hiện tại trước.
-              </>
-            )}
+            Trình duyệt hiện đang đăng nhập{" "}
+            <strong className="text-slate-900">{currentEmail}</strong>. Để đặt
+            lại mật khẩu từ liên kết trong email an toàn (không bị lẫn tài
+            khoản), hệ thống cần đăng xuất phiên hiện tại trước.
           </p>
 
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-[11px] leading-relaxed text-slate-600">
-            {isEn ? (
-              <>
-                The email link has <strong>not been consumed yet</strong>. If
-                you click <em>Cancel</em>, your current session for{" "}
-                <strong className="text-slate-900">{currentEmail}</strong> stays
-                completely intact.
-              </>
-            ) : (
-              <>
-                Liên kết trong email vẫn <strong>chưa bị sử dụng</strong>. Nếu bạn
-                bấm <em>Hủy</em>, phiên làm việc hiện tại của{" "}
-                <strong className="text-slate-900">{currentEmail}</strong> sẽ được
-                giữ nguyên hoàn toàn.
-              </>
-            )}
+            Liên kết trong email vẫn <strong>chưa bị sử dụng</strong>. Nếu bạn
+            bấm <em>Hủy</em>, phiên làm việc hiện tại của{" "}
+            <strong className="text-slate-900">{currentEmail}</strong> sẽ được
+            giữ nguyên hoàn toàn.
           </div>
 
           {error && (
@@ -157,11 +123,7 @@ export function SwitchConfirmClient({
               ) : (
                 <LogOut className="h-4 w-4" />
               )}
-              <span>
-                {isEn
-                  ? `Sign out ${currentEmail} & Reset Password`
-                  : `Đăng xuất ${currentEmail} & đặt lại mật khẩu`}
-              </span>
+              <span>Đăng xuất {currentEmail} &amp; đặt lại mật khẩu</span>
             </button>
 
             <button
@@ -175,11 +137,7 @@ export function SwitchConfirmClient({
               ) : (
                 <LayoutDashboard className="h-4 w-4" />
               )}
-              <span>
-                {isEn
-                  ? `Cancel, keep ${currentEmail} signed in`
-                  : `Hủy, giữ nguyên phiên ${currentEmail}`}
-              </span>
+              <span>Hủy, giữ nguyên phiên {currentEmail}</span>
             </button>
           </div>
         </div>

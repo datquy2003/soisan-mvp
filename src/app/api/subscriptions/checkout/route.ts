@@ -10,7 +10,6 @@ import {
   PLANS,
 } from "@/lib/payments/vietqr";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
-import { getRequestLocale } from "@/lib/i18n/locale-manager";
 import type {
   BillingCycleMonths,
   PaidPlanCode,
@@ -139,18 +138,11 @@ export async function POST(request: Request) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
-  const locale = getRequestLocale(request);
-  const isEn = locale === "en";
   const supabase = await getSupabaseServerClient();
   const admin = getSupabaseAdminClient();
   if (!supabase || !admin) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Payment system is not fully configured."
-          : "Hệ thống thanh toán chưa được cấu hình đầy đủ.",
-      },
+      { ok: false, error: "Hệ thống thanh toán chưa được cấu hình đầy đủ." },
       { status: 503 }
     );
   }
@@ -160,12 +152,7 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Please sign in before subscribing to a plan."
-          : "Vui lòng đăng nhập trước khi đăng ký gói cước.",
-      },
+      { ok: false, error: "Vui lòng đăng nhập trước khi đăng ký gói cước." },
       { status: 401 }
     );
   }
@@ -178,10 +165,7 @@ export async function POST(request: Request) {
     };
   } catch {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn ? "Invalid request payload." : "Dữ liệu yêu cầu không hợp lệ.",
-      },
+      { ok: false, error: "Dữ liệu yêu cầu không hợp lệ." },
       { status: 400 }
     );
   }
@@ -191,22 +175,14 @@ export async function POST(request: Request) {
 
   if (planCode !== "pro" && planCode !== "agency") {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn ? "Invalid plan selected." : "Gói cước không hợp lệ.",
-      },
+      { ok: false, error: "Gói cước không hợp lệ." },
       { status: 400 }
     );
   }
 
   if (!BILLING_CYCLES.includes(billingMonths)) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Billing cycle must be 1, 3, 6, or 12 months."
-          : "Chu kỳ đăng ký phải là 1, 3, 6 hoặc 12 tháng.",
-      },
+      { ok: false, error: "Chu kỳ đăng ký phải là 1, 3, 6 hoặc 12 tháng." },
       { status: 400 }
     );
   }
@@ -217,9 +193,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "This account has been suspended. Please contact support for assistance."
-          : "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
+        error:
+          "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
       },
       { status: 403 }
     );
@@ -229,9 +204,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "You are already on the higher Agency plan. You can simply renew your Agency plan."
-          : "Bạn đang sử dụng gói Agency cao hơn. Bạn chỉ cần gia hạn thêm gói Agency.",
+        error:
+          "Bạn đang sử dụng gói Agency cao hơn. Bạn chỉ cần gia hạn thêm gói Agency.",
       },
       { status: 400 }
     );
@@ -241,8 +215,7 @@ export async function POST(request: Request) {
     planCode,
     billingMonths,
     ctx.eligible,
-    ctx.prorationCtx,
-    locale
+    ctx.prorationCtx
   );
   const paymentRef = generatePaymentRef(planCode);
 
@@ -275,9 +248,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "Unable to create payment order right now. Please try again."
-          : "Không thể tạo đơn thanh toán lúc này. Vui lòng thử lại.",
+        error: "Không thể tạo đơn thanh toán lúc này. Vui lòng thử lại.",
       },
       { status: 500 }
     );

@@ -8,7 +8,6 @@ import {
   rejectCrossOriginRequest,
   validateAndNormalizeEmail,
 } from "@/lib/security/request-guards";
-import { getRequestLocale } from "@/lib/i18n/locale-manager";
 
 // Bounded per-IP rate limit (max 8 checks per 60s) to deter abuse
 const ipRateLimiter = createBoundedRateLimiter({
@@ -20,17 +19,13 @@ export async function POST(request: Request) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
-  const locale = getRequestLocale(request);
-  const isEn = locale === "en";
   const clientIp = getTrustedClientIp(request);
 
   if (!ipRateLimiter.check(clientIp)) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "Too many attempts. Please wait 1 minute and try again."
-          : "Bạn thao tác quá nhanh. Vui lòng đợi 1 phút rồi thử lại.",
+        error: "Bạn thao tác quá nhanh. Vui lòng đợi 1 phút rồi thử lại.",
       },
       { status: 429 }
     );
@@ -41,12 +36,7 @@ export async function POST(request: Request) {
 
   if (!admin || !supabase) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Authentication service is not fully configured."
-          : "Hệ thống xác thực chưa được cấu hình đầy đủ.",
-      },
+      { ok: false, error: "Hệ thống xác thực chưa được cấu hình đầy đủ." },
       { status: 503 }
     );
   }
@@ -56,12 +46,12 @@ export async function POST(request: Request) {
     body = (await request.json()) as { email?: string };
   } catch {
     return NextResponse.json(
-      { ok: false, error: isEn ? "Invalid request." : "Yêu cầu không hợp lệ." },
+      { ok: false, error: "Yêu cầu không hợp lệ." },
       { status: 400 }
     );
   }
 
-  const emailCheck = validateAndNormalizeEmail(body.email, locale);
+  const emailCheck = validateAndNormalizeEmail(body.email);
   if (!emailCheck.ok) {
     return NextResponse.json(
       { ok: false, error: emailCheck.error },
@@ -85,24 +75,14 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (fallbackErr) {
       return NextResponse.json(
-        {
-          ok: false,
-          error: isEn
-            ? "Unable to check account right now. Please try again."
-            : "Không thể kiểm tra tài khoản lúc này. Vui lòng thử lại.",
-        },
+        { ok: false, error: "Không thể kiểm tra tài khoản lúc này. Vui lòng thử lại." },
         { status: 500 }
       );
     }
     profile = fallbackProfile;
   } else if (lookupErr) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Unable to check account right now. Please try again."
-          : "Không thể kiểm tra tài khoản lúc này. Vui lòng thử lại.",
-      },
+      { ok: false, error: "Không thể kiểm tra tài khoản lúc này. Vui lòng thử lại." },
       { status: 500 }
     );
   } else {
@@ -121,9 +101,8 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "USER_NOT_FOUND",
-        error: isEn
-          ? "No account found for this email. Please double-check your address or switch to Sign Up."
-          : "Tài khoản chưa tồn tại trên hệ thống. Vui lòng kiểm tra lại email hoặc chuyển sang Đăng ký mới.",
+        error:
+          "Tài khoản chưa tồn tại trên hệ thống. Vui lòng kiểm tra lại email hoặc chuyển sang Đăng ký mới.",
       },
       { status: 404 }
     );
@@ -135,9 +114,8 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "USER_BANNED",
-        error: isEn
-          ? "This account has been suspended. Please contact support for assistance."
-          : "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
+        error:
+          "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
       },
       { status: 403 }
     );
@@ -161,9 +139,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "Unable to send password reset email right now. Please try again in a few minutes."
-          : "Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau ít phút.",
+        error:
+          "Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau ít phút.",
       },
       { status: 400 }
     );

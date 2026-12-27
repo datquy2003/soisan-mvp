@@ -18,7 +18,6 @@ import {
   signOutUser,
 } from "@/lib/db/audit-service";
 import { resolveSafePostLoginRedirect } from "@/lib/payments/pricing-intent";
-import { useLocale } from "@/components/LocaleProvider";
 
 const LIVE_STATUS_CHECK_MIN_INTERVAL_MS = 2_500;
 
@@ -31,10 +30,7 @@ const LIVE_STATUS_CHECK_MIN_INTERVAL_MS = 2_500;
  */
 export function SessionLifecycleGuard() {
   const pathname = usePathname();
-  const { t } = useLocale();
-  const [overlayKind, setOverlayKind] = useState<"checking" | "ended" | null>(
-    null
-  );
+  const [overlayMsg, setOverlayMsg] = useState<string | null>(null);
   const lastLiveCheckRef = useRef<number>(0);
   const kickInProgressRef = useRef<boolean>(false);
 
@@ -73,18 +69,20 @@ export function SessionLifecycleGuard() {
     }
 
     if (hasAuthCookie && !hasFreshCookie && !hasTabMarker) {
-      setOverlayKind("checking");
+      setOverlayMsg("Đang kiểm tra bảo mật phiên đăng nhập...");
     }
 
     void ensureActiveTabSession().then(async (status) => {
       if (cancelled) return;
 
       if (status !== "expired") {
-        setOverlayKind(null);
+        setOverlayMsg(null);
         return;
       }
 
-      setOverlayKind("ended");
+      setOverlayMsg(
+        "Phiên đăng nhập trước đã kết thúc — đang làm mới an toàn..."
+      );
       try {
         await signOutUser({ broadcast: true });
       } catch {
@@ -177,12 +175,7 @@ export function SessionLifecycleGuard() {
     };
   }, [pathname]);
 
-  if (!overlayKind) return null;
-
-  const overlayMsg =
-    overlayKind === "ended"
-      ? t.reconcile.sessionEndedRefreshing
-      : t.reconcile.sessionChecking;
+  if (!overlayMsg) return null;
 
   return (
     <div
@@ -199,7 +192,7 @@ export function SessionLifecycleGuard() {
           <span>{overlayMsg}</span>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-500">
-          {t.reconcile.sessionGuardDesc}
+          SoiSàn tự động đóng phiên khi bạn thoát trang hoặc tắt trình duyệt để bảo vệ dữ liệu gian hàng.
         </p>
       </div>
     </div>

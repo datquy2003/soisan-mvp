@@ -51,8 +51,6 @@ import type {
   ReconciledOrder,
   UnsettledCrossCheckResult,
 } from "@/lib/reconcile/types";
-import { useLocale } from "@/components/LocaleProvider";
-import { formatDateTime } from "@/lib/i18n/format";
 
 const CashflowTab = dynamic(
   () => import("@/components/CashflowTab").then((m) => m.CashflowTab),
@@ -123,8 +121,6 @@ function deriveSkuCostsFromSaved(
 }
 
 export default function SavedAuditDetailPage() {
-  const { locale } = useLocale();
-  const isEn = locale === "en";
   const params = useParams<{ sessionId: string }>();
   const sessionId = params.sessionId;
 
@@ -311,7 +307,6 @@ export default function SavedAuditDetailPage() {
       skuCosts: deferredSkuCosts,
       guestRowLimit: null,
       dateField: dateFilter.field,
-      locale,
     });
   }, [
     session,
@@ -320,7 +315,6 @@ export default function SavedAuditDetailPage() {
     deferredAdSpend,
     deferredHighFeeThresholdPct,
     deferredSkuCosts,
-    locale,
   ]);
 
   const unsettledResult = useMemo<UnsettledCrossCheckResult | null>(() => {
@@ -341,7 +335,6 @@ export default function SavedAuditDetailPage() {
         settledOrderIds: settledIds,
         platform: session.platform,
         referenceDateIso: settlementReferenceDate,
-        locale,
       });
     } catch {
       return null;
@@ -353,7 +346,6 @@ export default function SavedAuditDetailPage() {
     unsettledMod,
     allNormalized,
     settlementReferenceDate,
-    locale,
   ]);
 
   const handleAttachOrderReport = async (file: File | null) => {
@@ -377,7 +369,6 @@ export default function SavedAuditDetailPage() {
         settledOrderIds: new Set(allNormalized.map((o) => o.orderId)),
         platform: session?.platform ?? "shopee",
         referenceDateIso: settlementReferenceDate,
-        locale,
       });
       setUnsettledMod(checkerMod);
       setOrderReportBuffer(bytes);
@@ -385,9 +376,7 @@ export default function SavedAuditDetailPage() {
       setOrderReportError(null);
     } catch (err) {
       setOrderReportError(
-        isEn
-          ? `Unable to read Order file "${file.name}": ${err instanceof Error ? err.message : "Invalid format"}`
-          : `Không thể đọc File Đơn hàng "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+        `Không thể đọc File Đơn hàng "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
       );
     }
   };
@@ -443,16 +432,13 @@ export default function SavedAuditDetailPage() {
         ) : !session || !result ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-10 text-center">
             <p className="text-sm font-bold text-rose-800">
-              {isEn
-                ? "Reconciliation session not found."
-                : "Không tìm thấy phiên đối soát này."}
+              Không tìm thấy phiên đối soát này.
             </p>
             <Link
               href="/dashboard"
-              prefetch={false}
               className="mt-3 inline-block text-xs font-bold text-slate-900 underline"
             >
-              {isEn ? "Back to dashboard" : "Về bảng điều khiển"}
+              Về bảng điều khiển
             </Link>
           </div>
         ) : (
@@ -462,11 +448,10 @@ export default function SavedAuditDetailPage() {
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <Link
                   href="/dashboard"
-                  prefetch={false}
                   className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" />
-                  <span>{isEn ? "History" : "Lịch sử"}</span>
+                  <span>Lịch sử</span>
                 </Link>
 
                 <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
@@ -510,8 +495,7 @@ export default function SavedAuditDetailPage() {
                 </span>
               </div>
               <span className="text-[11px] text-slate-400">
-                {isEn ? "Saved at " : "Lưu lúc "}
-                {formatDateTime(session.createdAt, locale)}
+                Lưu lúc {new Date(session.createdAt).toLocaleString("vi-VN")}
               </span>
             </div>
 
@@ -532,37 +516,29 @@ export default function SavedAuditDetailPage() {
                 return [
                   {
                     id: "cashflow" as const,
-                    label: isEn ? "1. Overview" : "1. Tổng quan",
+                    label: "1. Tổng quan",
                     icon: BarChart3,
                   },
                   {
                     id: "skus" as const,
-                    label: isEn ? "2. SKU COGS" : "2. Giá vốn SKU",
+                    label: "2. Giá vốn SKU",
                     icon: Package,
                     extraBadges: [
                       ...(missingCogsCount > 0
                         ? [
                             {
-                              text: isEn
-                                ? `${missingCogsCount} missing`
-                                : `${missingCogsCount} thiếu`,
+                              text: `${missingCogsCount} thiếu`,
                               tone: "amber" as const,
-                              title: isEn
-                                ? `${missingCogsCount} SKUs missing unit COGS`
-                                : `${missingCogsCount} SKU chưa nhập giá vốn`,
+                              title: `${missingCogsCount} SKU chưa nhập giá vốn`,
                             },
                           ]
                         : []),
                       ...(losingSkuCount > 0
                         ? [
                             {
-                              text: isEn
-                                ? `${losingSkuCount} losing`
-                                : `${losingSkuCount} lỗ`,
+                              text: `${losingSkuCount} lỗ`,
                               tone: "rose" as const,
-                              title: isEn
-                                ? `${losingSkuCount} SKUs selling at a net loss`
-                                : `${losingSkuCount} SKU đang bán lỗ`,
+                              title: `${losingSkuCount} SKU đang bán lỗ`,
                             },
                           ]
                         : []),
@@ -570,19 +546,19 @@ export default function SavedAuditDetailPage() {
                   },
                   {
                     id: "flags" as const,
-                    label: isEn ? "3. Red Flags & Tickets" : "3. Cờ Đỏ & Ticket",
+                    label: "3. Cờ Đỏ & Ticket",
                     icon: AlertOctagon,
                     badge: flagsBadge,
                   },
                   {
                     id: "ledger" as const,
-                    label: isEn ? "4. Order Ledger" : "4. Sổ chi tiết đơn",
+                    label: "4. Sổ chi tiết đơn",
                     icon: TableProperties,
                     badge: result.summary.payoutMismatchCount,
                   },
                   {
                     id: "tax" as const,
-                    label: isEn ? "5. Tax & Excel Export" : "5. Thuế & Xuất Excel",
+                    label: "5. Thuế & Xuất Excel",
                     icon: FileSpreadsheet,
                   },
                 ].map((tab) => {

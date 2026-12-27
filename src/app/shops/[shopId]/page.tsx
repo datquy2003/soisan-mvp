@@ -48,16 +48,12 @@ import type { Platform } from "@/lib/reconcile/types";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
-import { useLocale } from "@/components/LocaleProvider";
-import { formatNumber } from "@/lib/i18n/format";
 
 type ShopTab = "skus" | "history";
 const SKU_PAGE_SIZE = 50;
 const SHOP_HISTORY_PAGE_SIZE = 10;
 
 export default function ShopDetailPage() {
-  const { locale } = useLocale();
-  const isEn = locale === "en";
   const params = useParams<{ shopId: string }>();
   const shopId = params.shopId;
 
@@ -173,16 +169,10 @@ export default function ShopDetailPage() {
       setNewProductName("");
       setNewCostPrice("");
       await loadData(true);
-      flashNotice(
-        isEn ? `Saved COGS for SKU ${code}` : `Đã lưu giá vốn cho mã ${code}`
-      );
+      flashNotice(`Đã lưu giá vốn cho mã ${code}`);
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? "Unable to save SKU COGS right now."
-            : "Không thể lưu giá vốn SKU lúc này."
+        err instanceof Error ? err.message : "Không thể lưu giá vốn SKU lúc này."
       );
     }
   };
@@ -209,9 +199,7 @@ export default function ShopDetailPage() {
       setActionError(
         err instanceof Error
           ? err.message
-          : isEn
-            ? "Unable to update SKU COGS right now."
-            : "Không thể cập nhật giá vốn SKU lúc này."
+          : "Không thể cập nhật giá vốn SKU lúc này."
       );
       await loadData(true);
     }
@@ -225,11 +213,7 @@ export default function ShopDetailPage() {
       setSkuRows((prev) => prev.filter((r) => r.skuCode !== skuCode));
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? "Unable to delete this SKU right now."
-            : "Không thể xóa mã SKU lúc này."
+        err instanceof Error ? err.message : "Không thể xóa mã SKU lúc này."
       );
       await loadData(true);
     }
@@ -246,24 +230,16 @@ export default function ShopDetailPage() {
       const count = Object.keys(parsed).length;
       if (count === 0) {
         setActionError(
-          isEn
-            ? `File "${file.name}" has no valid SKU / COGS rows. Download the 2-column Excel template for reference.`
-            : `File "${file.name}" không có dòng Mã SKU / Giá vốn hợp lệ nào. Hãy tải file mẫu Excel 2 cột để tham khảo.`
+          `File "${file.name}" không có dòng Mã SKU / Giá vốn hợp lệ nào. Hãy tải file mẫu Excel 2 cột để tham khảo.`
         );
         return;
       }
       await upsertShopSkuCosts(shopId, parsed);
       await loadData(true);
-      flashNotice(
-        isEn
-          ? `Successfully imported ${count} SKUs from Excel!`
-          : `Đã import thành công ${count} mã SKU từ file Excel!`
-      );
+      flashNotice(`Đã import thành công ${count} mã SKU từ file Excel!`);
     } catch (err) {
       setActionError(
-        isEn
-          ? `Unable to import "${file.name}": ${err instanceof Error ? err.message : "Invalid format"}`
-          : `Không thể import file "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+        `Không thể import file "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
       );
     }
   };
@@ -275,11 +251,7 @@ export default function ShopDetailPage() {
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : isEn
-            ? "Unable to delete reconciliation session right now."
-            : "Không thể xóa phiên đối soát lúc này."
+        err instanceof Error ? err.message : "Không thể xóa phiên đối soát lúc này."
       );
     }
   };
@@ -302,9 +274,7 @@ export default function ShopDetailPage() {
     if (!shop) return;
     const trimmed = editShopName.trim();
     if (!trimmed) {
-      setEditShopError(
-        isEn ? "Please enter a shop name." : "Vui lòng nhập tên gian hàng."
-      );
+      setEditShopError("Vui lòng nhập tên gian hàng.");
       return;
     }
     if (trimmed === shop.name && editShopPlatform === shop.platform) {
@@ -329,17 +299,13 @@ export default function ShopDetailPage() {
       );
       setIsEditingShop(false);
       flashNotice(
-        isEn
-          ? `Updated shop "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
-          : `Đã cập nhật gian hàng "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
+        `Đã cập nhật gian hàng "${updated.name}" (${updated.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"}).`
       );
     } catch (err) {
       setEditShopError(
         err instanceof Error
           ? err.message
-          : isEn
-            ? "Unable to update shop details."
-            : "Không thể cập nhật thông tin gian hàng."
+          : "Không thể cập nhật thông tin gian hàng."
       );
     } finally {
       setSavingShopEdit(false);
@@ -360,17 +326,12 @@ export default function ShopDetailPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/dashboard"
-            prefetch={false}
             className="group inline-flex items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-xs font-extrabold text-slate-900 shadow-xs transition hover:border-slate-900 hover:bg-slate-900 hover:text-white"
           >
             <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-slate-800 transition group-hover:-translate-x-0.5 group-hover:bg-white/20 group-hover:text-white">
               <ArrowLeft className="h-3.5 w-3.5" />
             </span>
-            <span>
-              {isEn
-                ? "Back to Dashboard & Shop List"
-                : "Quay lại Bảng điều khiển & Danh sách Gian hàng"}
-            </span>
+            <span>Quay lại Bảng điều khiển &amp; Danh sách Gian hàng</span>
           </Link>
           {shop && (
             <span className="hidden text-xs font-medium text-slate-400 sm:inline">
@@ -392,14 +353,13 @@ export default function ShopDetailPage() {
         ) : !shop ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-10 text-center">
             <p className="text-sm font-bold text-rose-800">
-              {isEn ? "Shop not found." : "Không tìm thấy gian hàng này."}
+              Không tìm thấy gian hàng này.
             </p>
             <Link
               href="/dashboard"
-              prefetch={false}
               className="mt-3 inline-block text-xs font-bold text-slate-900 underline"
             >
-              {isEn ? "Back to shop list" : "Về danh sách gian hàng"}
+              Về danh sách gian hàng
             </Link>
           </div>
         ) : (
@@ -425,20 +385,14 @@ export default function ShopDetailPage() {
                           handleCancelEditShop();
                         }
                       }}
-                      placeholder={
-                        isEn ? "Enter shop name..." : "Nhập tên gian hàng..."
-                      }
-                      aria-label={isEn ? "Shop name" : "Tên gian hàng"}
+                      placeholder="Nhập tên gian hàng..."
+                      aria-label="Tên gian hàng"
                       className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
                     />
                     <div
                       className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
                       role="radiogroup"
-                      aria-label={
-                        isEn
-                          ? "Select e-commerce platform"
-                          : "Chọn sàn thương mại điện tử"
-                      }
+                      aria-label="Chọn sàn thương mại điện tử"
                     >
                       <button
                         type="button"
@@ -482,13 +436,7 @@ export default function ShopDetailPage() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      {savingShopEdit
-                        ? isEn
-                          ? "Saving..."
-                          : "Đang lưu..."
-                        : isEn
-                          ? "Save changes"
-                          : "Lưu thay đổi"}
+                      {savingShopEdit ? "Đang lưu..." : "Lưu thay đổi"}
                     </button>
                     <button
                       type="button"
@@ -497,7 +445,7 @@ export default function ShopDetailPage() {
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       <X className="h-3.5 w-3.5" />
-                      {isEn ? "Cancel" : "Hủy"}
+                      Hủy
                     </button>
                   </div>
                 </form>
@@ -519,41 +467,25 @@ export default function ShopDetailPage() {
                     <button
                       type="button"
                       onClick={handleStartEditShop}
-                      title={
-                        isEn
-                          ? "Edit shop name or switch Shopee / TikTok platform"
-                          : "Sửa tên gian hàng hoặc chuyển đổi sàn Shopee / TikTok"
-                      }
+                      title="Sửa tên gian hàng hoặc chuyển đổi sàn Shopee / TikTok"
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
                     >
                       <Pencil className="h-3 w-3" />
-                      {isEn ? "Edit shop" : "Sửa shop"}
+                      Sửa shop
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    {isEn ? (
-                      <>
-                        Dedicated workspace: <strong>{skuRows.length}</strong> saved SKUs •{" "}
-                        <strong>{sessions.length}</strong> reconciled sessions
-                      </>
-                    ) : (
-                      <>
-                        Không gian quản lý riêng: <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
-                        <strong>{sessions.length}</strong> kỳ đã đối soát
-                      </>
-                    )}
+                    Không gian quản lý riêng: <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
+                    <strong>{sessions.length}</strong> kỳ đã đối soát
                   </p>
                 </div>
               )}
               <Link
                 href={`/?shopId=${encodeURIComponent(shop.id)}&platform=${shop.platform}`}
-                prefetch={false}
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                {isEn
-                  ? "Upload new period for this shop"
-                  : "Tải file kỳ mới cho shop này"}
+                Tải file kỳ mới cho shop này
               </Link>
             </div>
 
@@ -574,7 +506,7 @@ export default function ShopDetailPage() {
                   type="button"
                   onClick={() => setActionError(null)}
                   className="rounded p-0.5 text-rose-500 hover:bg-rose-100"
-                  aria-label={isEn ? "Dismiss error" : "Đóng thông báo lỗi"}
+                  aria-label="Đóng thông báo lỗi"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -585,22 +517,18 @@ export default function ShopDetailPage() {
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="text-xs font-semibold text-slate-500">
-                  {isEn ? "AUDITED REVENUE (GMV)" : "DOANH THU ĐÃ ĐỐI SOÁT"}
+                  DOANH THU ĐÃ ĐỐI SOÁT
                 </div>
                 <div className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
-                  {formatVnd(totalGmv, locale)}
+                  {formatVnd(totalGmv)}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  {isEn
-                    ? `Aggregated from ${sessions.length} settlement periods`
-                    : `Tổng hợp từ ${sessions.length} kỳ quyết toán`}
+                  Tổng hợp từ {sessions.length} kỳ quyết toán
                 </div>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                  <span>
-                    {isEn ? "REAL NET PROFIT" : "LỢI NHUẬN RÒNG THỰC TẾ"}
-                  </span>
+                  <span>LỢI NHUẬN RÒNG THỰC TẾ</span>
                   <TrendingUp className="h-4 w-4 text-emerald-600" />
                 </div>
                 <div
@@ -608,28 +536,22 @@ export default function ShopDetailPage() {
                     totalProfit >= 0 ? "text-emerald-600" : "text-rose-600"
                   }`}
                 >
-                  {formatVnd(totalProfit, locale)}
+                  {formatVnd(totalProfit)}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  {isEn
-                    ? "Net after platform fees, tax & COGS"
-                    : "Đã trừ toàn bộ phí sàn, thuế & giá vốn"}
+                  Đã trừ toàn bộ phí sàn, thuế &amp; giá vốn
                 </div>
               </div>
               <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-bold text-rose-700">
-                  <span>
-                    {isEn ? "DISCREPANCIES / RED FLAGS" : "THẤT THOÁT / CỜ ĐỎ"}
-                  </span>
+                  <span>THẤT THOÁT / CỜ ĐỎ</span>
                   <AlertOctagon className="h-4 w-4 text-rose-600" />
                 </div>
                 <div className="mt-1.5 text-2xl font-extrabold text-rose-700 tabular-nums">
-                  {formatVnd(totalLeak, locale)}
+                  {formatVnd(totalLeak)}
                 </div>
                 <div className="mt-1 text-xs text-rose-600">
-                  {isEn
-                    ? "Open each session in the History tab to track refunds"
-                    : "Mở từng kỳ ở tab Lịch sử để theo dõi hoàn tiền"}
+                  Mở từng kỳ ở tab Lịch sử để theo dõi hoàn tiền
                 </div>
               </div>
             </div>
@@ -646,9 +568,7 @@ export default function ShopDetailPage() {
                 }`}
               >
                 <Package className="h-4 w-4" />
-                {isEn
-                  ? `SKU COGS Table (${skuRows.length})`
-                  : `Bảng giá vốn SKU (${skuRows.length})`}
+                Bảng giá vốn SKU ({skuRows.length})
               </button>
               <button
                 type="button"
@@ -660,9 +580,7 @@ export default function ShopDetailPage() {
                 }`}
               >
                 <History className="h-4 w-4" />
-                {isEn
-                  ? `Shop Reconciliation History (${sessions.length})`
-                  : `Lịch sử đối soát của shop (${sessions.length})`}
+                Lịch sử đối soát của shop ({sessions.length})
               </button>
             </div>
 
@@ -673,32 +591,18 @@ export default function ShopDetailPage() {
                   <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center">
                     <Lock className="mx-auto mb-2 h-8 w-8 text-amber-600" />
                     <h2 className="text-sm font-extrabold text-slate-900">
-                      {isEn
-                        ? "Save per-shop SKU COGS tables (Pro Feature)"
-                        : "Lưu riêng Bảng giá vốn SKU theo từng gian hàng (Tính năng gói Pro)"}
+                      Lưu riêng Bảng giá vốn SKU theo từng gian hàng (Tính năng gói Pro)
                     </h2>
                     <p className="mx-auto mt-1 max-w-xl text-xs text-slate-600">
-                      {isEn ? (
-                        <>
-                          On the Free plan, you can still enter temporary COGS on the audit screen. Upgrade to{" "}
-                          <strong>Pro ({formatVnd(PLANS.pro.priceVnd, locale)}/mo)</strong> to save persistent Cloud COGS tables &amp; bulk-import SKU Excel sheets per shop.
-                        </>
-                      ) : (
-                        <>
-                          Ở gói Miễn phí, bạn vẫn nhập giá vốn tạm trên màn hình soi file. Nâng cấp lên{" "}
-                          <strong>Pro ({formatVnd(PLANS.pro.priceVnd, locale)}/tháng)</strong> để lưu cố định bảng giá vốn Cloud &amp; import file Excel giá vốn riêng cho từng gian hàng.
-                        </>
-                      )}
+                      Ở gói Miễn phí, bạn vẫn nhập giá vốn tạm trên màn hình soi file. Nâng cấp lên{" "}
+                      <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để lưu cố định bảng giá vốn Cloud &amp; import file Excel giá vốn riêng cho từng gian hàng.
                     </p>
                     <Link
                       href="/pricing"
-                      prefetch={false}
                       className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
                     >
                       <Crown className="h-3.5 w-3.5 text-amber-400" />
-                      {isEn
-                        ? `Unlock Pro (${formatVnd(PLANS.pro.priceVnd, locale)}/mo)`
-                        : `Mở khóa gói Pro (${formatVnd(PLANS.pro.priceVnd, locale)}/tháng)`}
+                      Mở khóa gói Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)
                     </Link>
                   </div>
                 ) : (
@@ -707,14 +611,10 @@ export default function ShopDetailPage() {
                   <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">
-                        {isEn
-                          ? `Manage Saved SKU COGS Table for ${shop.name}`
-                          : `Quản lý Bảng giá vốn SKU cố định cho ${shop.name}`}
+                        Quản lý Bảng giá vốn SKU cố định cho {shop.name}
                       </h2>
                       <p className="text-xs text-slate-500">
-                        {isEn
-                          ? "Enter once — every future reconciliation session for this shop will auto-fill these exact unit costs."
-                          : "Nhập 1 lần duy nhất — mọi kỳ đối soát sau của shop này sẽ tự động áp đúng giá vốn này để tính lãi/lỗ thật."}
+                        Nhập 1 lần duy nhất — mọi kỳ đối soát sau của shop này sẽ tự động áp đúng giá vốn này để tính lãi/lỗ thật.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -738,7 +638,7 @@ export default function ShopDetailPage() {
                         }
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
-                        {isEn ? "Sample (.xlsx)" : "Tải mẫu (.xlsx)"}
+                        Tải mẫu (.xlsx)
                       </button>
                       <button
                         type="button"
@@ -746,7 +646,7 @@ export default function ShopDetailPage() {
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                       >
                         <Upload className="h-3.5 w-3.5" />
-                        {isEn ? "Import COGS Excel" : "Import Excel giá vốn"}
+                        Import Excel giá vốn
                       </button>
                     </div>
                   </div>
@@ -760,22 +660,14 @@ export default function ShopDetailPage() {
                       required
                       value={newSkuCode}
                       onChange={(e) => setNewSkuCode(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? "SKU code (e.g., AO-POLO-DEN-L)"
-                          : "Mã SKU (VD: AO-POLO-DEN-L)"
-                      }
+                      placeholder="Mã SKU (VD: AO-POLO-DEN-L)"
                       className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none sm:col-span-4"
                     />
                     <input
                       type="text"
                       value={newProductName}
                       onChange={(e) => setNewProductName(e.target.value)}
-                      placeholder={
-                        isEn
-                          ? "Product name (Optional)"
-                          : "Tên sản phẩm (Tùy chọn)"
-                      }
+                      placeholder="Tên sản phẩm (Tùy chọn)"
                       className="rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:col-span-4"
                     />
                     <input
@@ -785,7 +677,7 @@ export default function ShopDetailPage() {
                       step={1000}
                       value={newCostPrice}
                       onChange={(e) => setNewCostPrice(e.target.value)}
-                      placeholder={isEn ? "Unit COGS (VND)" : "Giá vốn (VNĐ)"}
+                      placeholder="Giá vốn (VNĐ)"
                       className="rounded-xl border border-slate-300 px-3 py-2 text-right text-xs font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none sm:col-span-2"
                     />
                     <button
@@ -793,7 +685,7 @@ export default function ShopDetailPage() {
                       className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:col-span-2"
                     >
                       <Plus className="h-4 w-4" />
-                      {isEn ? "Save SKU" : "Lưu SKU"}
+                      Lưu SKU
                     </button>
                   </form>
                 </div>
@@ -803,27 +695,19 @@ export default function ShopDetailPage() {
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
                   {skuRows.length === 0 ? (
                     <div className="p-10 text-center text-xs text-slate-500">
-                      {isEn
-                        ? "No SKUs saved for this shop yet. Add manually above or run a reconciliation file for this shop."
-                        : "Chưa có mã SKU nào được lưu riêng cho shop này. Hãy thêm thủ công ở trên hoặc tải 1 file đối soát cho shop này."}
+                      Chưa có mã SKU nào được lưu riêng cho shop này. Hãy thêm thủ công ở trên hoặc tải 1 file đối soát cho shop này.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                           <tr>
-                            <th className="px-4 py-3">
-                              {isEn ? "SKU Code" : "Mã SKU"}
-                            </th>
-                            <th className="px-4 py-3">
-                              {isEn ? "Product Name" : "Tên sản phẩm"}
-                            </th>
+                            <th className="px-4 py-3">Mã SKU</th>
+                            <th className="px-4 py-3">Tên sản phẩm</th>
                             <th className="px-4 py-3 text-right">
-                              {isEn ? "Unit COGS (VND)" : "Giá vốn / SP (VNĐ)"}
+                              Giá vốn / SP (VNĐ)
                             </th>
-                            <th className="px-4 py-3 text-right">
-                              {isEn ? "Delete" : "Xóa"}
-                            </th>
+                            <th className="px-4 py-3 text-right">Xóa</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -864,11 +748,6 @@ export default function ShopDetailPage() {
                                     onClick={() =>
                                       void handleDeleteSku(row.skuCode)
                                     }
-                                    aria-label={
-                                      isEn
-                                        ? `Delete SKU ${row.skuCode}`
-                                        : `Xóa SKU ${row.skuCode}`
-                                    }
                                     className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                                   >
                                     <Trash2 className="h-4 w-4" />
@@ -885,7 +764,7 @@ export default function ShopDetailPage() {
                         currentPage={skuPage}
                         totalItems={skuRows.length}
                         pageSize={SKU_PAGE_SIZE}
-                        itemUnit={isEn ? "SKUs" : "mã SKU"}
+                        itemUnit="mã SKU"
                         onPageChange={setSkuPage}
                       />
                     </div>
@@ -898,18 +777,13 @@ export default function ShopDetailPage() {
                 {sessions.length === 0 ? (
                   <div className="p-10 text-center">
                     <p className="text-sm font-bold text-slate-800">
-                      {isEn
-                        ? `Shop ${shop.name} has no reconciliation sessions yet`
-                        : `Shop ${shop.name} chưa có kỳ đối soát nào`}
+                      Shop {shop.name} chưa có kỳ đối soát nào
                     </p>
                     <Link
                       href={`/?shopId=${encodeURIComponent(shop.id)}&platform=${shop.platform}`}
-                      prefetch={false}
                       className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
                     >
-                      {isEn
-                        ? "Upload first period for this shop"
-                        : "Tải file kỳ đầu tiên cho shop này"}
+                      Tải file kỳ đầu tiên cho shop này
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
@@ -918,25 +792,13 @@ export default function ShopDetailPage() {
                     <table className="w-full text-left text-xs">
                       <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                         <tr>
-                          <th className="px-4 py-3">
-                            {isEn ? "Settlement File" : "File quyết toán"}
-                          </th>
-                          <th className="px-4 py-3">
-                            {isEn ? "Settlement Period" : "Kỳ quyết toán"}
-                          </th>
-                          <th className="px-4 py-3 text-right">
-                            {isEn ? "Orders" : "Số đơn"}
-                          </th>
+                          <th className="px-4 py-3">File quyết toán</th>
+                          <th className="px-4 py-3">Kỳ quyết toán</th>
+                          <th className="px-4 py-3 text-right">Số đơn</th>
                           <th className="px-4 py-3 text-right">GMV</th>
-                          <th className="px-4 py-3 text-right">
-                            {isEn ? "Net Profit" : "Lãi ròng"}
-                          </th>
-                          <th className="px-4 py-3 text-right">
-                            {isEn ? "Red Flags / Loss" : "Cờ đỏ / Lệch"}
-                          </th>
-                          <th className="px-4 py-3 text-right">
-                            {isEn ? "Actions" : "Thao tác"}
-                          </th>
+                          <th className="px-4 py-3 text-right">Lãi ròng</th>
+                          <th className="px-4 py-3 text-right">Cờ đỏ / Lệch</th>
+                          <th className="px-4 py-3 text-right">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -954,10 +816,10 @@ export default function ShopDetailPage() {
                               {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                             </td>
                             <td className="px-4 py-3 text-right tabular-nums">
-                              {formatNumber(s.totalOrders, locale)}
+                              {s.totalOrders}
                             </td>
                             <td className="px-4 py-3 text-right tabular-nums">
-                              {formatVnd(s.totalGmv, locale)}
+                              {formatVnd(s.totalGmv)}
                             </td>
                             <td
                               className={`px-4 py-3 text-right font-bold tabular-nums ${
@@ -966,29 +828,23 @@ export default function ShopDetailPage() {
                                   : "text-emerald-700"
                               }`}
                             >
-                              {formatVnd(s.totalNetProfit, locale)}
+                              {formatVnd(s.totalNetProfit)}
                             </td>
                             <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
-                              {formatVnd(s.potentialLeakAmount, locale)}
+                              {formatVnd(s.potentialLeakAmount)}
                             </td>
                             <td className="px-4 py-3 text-right">
                               <div className="inline-flex items-center gap-2">
                                 <Link
                                   href={`/audit/${s.id}`}
-                                  prefetch={false}
                                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
                                 >
-                                  {isEn ? "Open report" : "Mở báo cáo"}
+                                  Mở báo cáo
                                   <ArrowRight className="h-3 w-3" />
                                 </Link>
                                 <button
                                   type="button"
                                   onClick={() => void handleDeleteSession(s.id)}
-                                  aria-label={
-                                    isEn
-                                      ? `Delete session ${s.fileName}`
-                                      : `Xóa phiên ${s.fileName}`
-                                  }
                                   className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                                 >
                                   <Trash2 className="h-4 w-4" />
@@ -1003,7 +859,7 @@ export default function ShopDetailPage() {
                       currentPage={historyPage}
                       totalItems={sessions.length}
                       pageSize={SHOP_HISTORY_PAGE_SIZE}
-                      itemUnit={isEn ? "sessions" : "kỳ đối soát"}
+                      itemUnit="kỳ đối soát"
                       onPageChange={setHistoryPage}
                     />
                   </div>

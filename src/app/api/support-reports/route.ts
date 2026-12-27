@@ -11,7 +11,6 @@ import {
   readUserInboxSeenMeta,
   resolveEffectiveSeenTimestamp,
 } from "@/lib/support/server-read-state";
-import { getRequestLocale } from "@/lib/i18n/locale-manager";
 import type { SupportReportRecord } from "@/lib/db/types";
 
 // Bounded per-user anti-spam limit: max 5 reports per 15 minutes (paired with DB check below)
@@ -47,8 +46,7 @@ function mapReportRow(
   };
 }
 
-export async function GET(request: Request) {
-  const isEn = getRequestLocale(request) === "en";
+export async function GET() {
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ ok: true, reports: [] });
@@ -60,12 +58,7 @@ export async function GET(request: Request) {
 
   if (!user) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Please sign in to view support reports."
-          : "Vui lòng đăng nhập để xem báo cáo sự cố.",
-      },
+      { ok: false, error: "Vui lòng đăng nhập để xem báo cáo sự cố." },
       { status: 401 }
     );
   }
@@ -87,12 +80,7 @@ export async function GET(request: Request) {
     }
     console.error("[api/support-reports GET] query error:", error.message);
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Unable to load support reports right now."
-          : "Không thể tải danh sách báo cáo lúc này.",
-      },
+      { ok: false, error: "Không thể tải danh sách báo cáo lúc này." },
       { status: 500 }
     );
   }
@@ -118,17 +106,10 @@ export async function POST(request: Request) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
-  const locale = getRequestLocale(request);
-  const isEn = locale === "en";
   const supabase = await getSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Supabase is not configured."
-          : "Supabase chưa được cấu hình.",
-      },
+      { ok: false, error: "Supabase chưa được cấu hình." },
       { status: 503 }
     );
   }
@@ -139,12 +120,7 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Please sign in to submit an issue report."
-          : "Vui lòng đăng nhập để gửi báo cáo sự cố.",
-      },
+      { ok: false, error: "Vui lòng đăng nhập để gửi báo cáo sự cố." },
       { status: 401 }
     );
   }
@@ -153,9 +129,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "You have submitted too many reports in the last 15 minutes. Please wait a few minutes and try again."
-          : "Bạn đã gửi quá nhiều báo cáo trong 15 phút qua. Vui lòng đợi ít phút rồi thử lại.",
+        error:
+          "Bạn đã gửi quá nhiều báo cáo trong 15 phút qua. Vui lòng đợi ít phút rồi thử lại.",
       },
       { status: 429 }
     );
@@ -171,15 +146,12 @@ export async function POST(request: Request) {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn ? "Invalid request payload." : "Dữ liệu gửi lên không hợp lệ.",
-      },
+      { ok: false, error: "Dữ liệu gửi lên không hợp lệ." },
       { status: 400 }
     );
   }
 
-  const check = validateSupportReportInput(body, locale);
+  const check = validateSupportReportInput(body);
   if (!check.ok) {
     return NextResponse.json(
       { ok: false, error: check.error },
@@ -192,9 +164,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "Support reporting service is not fully configured."
-          : "Hệ thống báo cáo sự cố chưa được cấu hình đầy đủ.",
+        error: "Hệ thống báo cáo sự cố chưa được cấu hình đầy đủ.",
       },
       { status: 503 }
     );
@@ -210,9 +180,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "This account is suspended and cannot submit reports."
-          : "Tài khoản đang bị cấm sử dụng, không thể gửi báo cáo.",
+        error: "Tài khoản đang bị cấm sử dụng, không thể gửi báo cáo.",
       },
       { status: 403 }
     );
@@ -232,9 +200,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? "You have submitted too many reports in the last 15 minutes. Please wait a few minutes and try again."
-          : "Bạn đã gửi quá nhiều báo cáo trong 15 phút qua. Vui lòng đợi ít phút rồi thử lại.",
+        error:
+          "Bạn đã gửi quá nhiều báo cáo trong 15 phút qua. Vui lòng đợi ít phút rồi thử lại.",
       },
       { status: 429 }
     );
@@ -255,9 +222,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: isEn
-          ? 'You already submitted an identical report in the last 10 minutes. Please track progress under "My reports".'
-          : "Bạn vừa gửi báo cáo có nội dung giống hệt trong 10 phút gần đây. Vui lòng theo dõi tiến độ tại tab Báo cáo của tôi.",
+        error:
+          "Bạn vừa gửi báo cáo có nội dung giống hệt trong 10 phút gần đây. Vui lòng theo dõi tiến độ tại tab Báo cáo của tôi.",
       },
       { status: 409 }
     );
@@ -291,21 +257,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error: isEn
-            ? "Support reporting requires running Migration 006 on Supabase SQL Editor."
-            : "Hệ thống báo cáo sự cố đang chờ chạy Migration 006 trên Supabase SQL Editor.",
+          error:
+            "Hệ thống báo cáo sự cố đang chờ chạy Migration 006 trên Supabase SQL Editor.",
         },
         { status: 503 }
       );
     }
     console.error("[api/support-reports POST] insert error:", insertErr.message);
     return NextResponse.json(
-      {
-        ok: false,
-        error: isEn
-          ? "Unable to submit report right now. Please try again."
-          : "Không thể gửi báo cáo lúc này. Vui lòng thử lại.",
-      },
+      { ok: false, error: "Không thể gửi báo cáo lúc này. Vui lòng thử lại." },
       { status: 500 }
     );
   }

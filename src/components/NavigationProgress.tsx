@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useLocale } from "@/components/LocaleProvider";
 import {
   computeNextProgress,
   doesRenderedRouteMatchPathname,
@@ -96,7 +95,6 @@ function attemptSelfHealDesyncIfNeeded() {
 }
 
 export function NavigationProgress() {
-  const { t } = useLocale();
   const router = useRouter();
   const pathname = usePathname() || "/";
   const searchParams = useSearchParams();
@@ -419,7 +417,7 @@ export function NavigationProgress() {
   return (
     <div
       role="progressbar"
-      aria-label={t.common.loadingPageAria}
+      aria-label="Đang tải trang"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progress)}

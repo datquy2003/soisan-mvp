@@ -80,7 +80,6 @@ import type {
 } from "@/lib/reconcile/types";
 import type { MultiFileMergePayload } from "@/components/MultiFileWorkbench";
 import { AppHeader } from "@/components/AppHeader";
-import { useLocale } from "@/components/LocaleProvider";
 import { dispatchNavStart } from "@/lib/ui/navigation-progress";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { UploadPanel } from "@/components/UploadPanel";
@@ -183,7 +182,6 @@ const DEFAULT_DATE_FILTER: DateFilterConfig = {
 export function ReconciliationApp() {
   const router = useRouter();
   const initialHeader = useInitialHeaderSnapshot();
-  const { locale, isEn, t } = useLocale();
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>("shopee");
   const [rawBuffer, setRawBuffer] = useState<Uint8Array | null>(null);
   const [preview, setPreview] = useState<ParsedSheetPreview | null>(null);
@@ -414,7 +412,9 @@ export function ReconciliationApp() {
         platformHint
       );
       if (parsed.rawRows.length === 0) {
-        setErrorMessage(t.errors.emptyExcelFile);
+        setErrorMessage(
+          "Không tìm thấy dòng dữ liệu nào trong file Excel này. Vui lòng kiểm tra lại file xuất từ sàn."
+        );
         return;
       }
 
@@ -442,9 +442,7 @@ export function ReconciliationApp() {
       setShowMapper(!initialSummary.isValid);
     } catch (err) {
       setErrorMessage(
-        isEn
-          ? `Unable to read Excel file: ${err instanceof Error ? err.message : "Invalid format"}`
-          : `Không thể đọc file Excel: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+        `Không thể đọc file Excel: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
       );
     }
   };
@@ -453,9 +451,7 @@ export function ReconciliationApp() {
     setMultiFileNotice(null);
     if (!isSupportedSpreadsheetFileName(file.name)) {
       setErrorMessage(
-        isEn
-          ? `File format "${file.name}" is not supported. Please choose an Excel/CSV file (.xlsx, .xls, .csv) exported from Seller Center.`
-          : `Định dạng file "${file.name}" không được hỗ trợ. Vui lòng chọn file Excel/CSV (.xlsx, .xls, .csv) xuất từ sàn.`
+        `Định dạng file "${file.name}" không được hỗ trợ. Vui lòng chọn file Excel/CSV (.xlsx, .xls, .csv) xuất từ sàn.`
       );
       return;
     }
@@ -484,7 +480,9 @@ export function ReconciliationApp() {
       filterSupportedSpreadsheetFiles(incomingFiles);
 
     if (supported.length === 0) {
-      setErrorMessage(t.errors.unsupportedFileFormat);
+      setErrorMessage(
+        "Không có file Excel/CSV hợp lệ nào được chọn (chỉ hỗ trợ .xlsx, .xls, .csv)."
+      );
       return;
     }
 
@@ -492,9 +490,7 @@ export function ReconciliationApp() {
       await handleFileSelected(supported[0], platform);
       if (unsupportedNames.length > 0) {
         setMultiFileNotice({
-          message: isEn
-            ? `Skipped ${unsupportedNames.length} unsupported file(s) (${unsupportedNames.slice(0, 2).join(", ")}).`
-            : `Đã bỏ qua ${unsupportedNames.length} file không phải Excel/CSV (${unsupportedNames.slice(0, 2).join(", ")}).`,
+          message: `Đã bỏ qua ${unsupportedNames.length} file không phải Excel/CSV (${unsupportedNames.slice(0, 2).join(", ")}).`,
         });
       }
       return;
@@ -504,9 +500,7 @@ export function ReconciliationApp() {
     if (!multiFileLimits.canMultiFile) {
       await handleFileSelected(supported[0], platform);
       setMultiFileNotice({
-        message: isEn
-          ? `You selected ${supported.length} files. Free plan supports 1 file/run — opened the first file ("${supported[0].name}"). Upgrade to Pro or Agency to merge up to ${PLANS.pro.maxMergeFiles} files or batch-run multiple shops.`
-          : `Bạn vừa chọn ${supported.length} file. Gói Miễn phí chỉ hỗ trợ đối soát 1 file/lần — hệ thống đã mở file đầu tiên ("${supported[0].name}"). Nâng cấp Pro hoặc Agency để gộp tối đa ${PLANS.pro.maxMergeFiles} file hoặc chạy hàng loạt nhiều shop.`,
+        message: `Bạn vừa chọn ${supported.length} file. Gói Miễn phí chỉ hỗ trợ đối soát 1 file/lần — hệ thống đã mở file đầu tiên ("${supported[0].name}"). Nâng cấp Pro hoặc Agency để gộp tối đa ${PLANS.pro.maxMergeFiles} file hoặc chạy hàng loạt nhiều shop.`,
         showUpgradeLink: true,
       });
       return;
@@ -514,9 +508,7 @@ export function ReconciliationApp() {
 
     setStagedUnsupportedNotice(
       unsupportedNames.length > 0
-        ? isEn
-          ? `Skipped ${unsupportedNames.length} unsupported file(s) (only .xlsx, .xls, .csv): ${unsupportedNames.slice(0, 3).join(", ")}`
-          : `Đã bỏ qua ${unsupportedNames.length} file không hỗ trợ (chỉ nhận .xlsx, .xls, .csv): ${unsupportedNames.slice(0, 3).join(", ")}`
+        ? `Đã bỏ qua ${unsupportedNames.length} file không hỗ trợ (chỉ nhận .xlsx, .xls, .csv): ${unsupportedNames.slice(0, 3).join(", ")}`
         : null
     );
     setStagedMultiFiles(supported);
@@ -592,9 +584,7 @@ export function ReconciliationApp() {
       return;
     }
     if (!isSupportedSpreadsheetFileName(file.name)) {
-      const msg = isEn
-        ? `Order Report "${file.name}" format is not supported (only .xlsx, .xls, .csv).`
-        : `Định dạng File Đơn hàng "${file.name}" không được hỗ trợ (chỉ nhận .xlsx, .xls, .csv).`;
+      const msg = `Định dạng File Đơn hàng "${file.name}" không được hỗ trợ (chỉ nhận .xlsx, .xls, .csv).`;
       setOrderReportError(msg);
       if (!preview) {
         setErrorMessage(msg);
@@ -615,7 +605,6 @@ export function ReconciliationApp() {
         fileName: file.name,
         settledOrderIds: new Set(allNormalizedOrders.map((o) => o.orderId)),
         platform: selectedPlatform,
-        locale,
       });
       setUnsettledMod(checkerMod);
       setOrderReportBuffer(bytes);
@@ -623,9 +612,7 @@ export function ReconciliationApp() {
       setOrderReportError(null);
       setErrorMessage(null);
     } catch (err) {
-      const msg = isEn
-        ? `Unable to read Order Report "${file.name}": ${err instanceof Error ? err.message : "Invalid format"}`
-        : `Không thể đọc File Đơn hàng "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`;
+      const msg = `Không thể đọc File Đơn hàng "${file.name}": ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`;
       setOrderReportError(msg);
       if (!preview) {
         setErrorMessage(msg);
@@ -725,7 +712,6 @@ export function ReconciliationApp() {
       skuCosts: deferredSkuCosts,
       guestRowLimit: freeOrderCap,
       dateField: dateFilter.field,
-      locale,
     });
   }, [
     preview,
@@ -739,7 +725,6 @@ export function ReconciliationApp() {
     deferredSkuCosts,
     freeOrderCap,
     dateFilter.field,
-    locale,
   ]);
 
   // Active view result: zero duplicate work when viewing full period or empty custom range!
@@ -767,7 +752,6 @@ export function ReconciliationApp() {
       skuCosts: deferredSkuCosts,
       guestRowLimit: null,
       dateField: dateFilter.field,
-      locale,
     });
     if (guestCap !== null && allNormalizedOrders.length > guestCap) {
       return {
@@ -793,7 +777,6 @@ export function ReconciliationApp() {
     deferredSkuCosts,
     freeOrderCap,
     dateFilter,
-    locale,
   ]);
 
   const settlementReferenceDate = useMemo(() => {
@@ -828,7 +811,6 @@ export function ReconciliationApp() {
         settledOrderIds: settledIds,
         platform: selectedPlatform,
         referenceDateIso: settlementReferenceDate,
-        locale,
       });
     } catch {
       return null;
@@ -840,7 +822,6 @@ export function ReconciliationApp() {
     allNormalizedOrders,
     selectedPlatform,
     settlementReferenceDate,
-    locale,
   ]);
 
   const handleUpdateSkuCost = (skuCode: string, cost: number | null) => {
@@ -856,7 +837,7 @@ export function ReconciliationApp() {
   const handleSaveSession = async (): Promise<boolean> => {
     if (!preview || !fullResult) return false;
     if (fullResult.summary.totalOrders === 0) {
-      setSaveError(t.reconcile.zeroOrdersSaveError);
+      setSaveError("Không thể lưu phiên đối soát khi chưa có đơn hàng hợp lệ nào (0 đơn).");
       return false;
     }
     flushSkuPersist();
@@ -944,11 +925,9 @@ export function ReconciliationApp() {
     handleReset();
     setOrderReportBuffer(movedBuffer);
     setOrderReportName(movedName);
-      setMovedOrderNotice(
-        isEn
-          ? `Moved "${movedName}" to the Order Report slot (Catch >15d held payouts). Now drop your Revenue / Settlement file below!`
-          : `Đã chuyển "${movedName}" sang ô File Đơn hàng (Bắt đơn giam tiền >15 ngày). Giờ bạn hãy thả File Doanh thu / Quyết toán vào khung bên dưới!`
-      );
+    setMovedOrderNotice(
+      `Đã chuyển "${movedName}" sang ô File Đơn hàng (Bắt đơn giam tiền >15 ngày). Giờ bạn hãy thả File Doanh thu / Quyết toán vào khung bên dưới!`
+    );
   };
 
   const hasUnsavedSingleSession = Boolean(
@@ -961,14 +940,10 @@ export function ReconciliationApp() {
 
   const pendingTargetLabel =
     pendingLeaveAction?.kind === "navigate"
-      ? getRouteDisplayName(pendingLeaveAction.href, locale)
+      ? getRouteDisplayName(pendingLeaveAction.href)
       : pendingLeaveAction?.kind === "browser-back"
-        ? isEn
-          ? "previous page"
-          : "trang trước"
-        : isEn
-          ? "Audit Home"
-          : "trang soi file";
+        ? "trang trước"
+        : "trang soi file";
 
   const pushHistorySentinelIfNeeded = () => {
     if (typeof window === "undefined" || historyGuardPushedRef.current) return;
@@ -1066,9 +1041,7 @@ export function ReconciliationApp() {
       }
       handleReset();
       setSavedBackNotice(
-        isEn
-          ? `Saved "${fileLabel}" to your Reconciliation History!`
-          : `Đã lưu phiên "${fileLabel}" vào Lịch sử đối soát thành công!`
+        `Đã lưu phiên "${fileLabel}" vào Lịch sử đối soát thành công!`
       );
       window.setTimeout(() => setSavedBackNotice(null), 5000);
     } else {
@@ -1176,12 +1149,12 @@ export function ReconciliationApp() {
       <button
         type="button"
         onClick={() => setShowMapper(true)}
-        aria-label={t.reconcile.editColumnsAria}
-        title={t.reconcile.editColumnsTitle}
-        className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-100 sm:min-h-0 sm:min-w-0 sm:px-3"
+        aria-label="Sửa ánh xạ cột Excel"
+        title="Mở bảng chọn & sửa ánh xạ cột Excel"
+        className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-100 sm:min-h-0 sm:min-w-0 sm:px-3"
       >
         <Table2 className="h-3.5 w-3.5 shrink-0" />
-        <span className="hidden sm:inline">{t.reconcile.editColumns}</span>
+        <span className="hidden sm:inline">Sửa cột</span>
       </button>
     ) : null;
 
@@ -1211,16 +1184,16 @@ export function ReconciliationApp() {
               <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-600" />
               <span>{movedOrderNotice}</span>
             </div>
-              <button
-                type="button"
-                onClick={() => setMovedOrderNotice(null)}
-                className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
-              >
-                {t.common.close}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setMovedOrderNotice(null)}
+              className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+            >
+              Đóng
+            </button>
           </div>
-        )}
+        </div>
+      )}
 
       {savedBackNotice && (
         <div className="mx-auto max-w-4xl px-4 pt-4">
@@ -1232,17 +1205,16 @@ export function ReconciliationApp() {
             <div className="flex items-center gap-2">
               <Link
                 href="/dashboard"
-                prefetch={false}
                 className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
               >
-                {isEn ? "View History" : "Xem lịch sử"}
+                Xem lịch sử
               </Link>
               <button
                 type="button"
                 onClick={() => setSavedBackNotice(null)}
                 className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
               >
-                {t.common.close}
+                Đóng
               </button>
             </div>
           </div>
@@ -1268,12 +1240,8 @@ export function ReconciliationApp() {
               />
               <span>
                 {signedOutBanner === "manual"
-                  ? isEn
-                    ? "Signed out safely & cleared all session data from this browser."
-                    : "Đã đăng xuất an toàn & làm mới sạch toàn bộ phiên làm việc — dữ liệu tài khoản trước đã được xóa khỏi trình duyệt!"
-                  : isEn
-                    ? "Your previous session closed automatically when you left the browser. Sign in again to sync with Cloud."
-                    : "Phiên đăng nhập trước đã tự động đóng khi bạn thoát trang hoặc tắt trình duyệt. Hãy đăng nhập lại nếu bạn muốn đồng bộ Cloud."}
+                  ? "Đã đăng xuất an toàn & làm mới sạch toàn bộ phiên làm việc — dữ liệu tài khoản trước đã được xóa khỏi trình duyệt!"
+                  : "Phiên đăng nhập trước đã tự động đóng khi bạn thoát trang hoặc tắt trình duyệt. Hãy đăng nhập lại nếu bạn muốn đồng bộ Cloud."}
               </span>
             </div>
             <button
@@ -1285,7 +1253,7 @@ export function ReconciliationApp() {
                   : "text-amber-800 hover:bg-amber-100"
               }`}
             >
-              {t.common.close}
+              Đóng
             </button>
           </div>
         </div>
@@ -1353,7 +1321,7 @@ export function ReconciliationApp() {
                 className="group inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:px-2.5"
               >
                 <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" />
-                <span>{t.reconcile.backToUpload}</span>
+                <span>Quay lại</span>
               </button>
 
               {!mergeMeta && (
@@ -1363,7 +1331,7 @@ export function ReconciliationApp() {
                   className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-100 sm:hidden"
                 >
                   <Table2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t.reconcile.editColumns}</span>
+                  <span>Sửa cột</span>
                 </button>
               )}
 
@@ -1389,7 +1357,7 @@ export function ReconciliationApp() {
               <span
                 title={
                   mergeMeta
-                    ? `${isEn ? "Merged" : "Đã gộp"} ${mergeMeta.fileCount} ${t.common.filesUnit}: ${mergeMeta.fileNames.join(", ")}`
+                    ? `Đã gộp ${mergeMeta.fileCount} file: ${mergeMeta.fileNames.join(", ")}`
                     : preview.fileName
                 }
                 className="max-w-[210px] truncate font-bold text-slate-900 sm:max-w-[280px]"
@@ -1400,12 +1368,9 @@ export function ReconciliationApp() {
               {mergeMeta && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                   <Layers className="h-3 w-3" />
-                  {isEn ? "Merged" : "Gộp"} {mergeMeta.fileCount}{" "}
-                  {t.common.filesUnit}
+                  Gộp {mergeMeta.fileCount} file
                   {mergeMeta.duplicateRowsSkipped > 0
-                    ? isEn
-                      ? ` • Deduped ${mergeMeta.duplicateRowsSkipped} rows`
-                      : ` • Lọc ${mergeMeta.duplicateRowsSkipped} dòng trùng`
+                    ? ` • Lọc ${mergeMeta.duplicateRowsSkipped} dòng trùng`
                     : ""}
                 </span>
               )}
@@ -1423,8 +1388,8 @@ export function ReconciliationApp() {
                   shops={shops}
                   selectedShopId={selectedShopId}
                   onSelect={(nextId) => setSelectedShopId(nextId)}
-                  emptyLabel={t.upload.sharedDefault}
-                  ariaLabel={t.upload.selectShopAria}
+                  emptyLabel="Dùng chung"
+                  ariaLabel="Chọn gian hàng lưu phiên"
                   compact
                 />
               )}
@@ -1432,32 +1397,31 @@ export function ReconciliationApp() {
               {savedSessionId ? (
                 <Link
                   href={`/audit/${savedSessionId}`}
-                  prefetch={false}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 sm:min-h-0"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {t.reconcile.savedTrackTicket}
+                  Đã lưu • Theo dõi Ticket
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               ) : (
                 <div className="flex items-center gap-2">
                   <span className="hidden items-center gap-1 text-[11px] font-medium text-amber-700 sm:inline-flex">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                    {t.reconcile.unsavedDot}
+                    Chưa lưu
                   </span>
                   <button
                     type="button"
                     disabled={saving || fullResult.summary.totalOrders === 0}
                     title={
                       fullResult.summary.totalOrders === 0
-                        ? t.reconcile.zeroOrdersSaveError
+                        ? "Không thể lưu phiên có 0 đơn hàng"
                         : undefined
                     }
                     onClick={() => void handleSaveSession()}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
                   >
                     <Save className="h-3.5 w-3.5" />
-                    {saving ? t.reconcile.savingSession : t.reconcile.saveSession}
+                    {saving ? "Đang lưu..." : "Lưu phiên"}
                   </button>
                 </div>
               )}
@@ -1482,10 +1446,9 @@ export function ReconciliationApp() {
                 {multiFileNotice.showUpgradeLink && (
                   <Link
                     href="/pricing"
-                    prefetch={false}
                     className="rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
                   >
-                    {isEn ? "View Pro / Agency Plans" : "Xem gói Pro / Agency"}
+                    Xem gói Pro / Agency
                   </Link>
                 )}
                 <button
@@ -1493,7 +1456,7 @@ export function ReconciliationApp() {
                   onClick={() => setMultiFileNotice(null)}
                   className="rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                 >
-                  {t.common.close}
+                  Đóng
                 </button>
               </div>
             </div>
@@ -1502,9 +1465,8 @@ export function ReconciliationApp() {
           {mergeMeta && mergeMeta.skippedFiles.length > 0 && (
             <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
               <p className="font-bold">
-                {isEn
-                  ? `Merged ${mergeMeta.fileCount} files • Skipped ${mergeMeta.skippedFiles.length} invalid file(s):`
-                  : `Đã gộp thành công ${mergeMeta.fileCount} file • Bỏ qua ${mergeMeta.skippedFiles.length} file không hợp lệ:`}
+                Đã gộp thành công {mergeMeta.fileCount} file • Bỏ qua{" "}
+                {mergeMeta.skippedFiles.length} file không hợp lệ:
               </p>
               <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-amber-900">
                 {mergeMeta.skippedFiles.map((s, idx) => (
@@ -1519,8 +1481,8 @@ export function ReconciliationApp() {
           {saveError && (
             <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
               {saveError}{" "}
-              <Link href="/login" prefetch={false} className="font-bold underline">
-                {t.common.loginNow}
+              <Link href="/login" className="font-bold underline">
+                Đăng nhập ngay
               </Link>
             </div>
           )}
@@ -1530,46 +1492,26 @@ export function ReconciliationApp() {
               <div className="flex items-center gap-2">
                 <Lock className="h-4 w-4 text-amber-600" />
                 <span>
-                  {isEn ? (
-                    <>
-                      Free plan is auditing the first{" "}
-                      <strong>
-                        {fullResult.summary.totalOrders} /{" "}
-                        {result.summary.originalRowCount}
-                      </strong>{" "}
-                      orders. Upgrade to{" "}
-                      <strong>
-                        Pro ({formatVnd(PLANS.pro.priceVnd, locale)}/mo)
-                      </strong>{" "}
-                      to unlock unlimited orders.
-                    </>
-                  ) : (
-                    <>
-                      Gói miễn phí đang đối soát{" "}
-                      <strong>
-                        {fullResult.summary.totalOrders} /{" "}
-                        {result.summary.originalRowCount}
-                      </strong>{" "}
-                      đơn đầu tiên. Nâng cấp gói{" "}
-                      <strong>
-                        Pro ({formatVnd(PLANS.pro.priceVnd, locale)}/tháng)
-                      </strong>{" "}
-                      để mở khóa không giới hạn số đơn.
-                    </>
-                  )}
+                  Gói miễn phí đang đối soát{" "}
+                  <strong>
+                    {fullResult.summary.totalOrders} /{" "}
+                    {result.summary.originalRowCount}
+                  </strong>{" "}
+                  đơn đầu tiên. Nâng cấp gói{" "}
+                  <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để
+                  mở khóa không giới hạn số đơn.
                 </span>
               </div>
               <Link
                 href="/pricing"
-                prefetch={false}
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
               >
-                {t.common.upgradePro}
+                Nâng cấp Pro
               </Link>
             </div>
           )}
 
-          {/* Clean 5-Tab Navigation */}
+          {/* Clean 5-Tab Navigation (Logical Workflow Order) */}
           <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200">
             {(() => {
               const losingSkuCount = result.skuSummaries.filter(
@@ -1579,33 +1521,29 @@ export function ReconciliationApp() {
               return [
                 {
                   id: "cashflow" as const,
-                  label: t.tabs.tab1,
+                  label: "1. Tổng quan",
                   icon: BarChart3,
                 },
                 {
                   id: "skus" as const,
-                  label: t.tabs.tab2,
+                  label: "2. Giá vốn SKU",
                   icon: Package,
                   extraBadges: [
                     ...(missingCogsCount > 0
                       ? [
                           {
-                            text: `${missingCogsCount} ${t.tabs.missingBadge}`,
+                            text: `${missingCogsCount} thiếu`,
                             tone: "amber" as const,
-                            title: isEn
-                              ? `${missingCogsCount} SKU(s) missing COGS`
-                              : `${missingCogsCount} SKU chưa nhập giá vốn`,
+                            title: `${missingCogsCount} SKU chưa nhập giá vốn`,
                           },
                         ]
                       : []),
                     ...(losingSkuCount > 0
                       ? [
                           {
-                            text: `${losingSkuCount} ${t.tabs.losingBadge}`,
+                            text: `${losingSkuCount} lỗ`,
                             tone: "rose" as const,
-                            title: isEn
-                              ? `${losingSkuCount} losing SKU(s)`
-                              : `${losingSkuCount} SKU đang bán lỗ`,
+                            title: `${losingSkuCount} SKU đang bán lỗ`,
                           },
                         ]
                       : []),
@@ -1613,21 +1551,21 @@ export function ReconciliationApp() {
                 },
                 {
                   id: "flags" as const,
-                  label: t.tabs.tab3,
+                  label: "3. Cờ Đỏ & Khiếu nại",
                   icon: AlertOctagon,
                   badge: totalActionableFlagsBadge,
                   badgeTone: "rose",
                 },
                 {
                   id: "ledger" as const,
-                  label: t.tabs.tab4,
+                  label: "4. Sổ chi tiết đơn",
                   icon: TableProperties,
                   badge: result.summary.payoutMismatchCount,
                   badgeTone: "rose",
                 },
                 {
                   id: "tax" as const,
-                  label: t.tabs.tab5,
+                  label: "5. Thuế & Xuất Excel",
                   icon: FileSpreadsheet,
                 },
               ].map((tab) => {
@@ -1839,38 +1777,22 @@ export function ReconciliationApp() {
                     >
                       {hasActiveMultiFileWork && !hasUnsavedSingleSession
                         ? multiFileGuard?.isProcessing
-                          ? isEn
-                            ? "Batch processing is still running!"
-                            : "Đang xử lý hàng loạt chưa xong!"
-                          : isEn
-                            ? "You have queued files not yet processed!"
-                            : "Bạn đang có file trong hàng đợi chưa xử lý!"
-                        : t.reconcile.leaveModalTitle}
+                          ? "Đang xử lý hàng loạt chưa xong!"
+                          : "Bạn đang có file trong hàng đợi chưa xử lý!"
+                        : "Bạn chưa lưu phiên đối soát!"}
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-600">
                       {hasActiveMultiFileWork && !hasUnsavedSingleSession
                         ? pendingLeaveAction?.kind === "navigate"
-                          ? isEn
-                            ? `Active processing will stop if you switch to ${pendingTargetLabel} right now.`
-                            : `Tiến trình đang chạy sẽ dừng nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
+                          ? `Tiến trình đang chạy sẽ dừng nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
                           : pendingLeaveAction?.kind === "browser-back"
-                            ? isEn
-                              ? "Active processing will stop if you go back right now."
-                              : "Tiến trình đang chạy sẽ dừng nếu quay lại trang trước ngay lúc này."
-                            : isEn
-                              ? "Your staged file list will be cleared if you leave now."
-                              : "Danh sách file đang chọn sẽ mất nếu quay lại ngay lúc này."
+                            ? "Tiến trình đang chạy sẽ dừng nếu quay lại trang trước ngay lúc này."
+                            : "Danh sách file đang chọn sẽ mất nếu quay lại ngay lúc này."
                         : pendingLeaveAction?.kind === "navigate"
-                          ? isEn
-                            ? `Current audit results will be lost if you navigate to ${pendingTargetLabel} now.`
-                            : `Dữ liệu đang xem sẽ mất nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
+                          ? `Dữ liệu đang xem sẽ mất nếu chuyển sang ${pendingTargetLabel} ngay lúc này.`
                           : pendingLeaveAction?.kind === "browser-back"
-                            ? isEn
-                              ? "Current audit results will be lost if you go back now."
-                              : "Dữ liệu đang xem sẽ mất nếu quay lại trang trước ngay lúc này."
-                            : isEn
-                              ? "Current audit results will be lost if you return now."
-                              : "Dữ liệu đang xem sẽ mất nếu quay lại ngay lúc này."}
+                            ? "Dữ liệu đang xem sẽ mất nếu quay lại trang trước ngay lúc này."
+                            : "Dữ liệu đang xem sẽ mất nếu quay lại ngay lúc này."}
                     </p>
                   </div>
                 </div>
@@ -1879,7 +1801,7 @@ export function ReconciliationApp() {
                   disabled={saving}
                   onClick={dismissLeaveConfirm}
                   className="rounded-lg p-1 text-slate-400 hover:bg-amber-100/70 hover:text-slate-700 disabled:opacity-50"
-                  aria-label={t.common.close}
+                  aria-label="Đóng thông báo"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1891,33 +1813,27 @@ export function ReconciliationApp() {
                     <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                       <div className="font-bold text-slate-900">
                         {multiFileGuard.mode === "batch"
-                          ? isEn
-                            ? "Multi-Shop Batch Mode"
-                            : "Chế độ chạy hàng loạt nhiều shop (Batch)"
-                          : isEn
-                            ? "Multi-File Merge Mode (Single Shop)"
-                            : "Chế độ gộp nhiều file cùng 1 shop"}
+                          ? "Chế độ chạy hàng loạt nhiều shop (Batch)"
+                          : "Chế độ gộp nhiều file cùng 1 shop"}
                       </div>
                       <div className="mt-0.5 text-[11px] text-slate-500">
                         {multiFileGuard.mode === "batch" ? (
                           <>
-                            {isEn ? "Saved:" : "Đã lưu:"}{" "}
+                            Đã lưu:{" "}
                             <strong className="text-emerald-700">
                               {multiFileGuard.savedCount}/{multiFileGuard.totalFiles}
                             </strong>{" "}
-                            {t.common.filesUnit} • {isEn ? "Remaining:" : "Còn lại:"}{" "}
+                            file • Còn lại:{" "}
                             <strong className="text-slate-800">
                               {multiFileGuard.unsavedCount}
                             </strong>{" "}
-                            {t.common.filesUnit}
+                            file
                           </>
                         ) : (
                           <>
-                            {isEn ? "Queued" : "Đang xếp hàng"}{" "}
-                            <strong>{multiFileGuard.totalFiles}</strong>{" "}
-                            {isEn
-                              ? "files waiting to merge & reconcile"
-                              : "file chờ gộp & đối soát"}
+                            Đang xếp hàng{" "}
+                            <strong>{multiFileGuard.totalFiles}</strong> file chờ
+                            gộp &amp; đối soát
                           </>
                         )}
                       </div>
@@ -1925,45 +1841,20 @@ export function ReconciliationApp() {
 
                     <p className="leading-relaxed text-slate-600">
                       {pendingLeaveAction?.kind === "navigate" ? (
-                        isEn ? (
-                          <>
-                            Are you sure you want to{" "}
-                            {multiFileGuard.isProcessing
-                              ? "stop processing and leave for "
-                              : "leave for "}
-                            <strong>{pendingTargetLabel}</strong>?
-                          </>
-                        ) : (
-                          <>
-                            Bạn có chắc chắn muốn{" "}
-                            {multiFileGuard.isProcessing
-                              ? "dừng tiến trình và rời đi sang "
-                              : "rời đi để chuyển sang "}
-                            <strong>{pendingTargetLabel}</strong> không?
-                          </>
-                        )
-                      ) : pendingLeaveAction?.kind === "browser-back" ? (
-                        isEn ? (
-                          <>
-                            Are you sure you want to{" "}
-                            {multiFileGuard.isProcessing
-                              ? "stop processing and go back"
-                              : "go back to the previous page"}
-                            ?
-                          </>
-                        ) : (
-                          <>
-                            Bạn có chắc chắn muốn{" "}
-                            {multiFileGuard.isProcessing
-                              ? "dừng tiến trình và quay lại trang trước"
-                              : "quay lại trang trước"}{" "}
-                            không?
-                          </>
-                        )
-                      ) : isEn ? (
                         <>
-                          Are you sure you want to{" "}
-                          <strong>cancel the queue and return to Upload</strong>?
+                          Bạn có chắc chắn muốn{" "}
+                          {multiFileGuard.isProcessing
+                            ? "dừng tiến trình và rời đi sang "
+                            : "rời đi để chuyển sang "}
+                          <strong>{pendingTargetLabel}</strong> không?
+                        </>
+                      ) : pendingLeaveAction?.kind === "browser-back" ? (
+                        <>
+                          Bạn có chắc chắn muốn{" "}
+                          {multiFileGuard.isProcessing
+                            ? "dừng tiến trình và quay lại trang trước"
+                            : "quay lại trang trước"}{" "}
+                          không?
                         </>
                       ) : (
                         <>
@@ -1976,24 +1867,12 @@ export function ReconciliationApp() {
 
                     {multiFileGuard.savedCount > 0 && (
                       <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
-                        {isEn ? (
-                          <>
-                            {multiFileGuard.savedCount} completed file(s) are
-                            already saved safely in{" "}
-                            <strong>History &amp; Shops</strong>. You can inspect
-                            each report via <strong>Open Report (new tab)</strong>{" "}
-                            without interrupting remaining files.
-                          </>
-                        ) : (
-                          <>
-                            {multiFileGuard.savedCount} file đã hoàn tất trước đó
-                            đã được lưu an toàn trong mục{" "}
-                            <strong>Lịch sử &amp; Shop</strong>. Bạn có thể xem
-                            báo cáo chi tiết từng file bằng nút{" "}
-                            <strong>Mở báo cáo (tab mới)</strong> mà không làm
-                            gián đoạn các file còn lại.
-                          </>
-                        )}
+                        {multiFileGuard.savedCount} file đã hoàn tất trước đó đã
+                        được lưu an toàn trong mục{" "}
+                        <strong>Lịch sử &amp; Shop</strong>. Bạn có thể xem báo
+                        cáo chi tiết từng file bằng nút{" "}
+                        <strong>Mở báo cáo (tab mới)</strong> mà không làm
+                        gián đoạn các file còn lại.
                       </p>
                     )}
                   </>
@@ -2009,52 +1888,31 @@ export function ReconciliationApp() {
                           {selectedPlatform === "shopee"
                             ? "Shopee VN"
                             : "TikTok Shop VN"}{" "}
-                          • <strong>{fullResult.summary.totalOrders}</strong>{" "}
-                          {t.common.ordersUnit} •{" "}
-                          {isEn ? "Net payout:" : "Thực nhận:"}{" "}
+                          • <strong>{fullResult.summary.totalOrders}</strong> đơn
+                          hàng • Thực nhận:{" "}
                           <strong className="text-slate-800">
-                            {formatVnd(fullResult.summary.totalNetPayout, locale)}
+                            {formatVnd(fullResult.summary.totalNetPayout)}
                           </strong>
                         </div>
                       </div>
 
                       <p className="leading-relaxed text-slate-600">
                         {pendingLeaveAction?.kind === "navigate" ? (
-                          isEn ? (
-                            <>
-                              You haven&apos;t clicked{" "}
-                              <strong>Save Session</strong> yet. Leave for{" "}
-                              <strong>{pendingTargetLabel}</strong> anyway?
-                            </>
-                          ) : (
-                            <>
-                              Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>.
-                              Bạn có chắc chắn muốn rời đi để chuyển sang{" "}
-                              <strong>{pendingTargetLabel}</strong> không?
-                            </>
-                          )
-                        ) : pendingLeaveAction?.kind === "browser-back" ? (
-                          isEn ? (
-                            <>
-                              You haven&apos;t clicked{" "}
-                              <strong>Save Session</strong> yet. Go back anyway?
-                            </>
-                          ) : (
-                            <>
-                              Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>.
-                              Bạn có chắc chắn muốn{" "}
-                              <strong>quay lại trang trước</strong> không?
-                            </>
-                          )
-                        ) : isEn ? (
                           <>
-                            You haven&apos;t clicked <strong>Save Session</strong>{" "}
-                            yet. Return to <strong>Audit Home</strong> anyway?
+                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn
+                            có chắc chắn muốn rời đi để chuyển sang{" "}
+                            <strong>{pendingTargetLabel}</strong> không?
+                          </>
+                        ) : pendingLeaveAction?.kind === "browser-back" ? (
+                          <>
+                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn
+                            có chắc chắn muốn{" "}
+                            <strong>quay lại trang trước</strong> không?
                           </>
                         ) : (
                           <>
-                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>.
-                            Bạn có chắc chắn muốn{" "}
+                            Bạn chưa nhấn <strong>Lưu phiên đối soát</strong>. Bạn
+                            có chắc chắn muốn{" "}
                             <strong>tiếp tục quay lại trang soi file</strong>{" "}
                             không?
                           </>
@@ -2063,19 +1921,9 @@ export function ReconciliationApp() {
 
                       {!profile && (
                         <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-                          {isEn ? (
-                            <>
-                              Tip: To save history and track claim tickets, choose{" "}
-                              <strong>Stay</strong> and sign in before saving.
-                            </>
-                          ) : (
-                            <>
-                              Mẹo: Nếu muốn lưu lịch sử đối soát để xem lại &amp;
-                              theo dõi Ticket, hãy chọn{" "}
-                              <strong>Không, ở lại</strong> rồi đăng nhập tài
-                              khoản trước khi lưu.
-                            </>
-                          )}
+                          Mẹo: Nếu muốn lưu lịch sử đối soát để xem lại &amp; theo
+                          dõi Ticket, hãy chọn <strong>Không, ở lại</strong> rồi
+                          đăng nhập tài khoản trước khi lưu.
                         </p>
                       )}
                     </>
@@ -2090,7 +1938,7 @@ export function ReconciliationApp() {
                   onClick={dismissLeaveConfirm}
                   className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
                 >
-                  {t.reconcile.stayHere}
+                  Không, ở lại
                 </button>
 
                 {hasUnsavedSingleSession &&
@@ -2105,8 +1953,12 @@ export function ReconciliationApp() {
                     >
                       <Save className="h-3.5 w-3.5" />
                       {saving
-                        ? t.reconcile.savingSession
-                        : t.reconcile.saveAndLeave}
+                        ? "Đang lưu..."
+                        : pendingLeaveAction?.kind === "navigate"
+                          ? "Lưu & Chuyển trang"
+                          : pendingLeaveAction?.kind === "browser-back"
+                            ? "Lưu & Quay lại"
+                            : "Lưu & Quay lại"}
                     </button>
                   )}
 
@@ -2119,10 +1971,11 @@ export function ReconciliationApp() {
                   {hasActiveMultiFileWork &&
                   !hasUnsavedSingleSession &&
                   multiFileGuard?.isProcessing
-                    ? isEn
-                      ? "Stop & Leave"
-                      : "Dừng & Rời đi"
-                    : t.reconcile.leaveWithoutSaving}
+                    ? "Dừng & Rời đi"
+                    : pendingLeaveAction?.kind === "navigate" ||
+                        pendingLeaveAction?.kind === "browser-back"
+                      ? "Rời đi không lưu"
+                      : "Tiếp tục quay lại"}
                 </button>
               </div>
             </div>

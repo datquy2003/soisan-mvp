@@ -4,9 +4,8 @@ import {
   evaluateClaimDeadline,
   formatIsoDateVi,
 } from "@/lib/reconcile/claim-deadline";
-import { getTicketStatusLabel, type TicketStatus } from "@/lib/db/types";
+import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
 import { triggerBlobDownload } from "@/lib/files/mobile-file-io";
-import type { Locale } from "@/lib/i18n/types";
 import { sanitizeExcelText } from "@/lib/security/excel-safety";
 import type { FlagCode, Platform, ReconciledOrder } from "@/lib/reconcile/types";
 
@@ -59,15 +58,11 @@ export function selectClaimableOrders({
  */
 export function buildBulkOrderIdListText(
   orders: ReconciledOrder[],
-  platform: Platform,
-  locale: Locale = "vi"
+  platform: Platform
 ): string {
-  const isEn = locale === "en";
   const platformName = platform === "shopee" ? "Shopee" : "TikTok Shop";
   if (orders.length === 0) {
-    return isEn
-      ? `[SOISÀN] No claimable order IDs on ${platformName}.`
-      : `[SOISÀN] Không có mã đơn nào cần khiếu nại trên ${platformName}.`;
+    return `[SOISÀN] Không có mã đơn nào cần khiếu nại trên ${platformName}.`;
   }
 
   const totalLeak = orders.reduce((sum, o) => sum + o.estimatedLeakAmount, 0);
@@ -75,26 +70,12 @@ export function buildBulkOrderIdListText(
   const itemizedLines = orders
     .map((o, idx) => {
       const reasons = o.flags.map((f) => f.title).join("; ");
-      return isEn
-        ? `${idx + 1}. ${o.orderId} | Diff ${formatVnd(o.estimatedLeakAmount, locale)} | ${reasons}`
-        : `${idx + 1}. ${o.orderId} | Lệch ${formatVnd(o.estimatedLeakAmount, locale)} | ${reasons}`;
+      return `${idx + 1}. ${o.orderId} | Lệch ${formatVnd(o.estimatedLeakAmount)} | ${reasons}`;
     })
     .join("\n");
 
-  if (isEn) {
-    return [
-      `[SOISÀN] ${platformName.toUpperCase()} CLAIMABLE ORDER IDS (${orders.length} orders — Total Est. Diff: ${formatVnd(totalLeak, locale)})`,
-      "",
-      "Quick copy (comma-separated):",
-      commaIds,
-      "",
-      "Itemized breakdown:",
-      itemizedLines,
-    ].join("\n");
-  }
-
   return [
-    `[SOISÀN] DANH SÁCH MÃ ĐƠN KHIẾU NẠI ${platformName.toUpperCase()} (${orders.length} đơn — Tổng lệch: ${formatVnd(totalLeak, locale)})`,
+    `[SOISÀN] DANH SÁCH MÃ ĐƠN KHIẾU NẠI ${platformName.toUpperCase()} (${orders.length} đơn — Tổng lệch: ${formatVnd(totalLeak)})`,
     "",
     "Copy nhanh (cách nhau bằng dấu phẩy):",
     commaIds,
@@ -125,10 +106,8 @@ export interface BulkClaimExcelRow {
 export function buildBulkClaimRows(
   orders: ReconciledOrder[],
   ticketStatusByOrderId?: Record<string, TicketStatus>,
-  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS,
-  locale: Locale = "vi"
+  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS
 ): BulkClaimExcelRow[] {
-  const isEn = locale === "en";
   const rows: BulkClaimExcelRow[] = orders.map((o, idx) => {
     const statusKey = ticketStatusByOrderId?.[o.orderId] ?? "open";
     const deadline = evaluateClaimDeadline({
@@ -138,15 +117,12 @@ export function buildBulkClaimRows(
       flags: o.flags,
       ticketStatus: statusKey,
       windowDays,
-      locale,
     });
     const deadlineCell =
       statusKey !== "open"
-        ? isEn
-          ? "Handled"
-          : "Đã xử lý"
+        ? "Đã xử lý"
         : deadline
-          ? `${deadline.shortLabel} (${formatIsoDateVi(deadline.deadlineDate, locale)})`
+          ? `${deadline.shortLabel} (${formatIsoDateVi(deadline.deadlineDate)})`
           : "-";
 
     return {
@@ -164,14 +140,14 @@ export function buildBulkClaimRows(
       "Ước tính lệch / Cần đòi": o.estimatedLeakAmount,
       "Lý do Cờ Đỏ": sanitizeExcelText(o.flags.map((f) => f.title).join("; ")),
       "Hạn khiếu nại": sanitizeExcelText(deadlineCell),
-      "Trạng thái Ticket": getTicketStatusLabel(statusKey, locale),
+      "Trạng thái Ticket": TICKET_STATUS_META[statusKey].label,
     };
   });
 
   if (orders.length > 0) {
     rows.push({
-      STT: isEn ? "TOTAL" : "TỔNG",
-      "Mã đơn hàng": isEn ? `${orders.length} orders` : `${orders.length} đơn`,
+      STT: "TỔNG",
+      "Mã đơn hàng": `${orders.length} đơn`,
       "Mã SKU": "",
       "Tên sản phẩm": "",
       "Ngày đặt": "",
@@ -201,33 +177,12 @@ export async function exportBulkClaimExcel(
   orders: ReconciledOrder[],
   platform: Platform,
   ticketStatusByOrderId?: Record<string, TicketStatus>,
-  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS,
-  locale: Locale = "vi"
+  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS
 ): Promise<{ fileName: string; rowCount: number }> {
-  const isEn = locale === "en";
   const XLSX = await import("xlsx");
-  const rows = buildBulkClaimRows(orders, ticketStatusByOrderId, windowDays, locale);
-  const sheetRows: Record<string, string | number>[] = isEn
-    ? rows.map((r) => ({
-        No: r.STT,
-        "Order ID": r["Mã đơn hàng"],
-        SKU: r["Mã SKU"],
-        "Product Name": r["Tên sản phẩm"],
-        "Order Date": r["Ngày đặt"],
-        "Settlement Date": r["Ngày quyết toán"],
-        "Order Status": r["Trạng thái đơn"],
-        GMV: r.GMV,
-        "Platform + Aff Fees": r["Tổng phí sàn + Aff"],
-        "Shipping Diff": r["Chênh lệch ship"],
-        "Net Payout": r["Thực nhận về ví"],
-        "Est. Discrepancy / Claim": r["Ước tính lệch / Cần đòi"],
-        "Red Flag Reason": r["Lý do Cờ Đỏ"],
-        "Claim Deadline": r["Hạn khiếu nại"],
-        "Ticket Status": r["Trạng thái Ticket"],
-      }))
-    : (rows as unknown as Record<string, string | number>[]);
+  const rows = buildBulkClaimRows(orders, ticketStatusByOrderId, windowDays);
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
+  const ws = XLSX.utils.json_to_sheet(rows);
   ws["!cols"] = [
     { wch: 7 },
     { wch: 22 },
@@ -245,7 +200,7 @@ export async function exportBulkClaimExcel(
     { wch: 26 },
     { wch: 20 },
   ];
-  XLSX.utils.book_append_sheet(wb, ws, isEn ? "Claim_Orders" : "Don_Khieu_Nai");
+  XLSX.utils.book_append_sheet(wb, ws, "Don_Khieu_Nai");
 
   const bytes = XLSX.write(wb, {
     bookType: "xlsx",
@@ -255,9 +210,7 @@ export async function exportBulkClaimExcel(
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const fileName = isEn
-    ? `SoiSan_ClaimOrders_${platform}_${dateStamp}.xlsx`
-    : `SoiSan_GomDonKhieuNai_${platform}_${dateStamp}.xlsx`;
+  const fileName = `SoiSan_GomDonKhieuNai_${platform}_${dateStamp}.xlsx`;
   triggerBlobDownload(blob, fileName);
 
   return { fileName, rowCount: orders.length };
@@ -289,19 +242,6 @@ const FILTER_LABELS_VI: Record<RedFlagsFilterKey, string> = {
   DEADLINE_SOON: "Đơn sắp hết hạn khiếu nại",
 };
 
-const FILTER_LABELS_EN: Record<RedFlagsFilterKey, string> = {
-  ALL: "All Red Flags",
-  PAYOUT_MISMATCH: "Payout Mismatch",
-  RETURN_FEE_LEAK: "Unrefunded Return Fees",
-  NEGATIVE_PAYOUT: "Negative Payout",
-  NEGATIVE_PROFIT: "Losing Orders",
-  SHIPPING_OVERCHARGE: "Shipping Overcharge",
-  HIGH_FEE_RATIO: "High Platform + Aff Fees",
-  MISSING_COGS: "Missing COGS",
-  ADJUSTMENTS: "Adjustments / Penalties",
-  DEADLINE_SOON: "Claim Deadline Soon",
-};
-
 /**
  * Pure empty-state copy helper when a Red Flags filter pill has 0 matching orders.
  * Explicitly guides sellers to Tab 2 when `NEGATIVE_PROFIT` is 0 because SKU COGS are missing.
@@ -309,100 +249,56 @@ const FILTER_LABELS_EN: Record<RedFlagsFilterKey, string> = {
 export function describeRedFlagsEmptyFilter(params: {
   filter: RedFlagsFilterKey;
   missingCogsSkuCount: number;
-  locale?: Locale;
 }): RedFlagsEmptyFilterView {
-  const { filter, missingCogsSkuCount, locale = "vi" } = params;
-  const isEn = locale === "en";
+  const { filter, missingCogsSkuCount } = params;
 
   if (filter === "NEGATIVE_PROFIT") {
     if (missingCogsSkuCount > 0) {
-      return isEn
-        ? {
-            tone: "amber",
-            title: `No losing orders detected yet — ${missingCogsSkuCount} SKUs are still missing COGS`,
-            description:
-              "The 'Losing Orders' flag only evaluates delivered orders with COGS entered (Net Payout < COGS × Qty). Go to Tab 2 to enter SKU COGS so SoiSàn can accurately detect net-loss orders.",
-            showJumpToSkus: true,
-          }
-        : {
-            tone: "amber",
-            title: `Chưa phát hiện đơn bán lỗ — còn ${missingCogsSkuCount} mã SKU chưa nhập Giá vốn`,
-            description:
-              "Cờ 'Đơn bán lỗ' chỉ tính cho đơn giao thành công đã có Giá vốn (Thực nhận < Giá vốn × SL). Hãy sang Tab 2 nhập Giá vốn SKU để hệ thống tự bắt chính xác các đơn đang bán lỗ ròng.",
-            showJumpToSkus: true,
-          };
+      return {
+        tone: "amber",
+        title: `Chưa phát hiện đơn bán lỗ — còn ${missingCogsSkuCount} mã SKU chưa nhập Giá vốn`,
+        description:
+          "Cờ 'Đơn bán lỗ' chỉ tính cho đơn giao thành công đã có Giá vốn (Thực nhận < Giá vốn × SL). Hãy sang Tab 2 nhập Giá vốn SKU để hệ thống tự bắt chính xác các đơn đang bán lỗ ròng.",
+        showJumpToSkus: true,
+      };
     }
-    return isEn
-      ? {
-          tone: "emerald",
-          title: "No losing orders in this period",
-          description:
-            "All delivered orders have COGS entered and Net Payout ≥ COGS (returned/cancelled deductions are tracked separately under 'Negative Payout').",
-          showJumpToSkus: false,
-        }
-      : {
-          tone: "emerald",
-          title: "Không có đơn bán lỗ trong kỳ này",
-          description:
-            "Toàn bộ đơn giao thành công đã nhập đủ giá vốn và đều có Thực nhận ≥ Giá vốn (đơn hoàn/hủy bị trừ tiền được tách riêng ở mục 'Âm tiền về ví').",
-          showJumpToSkus: false,
-        };
+    return {
+      tone: "emerald",
+      title: "Không có đơn bán lỗ trong kỳ này",
+      description:
+        "Toàn bộ đơn giao thành công đã nhập đủ giá vốn và đều có Thực nhận ≥ Giá vốn (đơn hoàn/hủy bị trừ tiền được tách riêng ở mục 'Âm tiền về ví').",
+      showJumpToSkus: false,
+    };
   }
 
   if (filter === "HIGH_FEE_RATIO") {
-    return isEn
-      ? {
-          tone: "emerald",
-          title: "No orders exceed the Platform + Affiliate Fee threshold",
-          description:
-            "Every delivered order in this period stays within your configured fee ratio alert threshold.",
-          showJumpToSkus: false,
-        }
-      : {
-          tone: "emerald",
-          title: "Không có đơn vượt ngưỡng Phí sàn + Affiliate",
-          description:
-            "Toàn bộ đơn giao thành công trong kỳ đều có tỷ lệ tổng phí nằm trong ngưỡng cảnh báo bạn đang cài đặt.",
-          showJumpToSkus: false,
-        };
+    return {
+      tone: "emerald",
+      title: "Không có đơn vượt ngưỡng Phí sàn + Affiliate",
+      description:
+        "Toàn bộ đơn giao thành công trong kỳ đều có tỷ lệ tổng phí nằm trong ngưỡng cảnh báo bạn đang cài đặt.",
+      showJumpToSkus: false,
+    };
   }
 
   if (filter === "ADJUSTMENTS") {
-    return isEn
-      ? {
-          tone: "slate",
-          title: "No standalone Adjustments / Penalties",
-          description:
-            "No out-of-order compensation or violation penalty entries were recorded in this settlement period.",
-          showJumpToSkus: false,
-        }
-      : {
-          tone: "slate",
-          title: "Không có khoản Đền bù / Phạt ngoài đơn",
-          description:
-            "Kỳ đối soát này không phát sinh bút toán đền bù hư hỏng hoặc phạt vi phạm ngoài đơn hàng.",
-          showJumpToSkus: false,
-        };
+    return {
+      tone: "slate",
+      title: "Không có khoản Đền bù / Phạt ngoài đơn",
+      description:
+        "Kỳ đối soát này không phát sinh bút toán đền bù hư hỏng hoặc phạt vi phạm ngoài đơn hàng.",
+      showJumpToSkus: false,
+    };
   }
 
-  const label = isEn
-    ? (FILTER_LABELS_EN[filter] ?? "this filter")
-    : (FILTER_LABELS_VI[filter] ?? "bộ lọc này");
-  return isEn
-    ? {
-        tone: "emerald",
-        title: `No orders under "${label}"`,
-        description:
-          "No anomalies were found in this category for the current settlement period.",
-        showJumpToSkus: false,
-      }
-    : {
-        tone: "emerald",
-        title: `Không có đơn nào thuộc mục "${label}"`,
-        description:
-          "Chưa ghi nhận bất thường nào thuộc nhóm này trong kỳ đối soát hiện tại.",
-        showJumpToSkus: false,
-      };
+  const label = FILTER_LABELS_VI[filter] ?? "bộ lọc này";
+  return {
+    tone: "emerald",
+    title: `Không có đơn nào thuộc mục "${label}"`,
+    description:
+      "Chưa ghi nhận bất thường nào thuộc nhóm này trong kỳ đối soát hiện tại.",
+    showJumpToSkus: false,
+  };
 }
 
 export interface ClaimTicketPanelState {
@@ -424,7 +320,6 @@ export function describeClaimTicketPanelState(params: {
   allClaimableCount: number;
   hasTicketTracking: boolean;
   onlyOpenTickets: boolean;
-  locale?: Locale;
 }): ClaimTicketPanelState {
   const {
     filter,
@@ -432,92 +327,52 @@ export function describeClaimTicketPanelState(params: {
     allClaimableCount,
     hasTicketTracking,
     onlyOpenTickets,
-    locale = "vi",
   } = params;
-  const isEn = locale === "en";
 
   if (filter === "NEGATIVE_PROFIT") {
-    return isEn
-      ? {
-          mode: "internal_advisory",
-          title: "Losing orders reflect internal COGS margin — not a platform refund claim",
-          description:
-            "These losses occur because net payout after fees is lower than your purchase cost. Adjust pricing using the Break-Even Calculator in Tab 2, or switch to 'All Red Flags' to generate fee claim tickets.",
-          showSwitchToAllClaimable: allClaimableCount > 0,
-          showJumpToSkus: true,
-        }
-      : {
-          mode: "internal_advisory",
-          title: "Đơn bán lỗ là lỗ nội bộ sau giá vốn — không dùng mẫu Ticket đòi sàn",
-          description:
-            "Các đơn bán lỗ phát sinh do giá bán sau phí sàn thấp hơn giá vốn nhập hàng. Bạn nên điều chỉnh giá bán bằng Máy tính Điểm hòa vốn ở Tab 2, hoặc chuyển sang 'Tất cả cờ đỏ' nếu muốn tạo Ticket đòi tiền sai phí.",
-          showSwitchToAllClaimable: allClaimableCount > 0,
-          showJumpToSkus: true,
-        };
+    return {
+      mode: "internal_advisory",
+      title: "Đơn bán lỗ là lỗ nội bộ sau giá vốn — không dùng mẫu Ticket đòi sàn",
+      description:
+        "Các đơn bán lỗ phát sinh do giá bán sau phí sàn thấp hơn giá vốn nhập hàng. Bạn nên điều chỉnh giá bán bằng Máy tính Điểm hòa vốn ở Tab 2, hoặc chuyển sang 'Tất cả cờ đỏ' nếu muốn tạo Ticket đòi tiền sai phí.",
+      showSwitchToAllClaimable: allClaimableCount > 0,
+      showJumpToSkus: true,
+    };
   }
 
   if (filter === "HIGH_FEE_RATIO") {
-    return isEn
-      ? {
-          mode: "internal_advisory",
-          title: "High Platform + Affiliate Fees is a margin alert (not automatically an overcharge)",
-          description:
-            "Use this view to spot orders where affiliate commissions or service bundles erode margin. To draft a platform fee dispute ticket, switch to 'All Red Flags' or a specific fee error filter.",
-          showSwitchToAllClaimable: allClaimableCount > 0,
-          showJumpToSkus: false,
-        }
-      : {
-          mode: "internal_advisory",
-          title: "Phí sàn + Affiliate cao là cảnh báo biên lợi nhuận (chưa mặc định sai phí)",
-          description:
-            "Nhóm này giúp rà soát đơn bị hoa hồng Affiliate hoặc gói dịch vụ ăn sâu vào biên lãi. Để tạo mẫu Ticket khiếu nại tiền sàn tính sai, hãy chọn 'Tất cả cờ đỏ' hoặc từng nhóm lỗi phí cụ thể.",
-          showSwitchToAllClaimable: allClaimableCount > 0,
-          showJumpToSkus: false,
-        };
+    return {
+      mode: "internal_advisory",
+      title: "Phí sàn + Affiliate cao là cảnh báo biên lợi nhuận (chưa mặc định sai phí)",
+      description:
+        "Nhóm này giúp rà soát đơn bị hoa hồng Affiliate hoặc gói dịch vụ ăn sâu vào biên lãi. Để tạo mẫu Ticket khiếu nại tiền sàn tính sai, hãy chọn 'Tất cả cờ đỏ' hoặc từng nhóm lỗi phí cụ thể.",
+      showSwitchToAllClaimable: allClaimableCount > 0,
+      showJumpToSkus: false,
+    };
   }
 
   if (filter === "ADJUSTMENTS") {
-    return isEn
-      ? {
-          mode: "internal_advisory",
-          title: "Adjustments / Penalties are standalone ledger entries",
-          description:
-            "Click any row to inspect adjustment details, or switch back to 'All Red Flags' to bundle order-level fee claim tickets.",
-          showSwitchToAllClaimable: allClaimableCount > 0,
-          showJumpToSkus: false,
-        }
-      : {
-          mode: "internal_advisory",
-          title: "Đền bù / Phạt ngoài đơn là bút toán điều chỉnh độc lập",
-          description:
-            "Bấm vào từng dòng điều chỉnh để xem chi tiết chứng từ, hoặc chuyển về 'Tất cả cờ đỏ' để gom mẫu Ticket khiếu nại phí theo mã đơn hàng.",
-          showSwitchToAllClaimable: allClaimableCount > 0,
-          showJumpToSkus: false,
-        };
+    return {
+      mode: "internal_advisory",
+      title: "Đền bù / Phạt ngoài đơn là bút toán điều chỉnh độc lập",
+      description:
+        "Bấm vào từng dòng điều chỉnh để xem chi tiết chứng từ, hoặc chuyển về 'Tất cả cờ đỏ' để gom mẫu Ticket khiếu nại phí theo mã đơn hàng.",
+      showSwitchToAllClaimable: allClaimableCount > 0,
+      showJumpToSkus: false,
+    };
   }
 
   if (claimableCount === 0) {
-    return isEn
-      ? {
-          mode: "empty_claimable",
-          title: "No claimable orders in the current filter",
-          description:
-            hasTicketTracking && onlyOpenTickets
-              ? 'All orders in this filter are already marked submitted/resolved, or there are 0 claimable fee errors here. Uncheck "Only bundle Not Submitted orders" to review all orders.'
-              : "This filter currently has 0 fee-discrepancy orders eligible for a platform claim.",
-          showSwitchToAllClaimable: filter !== "ALL" && allClaimableCount > 0,
-          showJumpToSkus: false,
-        }
-      : {
-          mode: "empty_claimable",
-          title: "Không có đơn cần tạo mẫu Ticket khiếu nại trong mục đang lọc",
-          description:
-            hasTicketTracking && onlyOpenTickets
-              ? 'Tất cả đơn trong bộ lọc này đã được đánh dấu gửi Ticket / xử lý xong, hoặc mục đang lọc có 0 đơn cần đòi sàn. Bỏ chọn ô "Chỉ gom đơn Chưa gửi Ticket" để xem lại toàn bộ.'
-              : "Mục bạn đang lọc hiện có 0 đơn sai phí cần khiếu nại với sàn.",
-          showSwitchToAllClaimable: filter !== "ALL" && allClaimableCount > 0,
-          showJumpToSkus: false,
-        };
+    return {
+      mode: "empty_claimable",
+      title: "Không có đơn cần tạo mẫu Ticket khiếu nại trong mục đang lọc",
+      description:
+        hasTicketTracking && onlyOpenTickets
+          ? 'Tất cả đơn trong bộ lọc này đã được đánh dấu gửi Ticket / xử lý xong, hoặc mục đang lọc có 0 đơn cần đòi sàn. Bỏ chọn ô "Chỉ gom đơn Chưa gửi Ticket" để xem lại toàn bộ.'
+          : "Mục bạn đang lọc hiện có 0 đơn sai phí cần khiếu nại với sàn.",
+      showSwitchToAllClaimable: filter !== "ALL" && allClaimableCount > 0,
+      showJumpToSkus: false,
+    };
   }
 
   return {

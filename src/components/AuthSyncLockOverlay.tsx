@@ -2,7 +2,6 @@
 
 import React, { useEffect } from "react";
 import { Loader2, ShieldCheck } from "lucide-react";
-import { useLocale } from "@/components/LocaleProvider";
 
 export interface AuthSyncLockOverlayProps {
   active: boolean;
@@ -20,19 +19,9 @@ export interface AuthSyncLockOverlayProps {
 export function AuthSyncLockOverlay({
   active,
   variant = "modal",
-  title,
-  description,
+  title = "Đang đồng bộ tài khoản...",
+  description = "Vui lòng chờ giây lát và không rời trang để SoiSàn hoàn tất xác thực.",
 }: AuthSyncLockOverlayProps) {
-  const { locale } = useLocale();
-  const isEn = locale === "en";
-  const resolvedTitle =
-    title ?? (isEn ? "Syncing account..." : "Đang đồng bộ tài khoản...");
-  const resolvedDescription =
-    description ??
-    (isEn
-      ? "Please wait a moment and stay on this page while SoiSàn completes authentication."
-      : "Vui lòng chờ giây lát và không rời trang để SoiSàn hoàn tất xác thực.");
-
   useEffect(() => {
     if (!active) return;
 
@@ -84,7 +73,7 @@ export function AuthSyncLockOverlay({
       role="dialog"
       aria-modal="true"
       aria-busy="true"
-      aria-label={resolvedTitle}
+      aria-label={title}
       data-auth-sync-lock="modal"
       className="fixed inset-0 z-[100] flex cursor-wait select-none items-center justify-center bg-slate-50/90 px-4 backdrop-blur-xs"
     >
@@ -94,10 +83,10 @@ export function AuthSyncLockOverlay({
         </div>
         <div className="inline-flex items-center justify-center gap-2 text-sm font-extrabold text-slate-900">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-600" />
-          <span>{resolvedTitle}</span>
+          <span>{title}</span>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-slate-500">
-          {resolvedDescription}
+          {description}
         </p>
       </div>
     </div>
