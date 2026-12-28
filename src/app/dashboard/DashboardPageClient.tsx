@@ -113,7 +113,13 @@ export function DashboardPageClient({
   const [loading, setLoading] = useState(
     () => !initialIsGuest && cachedShops === null && cachedSessions === null
   );
-  useDataLoadingIndicator(loading);
+  const [secondaryLoading, setSecondaryLoading] = useState(
+    () =>
+      !initialIsGuest &&
+      peekCachedRecoveredStats() === null &&
+      peekCachedDashboardClaimAlerts() === null
+  );
+  useDataLoadingIndicator(loading || secondaryLoading);
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>("ALL");
   const [shopPlatformFilter, setShopPlatformFilter] =
     useState<ShopPlatformFilter>("all");
@@ -199,30 +205,49 @@ export function DashboardPageClient({
   const [compareSessionBId, setCompareSessionBId] = useState<string>("");
 
   const refreshData = async (force = false) => {
-    if (
+    const needsCoreSkeleton =
       !initialIsGuest &&
       peekCachedShops() === null &&
-      peekCachedSessions() === null
-    ) {
-      setLoading(true);
-    }
-    try {
-      const [p, s, a, rec, deadlineAlerts] = await Promise.all([
-        getCurrentProfile({ forceRefresh: force }),
-        listShops({ forceRefresh: force }),
-        listAuditSessions({ forceRefresh: force }),
-        fetchRecoveredTicketStats({ forceRefresh: force }),
-        fetchDashboardClaimDeadlineAlerts({ forceRefresh: force }),
-      ]);
-      setProfile(p);
-      setBrandInput(p?.agencyBrandName ?? "");
-      setShops(s);
-      setSessions(a);
-      setRecoveredStats(rec);
-      setClaimDeadlineAlerts(deadlineAlerts);
-    } finally {
-      setLoading(false);
-    }
+      peekCachedSessions() === null;
+    const needsSecondarySkeleton =
+      !initialIsGuest &&
+      peekCachedRecoveredStats() === null &&
+      peekCachedDashboardClaimAlerts() === null;
+
+    if (needsCoreSkeleton) setLoading(true);
+    if (needsSecondarySkeleton) setSecondaryLoading(true);
+
+    // Fire Core (Profile + Shops + Sessions) and Secondary (ROI + 7-day Claim Deadlines)
+    // in parallel as independent streams so KPIs, shops, and history render immediately
+    // without waiting for secondary order-level enrichment queries!
+    const corePromise = Promise.all([
+      getCurrentProfile({ forceRefresh: force }),
+      listShops({ forceRefresh: force }),
+      listAuditSessions({ forceRefresh: force }),
+    ])
+      .then(([p, s, a]) => {
+        setProfile(p);
+        setBrandInput(p?.agencyBrandName ?? "");
+        setShops(s);
+        setSessions(a);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+
+    const secondaryPromise = Promise.all([
+      fetchRecoveredTicketStats({ forceRefresh: force }),
+      fetchDashboardClaimDeadlineAlerts({ forceRefresh: force }),
+    ])
+      .then(([rec, deadlineAlerts]) => {
+        setRecoveredStats(rec);
+        setClaimDeadlineAlerts(deadlineAlerts);
+      })
+      .finally(() => {
+        setSecondaryLoading(false);
+      });
+
+    await Promise.all([corePromise, secondaryPromise]);
   };
 
   useEffect(() => {
@@ -944,7 +969,7 @@ export function DashboardPageClient({
               <span>ĐÃ ĐÒI LẠI TỪ SÀN (ROI)</span>
               <BadgeDollarSign className="h-4 w-4 text-emerald-600" />
             </div>
-            {loading ? (
+            {loading || secondaryLoading ? (
               <div className="mt-2 space-y-2 animate-pulse" aria-busy="true">
                 <div className="h-8 w-32 rounded-lg bg-emerald-200/70" />
                 <div className="h-4 w-44 rounded bg-emerald-200/50" />

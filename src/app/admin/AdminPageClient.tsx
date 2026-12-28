@@ -27,6 +27,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
+  type AdminDashboardSnapshot,
   type AdminStats,
   type AdminUserRow,
   fetchAdminDashboardData,
@@ -72,8 +73,17 @@ const AdminSupportReportsTab = dynamic(
 
 const ADMIN_PAGE_SIZE = 20;
 
-export function AdminPageClient() {
-  const initialSnap = peekCachedAdminSnapshot();
+export function AdminPageClient({
+  initialSnapshot = null,
+  serverNowMs,
+}: {
+  initialSnapshot?: AdminDashboardSnapshot | null;
+  serverNowMs?: number;
+} = {}) {
+  const initialSnap = initialSnapshot ?? peekCachedAdminSnapshot();
+  const [referenceNowMs, setReferenceNowMs] = useState<number>(
+    () => serverNowMs ?? Date.now()
+  );
   const [stats, setStats] = useState<AdminStats | null>(
     () => initialSnap?.stats ?? null
   );
@@ -89,16 +99,11 @@ export function AdminPageClient() {
 
   const [query, setQuery] = useState("");
   const [adminTab, setAdminTab] = useState<"users" | "reports">("users");
-  const initialAdminId = peekCachedProfile()?.id ?? "admin";
-  const initialBadgeCounts = resolveAdminBadgeCountsFromStats(
-    initialAdminId,
-    initialSnap?.stats
-  );
   const [unreadOpenReportsCount, setUnreadOpenReportsCount] = useState<number>(
-    () => initialBadgeCounts.unreadOpen
+    () => initialSnap?.stats?.unreadOpenReportsCount ?? 0
   );
   const [inProgressReportsCount, setInProgressReportsCount] = useState<number>(
-    () => initialBadgeCounts.inProgress
+    () => initialSnap?.stats?.inProgressReportsCount ?? 0
   );
   const [totalReportsCount, setTotalReportsCount] = useState<number | null>(
     () =>
@@ -124,6 +129,7 @@ export function AdminPageClient() {
       ]);
       setStats(snap.stats);
       setUsers(snap.users);
+      setReferenceNowMs(Date.now());
       const adminId = currentProfile?.id ?? peekCachedProfile()?.id ?? "admin";
       const counts = resolveAdminBadgeCountsFromStats(adminId, snap.stats);
       setUnreadOpenReportsCount(counts.unreadOpen);
@@ -164,8 +170,25 @@ export function AdminPageClient() {
     if (params.get("tab") === "reports") {
       setAdminTab("reports");
     }
+    if (initialSnapshot) {
+      // Prime client SWR cache from SSR snapshot so switching tabs and returning is 0ms,
+      // and broadcast fresh report badge counts without triggering a duplicate network fetch!
+      setAdminSnapshotCache(initialSnapshot);
+      const adminId = peekCachedProfile()?.id ?? "admin";
+      const counts = resolveAdminBadgeCountsFromStats(
+        adminId,
+        initialSnapshot.stats
+      );
+      setUnreadOpenReportsCount(counts.unreadOpen);
+      setInProgressReportsCount(counts.inProgress);
+      dispatchSupportBadgeUpdate({
+        adminUnreadOpen: counts.unreadOpen,
+        adminInProgress: counts.inProgress,
+      });
+      return;
+    }
     void loadAdminData(true);
-  }, [loadAdminData]);
+  }, [initialSnapshot, loadAdminData]);
 
   const flash = (msg: string) => {
     setActionNotice(msg);
@@ -681,12 +704,13 @@ export function AdminPageClient() {
                           planTier: u.planTier,
                           role: u.role,
                           planExpiresAt: u.planExpiresAt,
+                          now: new Date(referenceNowMs),
                         });
                         const superadminExpiryMs =
                           u.role === "superadmin" &&
                           u.planTier !== "free" &&
                           u.planExpiresAt
-                            ? new Date(u.planExpiresAt).getTime() - Date.now()
+                            ? new Date(u.planExpiresAt).getTime() - referenceNowMs
                             : null;
                         const displayMsRemaining =
                           evalPlan.msRemaining !== null
@@ -840,7 +864,8 @@ export function AdminPageClient() {
                                 <span>
                                   Tham gia{" "}
                                   {new Date(u.createdAt).toLocaleDateString(
-                                    "vi-VN"
+                                    "vi-VN",
+                                    { timeZone: "Asia/Ho_Chi_Minh" }
                                   )}
                                 </span>
                               </div>
@@ -989,7 +1014,10 @@ export function AdminPageClient() {
                                   )}
                                   <div className="mt-1 text-[10px] text-slate-400">
                                     Tham gia{" "}
-                                    {new Date(u.createdAt).toLocaleDateString("vi-VN")}
+                                    {new Date(u.createdAt).toLocaleDateString(
+                                      "vi-VN",
+                                      { timeZone: "Asia/Ho_Chi_Minh" }
+                                    )}
                                   </div>
                                 </td>
                                 <td className="px-4 py-3">
@@ -1041,13 +1069,14 @@ export function AdminPageClient() {
                                       planTier: u.planTier,
                                       role: u.role,
                                       planExpiresAt: u.planExpiresAt,
+                                      now: new Date(referenceNowMs),
                                     });
                                     const superadminExpiryMs =
                                       u.role === "superadmin" &&
                                       u.planTier !== "free" &&
                                       u.planExpiresAt
                                         ? new Date(u.planExpiresAt).getTime() -
-                                          Date.now()
+                                          referenceNowMs
                                         : null;
                                     const displayMsRemaining =
                                       evalPlan.msRemaining !== null

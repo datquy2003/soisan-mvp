@@ -308,4 +308,65 @@ describe("PostgREST & Admin multi-page pagination helpers", () => {
     expect(overview.stats.unreadOpenReportIds).toEqual(["rep-unread"]);
     expect(overview.stats.inProgressReportsCount).toBe(1);
   });
+
+  it("produces identical Admin stats and per-user counts when fed SQL RPC precomputedAggregates", () => {
+    const profiles: RawAdminProfileRow[] = [
+      {
+        id: "u-1",
+        email: "agency@soisan.io.vn",
+        full_name: "Agency Shop",
+        role: "user",
+        is_banned: false,
+        plan_tier: "agency",
+        monthly_order_limit: null,
+        agency_brand_name: "Agency Brand",
+        plan_started_at: "2026-12-01T00:00:00Z",
+        plan_expires_at: "2027-12-01T00:00:00Z",
+        has_used_first_month_promo: true,
+        created_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "u-2",
+        email: "free@soisan.io.vn",
+        full_name: "Free Shop",
+        role: "user",
+        is_banned: false,
+        plan_tier: "free",
+        monthly_order_limit: 50,
+        agency_brand_name: "",
+        plan_started_at: null,
+        plan_expires_at: null,
+        has_used_first_month_promo: false,
+        created_at: "2026-12-05T00:00:00Z",
+      },
+    ];
+
+    const fromSql = aggregateAdminOverview({
+      profiles,
+      precomputedAggregates: {
+        shopCounts: { "u-1": 15, "u-2": 1 },
+        sessionCounts: { "u-1": 28, "u-2": 2 },
+        totalSessions: 30,
+        totalGmv: 8_096_665_000,
+        totalLeakCaught: 317_741_096,
+        totalRevenueVnd: 199_000,
+      },
+      authUsers: [
+        { id: "u-1", email_confirmed_at: "2026-12-01T00:00:00Z" },
+        { id: "u-2", email_confirmed_at: "2026-12-05T00:00:00Z" },
+      ],
+      activeReports: [],
+      currentUserId: "admin-1",
+      now: new Date("2026-12-28T00:00:00Z"),
+    });
+
+    expect(fromSql.users[0].shopCount).toBe(15);
+    expect(fromSql.users[0].sessionCount).toBe(28);
+    expect(fromSql.users[1].shopCount).toBe(1);
+    expect(fromSql.users[1].sessionCount).toBe(2);
+    expect(fromSql.stats.totalSessions).toBe(30);
+    expect(fromSql.stats.totalGmv).toBe(8_096_665_000);
+    expect(fromSql.stats.totalLeakCaught).toBe(317_741_096);
+    expect(fromSql.stats.totalRevenueVnd).toBe(199_000);
+  });
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   addCalendarDaysIso,
+  buildClaimDeadlinePostgrestOrFilter,
   evaluateClaimDeadline,
   formatIsoDateVi,
+  getClaimDeadlineCutoffIso,
   getVietnamTodayIso,
   summarizeClaimDeadlines,
   summarizeDashboardClaimAlerts,
@@ -288,5 +290,30 @@ describe("claim-deadline tracker (Đua hạn 7 ngày)", () => {
     expect(alerts.bySession.map((s) => s.sessionId)).toEqual(["sess-A", "sess-B"]);
     expect(alerts.bySessionId["sess-A"].activeAmount).toBe(80_000);
     expect(alerts.bySessionId["sess-OLD"]).toBeUndefined();
+  });
+
+  it("builds bounded PostgREST date cutoff filters covering settlement_date -> completed_date -> order_date fallback", () => {
+    expect(getClaimDeadlineCutoffIso(7, "2026-12-28")).toBe("2026-12-20");
+    expect(getClaimDeadlineCutoffIso(14, "2026-12-28")).toBe("2026-12-13");
+
+    expect(
+      buildClaimDeadlinePostgrestOrFilter({
+        windowDays: 7,
+        todayIso: "2026-12-28",
+        includeCompletedDate: true,
+      })
+    ).toBe(
+      "settlement_date.gte.2026-12-20,and(settlement_date.is.null,completed_date.gte.2026-12-20),and(settlement_date.is.null,completed_date.is.null,order_date.gte.2026-12-20)"
+    );
+
+    expect(
+      buildClaimDeadlinePostgrestOrFilter({
+        windowDays: 7,
+        todayIso: "2026-12-28",
+        includeCompletedDate: false,
+      })
+    ).toBe(
+      "settlement_date.gte.2026-12-20,and(settlement_date.is.null,order_date.gte.2026-12-20)"
+    );
   });
 });

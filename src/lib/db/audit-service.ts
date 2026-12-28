@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/session-lifecycle";
 import { extractAuthProviders } from "@/lib/auth/account-status";
 import {
+  buildClaimDeadlinePostgrestOrFilter,
   DEFAULT_CLAIM_WINDOW_DAYS,
   summarizeDashboardClaimAlerts,
   type DashboardClaimDeadlineAlerts,
@@ -2196,6 +2197,10 @@ export async function fetchDashboardClaimDeadlineAlerts(opts?: {
   }
 
   return dedupeRequest(`fetchDashboardClaimDeadlineAlerts:${windowDays}`, async () => {
+    const primaryOrFilter = buildClaimDeadlinePostgrestOrFilter({
+      windowDays,
+      includeCompletedDate: true,
+    });
     const primary = await fetchAllSupabasePages((from, to) =>
       supabase
         .from("reconciled_orders")
@@ -2204,6 +2209,7 @@ export async function fetchDashboardClaimDeadlineAlerts(opts?: {
         )
         .eq("ticket_status", "open")
         .gt("estimated_leak_amount", 0)
+        .or(primaryOrFilter)
         .order("id", { ascending: true })
         .range(from, to)
     );
@@ -2215,6 +2221,10 @@ export async function fetchDashboardClaimDeadlineAlerts(opts?: {
     let err = primary.error;
 
     if (err && /completed_date/i.test(err.message ?? "")) {
+      const fallbackOrFilter = buildClaimDeadlinePostgrestOrFilter({
+        windowDays,
+        includeCompletedDate: false,
+      });
       const retry = await fetchAllSupabasePages((from, to) =>
         supabase
           .from("reconciled_orders")
@@ -2223,6 +2233,7 @@ export async function fetchDashboardClaimDeadlineAlerts(opts?: {
           )
           .eq("ticket_status", "open")
           .gt("estimated_leak_amount", 0)
+          .or(fallbackOrFilter)
           .order("id", { ascending: true })
           .range(from, to)
       );

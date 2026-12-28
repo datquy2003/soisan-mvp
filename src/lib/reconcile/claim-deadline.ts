@@ -75,6 +75,39 @@ export function diffCalendarDays(fromIso: string, toIso: string): number {
 }
 
 /**
+ * Earliest anchor date (YYYY-MM-DD) that could still fall inside the claim deadline
+ * window (includes a 1-day safety buffer so boundary dates are never missed).
+ */
+export function getClaimDeadlineCutoffIso(
+  windowDays: number = DEFAULT_CLAIM_WINDOW_DAYS,
+  todayIso: string = getVietnamTodayIso()
+): string {
+  const safeWindow = Math.max(1, Math.round(windowDays));
+  return addCalendarDaysIso(todayIso, -(safeWindow + 1));
+}
+
+/**
+ * Builds a PostgREST `.or(...)` predicate matching ONLY open flagged orders whose
+ * effective deadline anchor date (settlement_date -> completed_date -> order_date)
+ * is >= cutoffIso. Prevents downloading tens of thousands of expired historical rows.
+ */
+export function buildClaimDeadlinePostgrestOrFilter(params?: {
+  windowDays?: number;
+  todayIso?: string;
+  includeCompletedDate?: boolean;
+}): string {
+  const cutoff = getClaimDeadlineCutoffIso(
+    params?.windowDays ?? DEFAULT_CLAIM_WINDOW_DAYS,
+    params?.todayIso ?? getVietnamTodayIso()
+  );
+  const includeCompleted = params?.includeCompletedDate ?? true;
+  if (includeCompleted) {
+    return `settlement_date.gte.${cutoff},and(settlement_date.is.null,completed_date.gte.${cutoff}),and(settlement_date.is.null,completed_date.is.null,order_date.gte.${cutoff})`;
+  }
+  return `settlement_date.gte.${cutoff},and(settlement_date.is.null,order_date.gte.${cutoff})`;
+}
+
+/**
  * Formats YYYY-MM-DD -> DD/MM/YYYY for Vietnamese UI display.
  */
 export function formatIsoDateVi(dateIso: string): string {

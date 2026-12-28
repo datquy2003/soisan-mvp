@@ -191,19 +191,29 @@ export interface AggregatedAdminOverview {
   };
 }
 
+export interface AdminSqlAggregates {
+  shopCounts: Record<string, number>;
+  sessionCounts: Record<string, number>;
+  totalSessions: number;
+  totalGmv: number;
+  totalLeakCaught: number;
+  totalRevenueVnd: number;
+}
+
 /**
- * Pure aggregation for `/api/admin/users` so multi-page (>1,000 users/sessions/shops)
- * calculations can be unit-tested independently of Supabase HTTP transport.
+ * Pure aggregation for `/api/admin/users` and SSR `/admin` so both SQL RPC
+ * aggregates and legacy multi-page fallbacks share identical user/stats logic.
  */
 export function aggregateAdminOverview(params: {
   profiles: RawAdminProfileRow[];
-  shops: Array<{ user_id: string }>;
-  sessions: Array<{
+  shops?: Array<{ user_id: string }>;
+  sessions?: Array<{
     user_id: string;
     total_gmv: number | string | null;
     potential_leak_amount: number | string | null;
   }>;
-  subscriptions: Array<{ amount_vnd: number | string | null }>;
+  subscriptions?: Array<{ amount_vnd: number | string | null }>;
+  precomputedAggregates?: AdminSqlAggregates | null;
   authUsers: RawAuthUserLike[];
   activeReports: Array<{
     id: string | number;
@@ -238,17 +248,41 @@ export function aggregateAdminOverview(params: {
   }
 
   const shopCounts = new Map<string, number>();
-  for (const row of params.shops) {
-    shopCounts.set(row.user_id, (shopCounts.get(row.user_id) ?? 0) + 1);
-  }
-
   const sessionCounts = new Map<string, number>();
+  let totalSessions = 0;
   let totalGmv = 0;
   let totalLeakCaught = 0;
-  for (const row of params.sessions) {
-    sessionCounts.set(row.user_id, (sessionCounts.get(row.user_id) ?? 0) + 1);
-    totalGmv += Number(row.total_gmv ?? 0);
-    totalLeakCaught += Number(row.potential_leak_amount ?? 0);
+  let totalRevenueVnd = 0;
+
+  if (params.precomputedAggregates) {
+    for (const [uid, cnt] of Object.entries(
+      params.precomputedAggregates.shopCounts ?? {}
+    )) {
+      shopCounts.set(uid, Number(cnt ?? 0));
+    }
+    for (const [uid, cnt] of Object.entries(
+      params.precomputedAggregates.sessionCounts ?? {}
+    )) {
+      sessionCounts.set(uid, Number(cnt ?? 0));
+    }
+    totalSessions = Number(params.precomputedAggregates.totalSessions ?? 0);
+    totalGmv = Number(params.precomputedAggregates.totalGmv ?? 0);
+    totalLeakCaught = Number(params.precomputedAggregates.totalLeakCaught ?? 0);
+    totalRevenueVnd = Number(params.precomputedAggregates.totalRevenueVnd ?? 0);
+  } else {
+    for (const row of params.shops ?? []) {
+      shopCounts.set(row.user_id, (shopCounts.get(row.user_id) ?? 0) + 1);
+    }
+    const sessions = params.sessions ?? [];
+    totalSessions = sessions.length;
+    for (const row of sessions) {
+      sessionCounts.set(row.user_id, (sessionCounts.get(row.user_id) ?? 0) + 1);
+      totalGmv += Number(row.total_gmv ?? 0);
+      totalLeakCaught += Number(row.potential_leak_amount ?? 0);
+    }
+    for (const s of params.subscriptions ?? []) {
+      totalRevenueVnd += Number(s.amount_vnd ?? 0);
+    }
   }
 
   const expiredUserIds: string[] = [];
@@ -312,11 +346,6 @@ export function aggregateAdminOverview(params: {
     };
   });
 
-  let totalRevenueVnd = 0;
-  for (const s of params.subscriptions) {
-    totalRevenueVnd += Number(s.amount_vnd ?? 0);
-  }
-
   const openReportIds: string[] = [];
   const unreadOpenReportIds: string[] = [];
   let inProgressReportsCount = 0;
@@ -347,7 +376,7 @@ export function aggregateAdminOverview(params: {
       inProgressReportsCount,
       openReportIds,
       unreadOpenReportIds,
-      totalSessions: params.sessions.length,
+      totalSessions,
       totalGmv,
       totalLeakCaught,
       totalRevenueVnd,
