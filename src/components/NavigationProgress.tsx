@@ -18,6 +18,7 @@ import {
   type NavStartDetail,
   type ResolvedNavTarget,
 } from "@/lib/ui/navigation-progress";
+import { isUnsavedNavigationGuardActive } from "@/lib/navigation/unsaved-guard";
 
 const STALL_RECOVERY_MS = 8_500;
 const TRICKLE_INTERVAL_MS = 180;
@@ -317,6 +318,11 @@ export function NavigationProgress() {
       // Guarded header links (unsaved report prompt) invoke dispatchNavStart explicitly after passing guards
       if (anchor.closest('[data-header-nav-guarded="true"]')) return;
 
+      // While an unsaved-session guard is active (e.g. ReconciliationApp on "/"),
+      // defer to that guard so a cancelled leave prompt never leaves a stale in-flight state
+      // or suppresses subsequent clicks on the same link.
+      if (isUnsavedNavigationGuardActive()) return;
+
       const hasInFlight = inFlightRef.current !== null;
       const resolved = resolveInternalNavTarget({
         hrefAttr: anchor.getAttribute("href"),
@@ -378,6 +384,7 @@ export function NavigationProgress() {
     };
 
     const handlePopState = () => {
+      if (isUnsavedNavigationGuardActive()) return;
       const nextNorm = normalizePathname(window.location.pathname);
       const nextKey = `${nextNorm}${window.location.search || ""}`;
       queuedRef.current = null;

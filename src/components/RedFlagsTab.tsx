@@ -42,6 +42,7 @@ import {
 } from "@/lib/reconcile/ticket-templates";
 import { TICKET_STATUS_META, type TicketStatus } from "@/lib/db/types";
 import { PaginationBar } from "@/components/PaginationBar";
+import { UpgradeFeaturePopover } from "@/components/UpgradeFeaturePopover";
 
 const FLAGS_PAGE_SIZE = 30;
 const OVERDUE_PAGE_SIZE = 20;
@@ -521,18 +522,26 @@ export function RedFlagsTab({
                     {deadlineSummary.activeDeadlineOrders.length > 0 ? (
                       <>
                         Đua hạn khiếu nại •{" "}
-                        <span className="inline-block min-w-[2ch] text-right">
-                          {claimWindowDays}
-                        </span>{" "}
+                        {canUseExtendedClaimWindow ? (
+                          <span className="inline-block min-w-[2ch] text-center">
+                            {claimWindowDays}
+                          </span>
+                        ) : (
+                          <span>{claimWindowDays}</span>
+                        )}{" "}
                         ngày: Có {deadlineSummary.activeDeadlineOrders.length}{" "}
                         đơn cần gửi sớm
                       </>
                     ) : (
                       <>
                         Hạn khiếu nại •{" "}
-                        <span className="inline-block min-w-[2ch] text-right">
-                          {claimWindowDays}
-                        </span>{" "}
+                        {canUseExtendedClaimWindow ? (
+                          <span className="inline-block min-w-[2ch] text-center">
+                            {claimWindowDays}
+                          </span>
+                        ) : (
+                          <span>{claimWindowDays}</span>
+                        )}{" "}
                         ngày: {deadlineSummary.expiredOrders.length} đơn cờ đỏ
                         đã quá mốc {claimWindowDays} ngày
                       </>
@@ -563,7 +572,7 @@ export function RedFlagsTab({
                       {claimWindowDays} ngày từ ngày quyết toán.{" "}
                       {canUseExtendedClaimWindow
                         ? "Bạn vẫn có thể đổi mốc 14 ngày hoặc gửi Ticket kiểm tra với sàn."
-                        : "Nâng cấp gói Pro để mở rộng mốc 14 ngày hoặc vẫn gửi Ticket kiểm tra với sàn."}
+                        : "Nâng cấp gói Pro/Agency để mở rộng mốc 14 ngày hoặc vẫn gửi Ticket kiểm tra với sàn."}
                     </>
                   )}
                 </p>
@@ -583,16 +592,14 @@ export function RedFlagsTab({
                     !canUseExtendedClaimWindow;
                   if (isLockedWindow) {
                     return (
-                      <Link
+                      <UpgradeFeaturePopover
                         key={days}
-                        href="/pricing"
-                        title="Nâng cấp gói Pro hoặc Agency để mở khóa mốc đua hạn 14 ngày"
-                        aria-label={`Mở khóa mốc ${days} ngày (dành cho gói Pro/Agency)`}
-                        className="inline-flex min-h-[36px] w-[78px] items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-center text-xs font-bold text-slate-500 tabular-nums transition-colors hover:bg-amber-50 hover:text-amber-800 lg:min-h-[34px]"
+                        ariaLabel={`Mốc ${days} ngày (dành cho gói Pro/Agency)`}
+                        triggerClassName="inline-flex min-h-[36px] w-[78px] cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-center text-xs font-bold text-slate-500 tabular-nums transition-colors hover:bg-amber-50 hover:text-amber-800 lg:min-h-[34px]"
                       >
                         <Lock className="h-3 w-3 shrink-0 text-amber-500" />
                         <span>{days} ngày</span>
-                      </Link>
+                      </UpgradeFeaturePopover>
                     );
                   }
                   return (

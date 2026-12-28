@@ -3,8 +3,11 @@ import {
   buildGuardedHistoryState,
   getRouteDisplayName,
   hasUnsavedHistorySentinel,
+  isUnsavedNavigationGuardActive,
+  setUnsavedNavigationGuardActive,
   shouldGuardMultiFileWork,
   shouldInterceptAnchorClick,
+  UNSAVED_GUARD_INTERCEPT_EVENT,
   UNSAVED_HISTORY_GUARD_KEY,
   type AnchorClickContext,
 } from "./unsaved-guard";
@@ -143,5 +146,23 @@ describe("Browser history sentinel helpers", () => {
     expect(hasUnsavedHistorySentinel(nextInternal)).toBe(false);
     expect(hasUnsavedHistorySentinel(null)).toBe(false);
     expect(hasUnsavedHistorySentinel("invalid")).toBe(false);
+  });
+});
+
+describe("Unsaved navigation guard coordination state", () => {
+  it("toggles active guard state synchronously and cleanly resets back to inactive", () => {
+    setUnsavedNavigationGuardActive(false);
+    expect(isUnsavedNavigationGuardActive()).toBe(false);
+
+    setUnsavedNavigationGuardActive(true);
+    expect(isUnsavedNavigationGuardActive()).toBe(true);
+
+    // Repeated clicks on the same internal href remain interceptable while guard stays active
+    expect(shouldInterceptAnchorClick(makeCtx({ href: "/pricing" }))).toBe("/pricing");
+    expect(shouldInterceptAnchorClick(makeCtx({ href: "/pricing" }))).toBe("/pricing");
+    expect(UNSAVED_GUARD_INTERCEPT_EVENT).toBe("soisan-unsaved-guard-intercept");
+
+    setUnsavedNavigationGuardActive(false);
+    expect(isUnsavedNavigationGuardActive()).toBe(false);
   });
 });

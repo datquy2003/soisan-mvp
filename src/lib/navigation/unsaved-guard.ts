@@ -1,4 +1,31 @@
 export const UNSAVED_HISTORY_GUARD_KEY = "__soisanUnsavedGuard";
+export const UNSAVED_GUARD_INTERCEPT_EVENT = "soisan-unsaved-guard-intercept";
+
+let unsavedNavigationGuardActive = false;
+
+/**
+ * Tracks whether an active unsaved-session navigation guard (e.g. ReconciliationApp on "/")
+ * is currently intercepting anchor clicks & popstate events. NavigationProgress checks this
+ * synchronously so it never starts a conflicting in-flight transition or 8.5s stall timer
+ * before the user confirms leaving.
+ */
+export function setUnsavedNavigationGuardActive(active: boolean): void {
+  unsavedNavigationGuardActive = active;
+}
+
+export function isUnsavedNavigationGuardActive(): boolean {
+  return unsavedNavigationGuardActive;
+}
+
+/**
+ * Broadcasts that the unsaved-session guard just intercepted an anchor click,
+ * allowing open floating popovers (e.g. upgrade tooltips) to dismiss cleanly
+ * before the leave-confirmation dialog appears.
+ */
+export function dispatchUnsavedGuardIntercept(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(UNSAVED_GUARD_INTERCEPT_EVENT));
+}
 
 export type PendingLeaveAction =
   | { kind: "reset" }

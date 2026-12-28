@@ -1496,8 +1496,8 @@ export function DashboardPageClient({
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
                               className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
                                 shop.platform === "shopee"
@@ -1508,7 +1508,7 @@ export function DashboardPageClient({
                               {shop.platform === "shopee" ? "Shopee" : "TikTok"}
                             </span>
                             <span
-                              className="truncate text-xs font-bold text-slate-900"
+                              className="min-w-0 flex-1 truncate text-xs font-bold text-slate-900"
                               title={shop.name}
                             >
                               {shop.name}
@@ -2016,9 +2016,9 @@ export function DashboardPageClient({
                                 </button>
                               </div>
                             ) : (
-                              <div className="flex items-start gap-1.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
                                 <span
-                                  className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
                                     s.platform === "shopee"
                                       ? "bg-orange-600"
                                       : "bg-slate-900"
@@ -2026,12 +2026,15 @@ export function DashboardPageClient({
                                 >
                                   {s.platform === "shopee" ? "Shopee" : "TikTok"}
                                 </span>
-                                <span className="break-words font-bold text-slate-900">
+                                <span
+                                  title={s.fileName}
+                                  className="min-w-0 flex-1 truncate font-bold text-slate-900"
+                                >
                                   {s.fileName}
                                 </span>
                               </div>
                             )}
-                            <div className="mt-1 text-[11px] text-slate-500">
+                            <div className="mt-1 truncate text-[11px] text-slate-500">
                               {s.shopName ? `Shop: ${s.shopName} • ` : ""}
                               {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                             </div>
@@ -2218,14 +2221,17 @@ export function DashboardPageClient({
                                 >
                                   {s.platform === "shopee" ? "Shopee" : "TikTok"}
                                 </span>
-                                <span className="font-bold text-slate-900">
+                                <span
+                                  title={s.fileName}
+                                  className="max-w-[260px] truncate font-bold text-slate-900 xl:max-w-[360px]"
+                                >
                                   {s.fileName}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => startRenameSession(s)}
                                   title="Đổi tên phiên đối soát"
-                                  className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                  className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
                                 >
                                   <Pencil className="h-3 w-3" />
                                 </button>

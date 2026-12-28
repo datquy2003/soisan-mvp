@@ -57,8 +57,10 @@ import {
 } from "@/lib/parsers/multi-file-helpers";
 import {
   buildGuardedHistoryState,
+  dispatchUnsavedGuardIntercept,
   getRouteDisplayName,
   hasUnsavedHistorySentinel,
+  setUnsavedNavigationGuardActive,
   shouldGuardMultiFileWork,
   shouldInterceptAnchorClick,
   type MultiFileGuardState,
@@ -80,7 +82,10 @@ import type {
 } from "@/lib/reconcile/types";
 import type { MultiFileMergePayload } from "@/components/MultiFileWorkbench";
 import { AppHeader } from "@/components/AppHeader";
-import { dispatchNavStart } from "@/lib/ui/navigation-progress";
+import {
+  dispatchNavCancel,
+  dispatchNavStart,
+} from "@/lib/ui/navigation-progress";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { UploadPanel } from "@/components/UploadPanel";
 import { DateFilterBar } from "@/components/DateFilterBar";
@@ -982,6 +987,7 @@ export function ReconciliationApp() {
     if (saving) return;
     setShowLeaveConfirm(false);
     setPendingLeaveAction(null);
+    dispatchNavCancel();
     if (needsLeaveGuard) {
       pushHistorySentinelIfNeeded();
     }
@@ -1010,6 +1016,7 @@ export function ReconciliationApp() {
     const action = pendingLeaveAction;
     if (action?.kind === "navigate") {
       // Avoid racing history.back() cleanup with router.push()
+      setUnsavedNavigationGuardActive(false);
       historyGuardPushedRef.current = false;
       handleReset();
       dispatchNavStart(action.href);
@@ -1018,6 +1025,7 @@ export function ReconciliationApp() {
     }
 
     if (action?.kind === "browser-back") {
+      setUnsavedNavigationGuardActive(false);
       handleReset();
       allowNextPopExitRef.current = true;
       window.history.back();
@@ -1033,6 +1041,7 @@ export function ReconciliationApp() {
     const ok = await handleSaveSession();
     if (ok) {
       if (action?.kind === "navigate") {
+        setUnsavedNavigationGuardActive(false);
         historyGuardPushedRef.current = false;
         handleReset();
         dispatchNavStart(action.href);
@@ -1040,6 +1049,7 @@ export function ReconciliationApp() {
         return;
       }
       if (action?.kind === "browser-back") {
+        setUnsavedNavigationGuardActive(false);
         handleReset();
         allowNextPopExitRef.current = true;
         window.history.back();
@@ -1062,6 +1072,7 @@ export function ReconciliationApp() {
       if (e.key === "Escape" && !saving) {
         setShowLeaveConfirm(false);
         setPendingLeaveAction(null);
+        dispatchNavCancel();
         if (needsLeaveGuard) {
           pushHistorySentinelIfNeeded();
         }
@@ -1073,6 +1084,7 @@ export function ReconciliationApp() {
 
   useEffect(() => {
     if (!needsLeaveGuard) {
+      setUnsavedNavigationGuardActive(false);
       if (
         historyGuardPushedRef.current &&
         typeof window !== "undefined" &&
@@ -1087,6 +1099,7 @@ export function ReconciliationApp() {
       return;
     }
 
+    setUnsavedNavigationGuardActive(true);
     pushHistorySentinelIfNeeded();
 
     const handlePopState = () => {
@@ -1095,6 +1108,8 @@ export function ReconciliationApp() {
         return;
       }
       historyGuardPushedRef.current = false;
+      dispatchNavCancel();
+      dispatchUnsavedGuardIntercept();
       setPendingLeaveAction({ kind: "browser-back" });
       setShowLeaveConfirm(true);
     };
@@ -1127,6 +1142,8 @@ export function ReconciliationApp() {
 
       e.preventDefault();
       e.stopPropagation();
+      dispatchNavCancel();
+      dispatchUnsavedGuardIntercept();
       setPendingLeaveAction(
         interceptHref === "/"
           ? { kind: "reset" }
@@ -1144,6 +1161,7 @@ export function ReconciliationApp() {
     document.addEventListener("click", handleDocumentClick, true);
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
+      setUnsavedNavigationGuardActive(false);
       window.removeEventListener("popstate", handlePopState);
       document.removeEventListener("click", handleDocumentClick, true);
       window.removeEventListener("beforeunload", handleBeforeUnload);
@@ -1790,7 +1808,7 @@ export function ReconciliationApp() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="unsaved-session-dialog-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
             onClick={dismissLeaveConfirm}
           >
             <div
