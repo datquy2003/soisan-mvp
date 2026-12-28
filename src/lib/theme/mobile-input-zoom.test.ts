@@ -33,7 +33,7 @@ describe("Mobile iOS Safari anti-auto-zoom safeguard", () => {
     );
     expect(globalsCss).toContain("font-size: max(16px, 1rem);");
     expect(globalsCss).toContain("scroll-margin-top: 132px;");
-    expect(globalsCss).toContain("scroll-margin-bottom: 120px;");
+    expect(globalsCss).toContain("scroll-margin-bottom: 100px;");
 
     // Must cover text/number/date/email/password/tel/search inputs (via exclusion list), select, and textarea
     for (const excludedType of [

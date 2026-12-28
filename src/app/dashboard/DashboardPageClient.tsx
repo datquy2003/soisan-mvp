@@ -719,6 +719,20 @@ export function DashboardPageClient({
     [shops, selectedShopFilter]
   );
 
+  const editingSession = useMemo(
+    () =>
+      editingSessionId
+        ? sessions.find((s) => s.id === editingSessionId) ?? null
+        : null,
+    [sessions, editingSessionId]
+  );
+
+  const editingShop = useMemo(
+    () =>
+      editingShopId ? shops.find((s) => s.id === editingShopId) ?? null : null,
+    [shops, editingShopId]
+  );
+
   const totalGmvAudited = filteredSessions.reduce((s, r) => s + r.totalGmv, 0);
   const totalLeakCaught = filteredSessions.reduce(
     (s, r) => s + r.potentialLeakAmount,
@@ -1454,123 +1468,12 @@ export function DashboardPageClient({
                   const hasSavedTemplate =
                     Object.keys(shop.customColumnMap ?? {}).length > 0;
 
-                  if (isEditing) {
-                    return (
-                      <form
-                        key={shop.id}
-                        onSubmit={(e) => void handleSaveEditShop(shop, e)}
-                        className="flex flex-col justify-between gap-2.5 rounded-xl border-2 border-slate-900 bg-slate-50/70 p-4 shadow-xs"
-                      >
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
-                              Chỉnh sửa gian hàng
-                            </span>
-                            <button
-                              type="button"
-                              onClick={handleCancelEditShop}
-                              disabled={savingShopEdit}
-                              title="Hủy chỉnh sửa"
-                              aria-label="Hủy chỉnh sửa gian hàng"
-                              className="rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-50"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-
-                          <input
-                            ref={focusVisibleInputWithoutJump}
-                            type="text"
-                            value={editShopName}
-                            maxLength={MAX_SHOP_NAME_LENGTH}
-                            disabled={savingShopEdit}
-                            onChange={(e) => setEditShopName(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") {
-                                e.preventDefault();
-                                handleCancelEditShop();
-                              }
-                            }}
-                            placeholder="Nhập tên gian hàng..."
-                            aria-label="Tên gian hàng"
-                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
-                          />
-
-                          <div
-                            className="grid grid-cols-2 gap-1.5"
-                            role="radiogroup"
-                            aria-label="Chọn sàn thương mại điện tử"
-                          >
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={editShopPlatform === "shopee"}
-                              disabled={savingShopEdit}
-                              onClick={() => setEditShopPlatform("shopee")}
-                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                                editShopPlatform === "shopee"
-                                  ? "border-orange-600 bg-orange-600 text-white shadow-2xs"
-                                  : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:text-orange-700"
-                              }`}
-                            >
-                              Shopee VN
-                            </button>
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={editShopPlatform === "tiktok"}
-                              disabled={savingShopEdit}
-                              onClick={() => setEditShopPlatform("tiktok")}
-                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                                editShopPlatform === "tiktok"
-                                  ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
-                                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900"
-                              }`}
-                            >
-                              TikTok Shop
-                            </button>
-                          </div>
-
-                          {hasSavedTemplate &&
-                            editShopPlatform !== shop.platform && (
-                              <p className="text-[10px] leading-snug text-amber-700">
-                                Đổi sàn sẽ đặt lại mẫu ghép cột Excel cũ của shop này.
-                              </p>
-                            )}
-
-                          {editShopError && (
-                            <p className="text-[11px] font-semibold text-rose-600">
-                              {editShopError}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 border-t border-slate-200 pt-2.5">
-                          <button
-                            type="submit"
-                            disabled={savingShopEdit || !editShopName.trim()}
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            {savingShopEdit ? "Đang lưu..." : "Lưu thay đổi"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleCancelEditShop}
-                            disabled={savingShopEdit}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                          >
-                            Hủy
-                          </button>
-                        </div>
-                      </form>
-                    );
-                  }
-
-                  return (
+                  const shopCardContent = (
                     <div
                       key={shop.id}
-                      className={`flex flex-col justify-between gap-3 rounded-xl border p-4 transition ${
+                      className={`${
+                        isEditing ? "flex md:hidden" : "flex"
+                      } flex-col justify-between gap-3 rounded-xl border p-4 transition ${
                         isFiltered
                           ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
                           : "border-slate-200 bg-white hover:border-slate-300"
@@ -1647,6 +1550,123 @@ export function DashboardPageClient({
                       </div>
                     </div>
                   );
+
+                  if (isEditing) {
+                    return (
+                      <React.Fragment key={shop.id}>
+                        <form
+                          onSubmit={(e) => void handleSaveEditShop(shop, e)}
+                          className="hidden flex-col justify-between gap-2.5 rounded-xl border-2 border-slate-900 bg-slate-50/70 p-4 shadow-xs md:flex"
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+                                Chỉnh sửa gian hàng
+                              </span>
+                              <button
+                                type="button"
+                                onClick={handleCancelEditShop}
+                                disabled={savingShopEdit}
+                                title="Hủy chỉnh sửa"
+                                aria-label="Hủy chỉnh sửa gian hàng"
+                                className="rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-50"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <input
+                              ref={focusVisibleInputWithoutJump}
+                              type="text"
+                              value={editShopName}
+                              maxLength={MAX_SHOP_NAME_LENGTH}
+                              disabled={savingShopEdit}
+                              onChange={(e) => setEditShopName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  handleCancelEditShop();
+                                }
+                              }}
+                              placeholder="Nhập tên gian hàng..."
+                              aria-label="Tên gian hàng"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
+                            />
+
+                            <div
+                              className="grid grid-cols-2 gap-1.5"
+                              role="radiogroup"
+                              aria-label="Chọn sàn thương mại điện tử"
+                            >
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={editShopPlatform === "shopee"}
+                                disabled={savingShopEdit}
+                                onClick={() => setEditShopPlatform("shopee")}
+                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                  editShopPlatform === "shopee"
+                                    ? "border-orange-600 bg-orange-600 text-white shadow-2xs"
+                                    : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:text-orange-700"
+                                }`}
+                              >
+                                Shopee VN
+                              </button>
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={editShopPlatform === "tiktok"}
+                                disabled={savingShopEdit}
+                                onClick={() => setEditShopPlatform("tiktok")}
+                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                  editShopPlatform === "tiktok"
+                                    ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
+                                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900"
+                                }`}
+                              >
+                                TikTok Shop
+                              </button>
+                            </div>
+
+                            {hasSavedTemplate &&
+                              editShopPlatform !== shop.platform && (
+                                <p className="text-[10px] leading-snug text-amber-700">
+                                  Đổi sàn sẽ đặt lại mẫu ghép cột Excel cũ của shop này.
+                                </p>
+                              )}
+
+                            {editShopError && (
+                              <p className="text-[11px] font-semibold text-rose-600">
+                                {editShopError}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 border-t border-slate-200 pt-2.5">
+                            <button
+                              type="submit"
+                              disabled={savingShopEdit || !editShopName.trim()}
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {savingShopEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEditShop}
+                              disabled={savingShopEdit}
+                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                            >
+                              Hủy
+                            </button>
+                          </div>
+                        </form>
+                        {shopCardContent}
+                      </React.Fragment>
+                    );
+                  }
+
+                  return shopCardContent;
                 })}
                 </div>
               )}
@@ -2027,7 +2047,6 @@ export function DashboardPageClient({
               <div className="divide-y divide-slate-200 md:hidden">
                 {pagedSessions.map((s) => {
                   const isChecked = selectedSessionIds.has(s.id);
-                  const isRenaming = editingSessionId === s.id;
                   return (
                     <div
                       key={s.id}
@@ -2055,66 +2074,23 @@ export function DashboardPageClient({
                             />
                           </label>
                           <div className="min-w-0 flex-1">
-                            {isRenaming ? (
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  ref={focusVisibleInputWithoutJump}
-                                  type="text"
-                                  aria-label="Tên phiên đối soát mới"
-                                  value={editSessionName}
-                                  maxLength={120}
-                                  onChange={(e) =>
-                                    setEditSessionName(e.target.value)
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                      e.preventDefault();
-                                      void handleSaveRenameSession(s.id);
-                                    } else if (e.key === "Escape") {
-                                      setEditingSessionId(null);
-                                    }
-                                  }}
-                                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={savingSessionRename}
-                                  onClick={() =>
-                                    void handleSaveRenameSession(s.id)
-                                  }
-                                  aria-label="Lưu tên mới"
-                                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
-                                >
-                                  <Check className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingSessionId(null)}
-                                  aria-label="Hủy đổi tên"
-                                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
-                                >
-                                  <X className="h-4 w-4" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <span
-                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
-                                    s.platform === "shopee"
-                                      ? "bg-orange-600"
-                                      : "bg-slate-900"
-                                  }`}
-                                >
-                                  {s.platform === "shopee" ? "Shopee" : "TikTok"}
-                                </span>
-                                <span
-                                  title={s.fileName}
-                                  className="min-w-0 flex-1 truncate font-bold text-slate-900"
-                                >
-                                  {s.fileName}
-                                </span>
-                              </div>
-                            )}
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                  s.platform === "shopee"
+                                    ? "bg-orange-600"
+                                    : "bg-slate-900"
+                                }`}
+                              >
+                                {s.platform === "shopee" ? "Shopee" : "TikTok"}
+                              </span>
+                              <span
+                                title={s.fileName}
+                                className="min-w-0 flex-1 truncate font-bold text-slate-900"
+                              >
+                                {s.fileName}
+                              </span>
+                            </div>
                             <div className="mt-1 truncate text-[11px] text-slate-500">
                               {s.shopName ? `Shop: ${s.shopName} • ` : ""}
                               {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
@@ -2126,17 +2102,15 @@ export function DashboardPageClient({
                           </div>
                         </div>
 
-                        {!isRenaming && (
-                          <button
-                            type="button"
-                            onClick={() => startRenameSession(s)}
-                            aria-label={`Đổi tên phiên ${s.fileName}`}
-                            title="Đổi tên phiên đối soát"
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => startRenameSession(s)}
+                          aria-label={`Đổi tên phiên ${s.fileName}`}
+                          title="Đổi tên phiên đối soát"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 tabular-nums">
@@ -2393,6 +2367,227 @@ export function DashboardPageClient({
           )}
         </section>
       </main>
+
+      {/* Mobile Upper-Aligned Rename Session Modal (< 768px): always above keyboard, 0 scroll jump */}
+      {editingSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đổi tên phiên đối soát"
+          onClick={() => {
+            if (!savingSessionRename) setEditingSessionId(null);
+          }}
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/55 px-4 pt-14 backdrop-blur-[2px] md:hidden"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSaveRenameSession(editingSession.id);
+            }}
+            className="w-full max-w-md space-y-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                    editingSession.platform === "shopee"
+                      ? "bg-orange-600"
+                      : "bg-slate-900"
+                  }`}
+                >
+                  {editingSession.platform === "shopee" ? "Shopee" : "TikTok"}
+                </span>
+                <h3 className="truncate text-sm font-extrabold text-slate-900">
+                  Đổi tên phiên đối soát
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={savingSessionRename}
+                onClick={() => setEditingSessionId(null)}
+                aria-label="Hủy đổi tên"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <input
+                ref={focusVisibleInputWithoutJump}
+                type="text"
+                aria-label="Tên phiên đối soát mới"
+                value={editSessionName}
+                maxLength={120}
+                disabled={savingSessionRename}
+                onChange={(e) => setEditSessionName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    if (!savingSessionRename) setEditingSessionId(null);
+                  }
+                }}
+                placeholder="Nhập tên phiên đối soát..."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
+              />
+              <p className="mt-1.5 truncate text-[11px] text-slate-500">
+                {editingSession.shopName
+                  ? `Shop: ${editingSession.shopName} • `
+                  : ""}
+                {editingSession.periodStart || "N/A"} →{" "}
+                {editingSession.periodEnd || "N/A"}
+              </p>
+              {sessionActionError && (
+                <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                  {sessionActionError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={savingSessionRename || !editSessionName.trim()}
+                aria-label="Lưu tên mới"
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Check className="h-4 w-4" />
+                {savingSessionRename ? "Đang lưu..." : "Lưu tên mới"}
+              </button>
+              <button
+                type="button"
+                disabled={savingSessionRename}
+                onClick={() => setEditingSessionId(null)}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Mobile Upper-Aligned Edit Shop Modal (< 768px): always above keyboard, 0 scroll jump */}
+      {editingShop && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chỉnh sửa gian hàng"
+          onClick={() => {
+            if (!savingShopEdit) handleCancelEditShop();
+          }}
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/55 px-4 pt-12 backdrop-blur-[2px] md:hidden"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleSaveEditShop(editingShop, e)}
+            className="w-full max-w-md space-y-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Chỉnh sửa gian hàng
+              </h3>
+              <button
+                type="button"
+                disabled={savingShopEdit}
+                onClick={handleCancelEditShop}
+                aria-label="Hủy chỉnh sửa gian hàng"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <input
+                ref={focusVisibleInputWithoutJump}
+                type="text"
+                value={editShopName}
+                maxLength={MAX_SHOP_NAME_LENGTH}
+                disabled={savingShopEdit}
+                onChange={(e) => setEditShopName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    if (!savingShopEdit) handleCancelEditShop();
+                  }
+                }}
+                placeholder="Nhập tên gian hàng..."
+                aria-label="Tên gian hàng"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
+              />
+
+              <div
+                className="grid grid-cols-2 gap-2"
+                role="radiogroup"
+                aria-label="Chọn sàn thương mại điện tử"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={editShopPlatform === "shopee"}
+                  disabled={savingShopEdit}
+                  onClick={() => setEditShopPlatform("shopee")}
+                  className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    editShopPlatform === "shopee"
+                      ? "border-orange-600 bg-orange-600 text-white shadow-2xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:text-orange-700"
+                  }`}
+                >
+                  Shopee VN
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={editShopPlatform === "tiktok"}
+                  disabled={savingShopEdit}
+                  onClick={() => setEditShopPlatform("tiktok")}
+                  className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    editShopPlatform === "tiktok"
+                      ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  TikTok Shop
+                </button>
+              </div>
+
+              {Object.keys(editingShop.customColumnMap ?? {}).length > 0 &&
+                editShopPlatform !== editingShop.platform && (
+                  <p className="text-[11px] leading-snug text-amber-700">
+                    Đổi sàn sẽ đặt lại mẫu ghép cột Excel cũ của shop này.
+                  </p>
+                )}
+
+              {editShopError && (
+                <p className="text-xs font-semibold text-rose-600">
+                  {editShopError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={savingShopEdit || !editShopName.trim()}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Check className="h-4 w-4" />
+                {savingShopEdit ? "Đang lưu..." : "Lưu thay đổi"}
+              </button>
+              <button
+                type="button"
+                disabled={savingShopEdit}
+                onClick={handleCancelEditShop}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {canUseAgencyFeatures && (
         <AgencyConsolidatedExportModal
