@@ -35,6 +35,7 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { PaginationBar } from "@/components/PaginationBar";
+import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
   createShop,
@@ -71,6 +72,7 @@ import {
   filterShopsByPlatform,
   MAX_SHOP_NAME_LENGTH,
   paginateItems,
+  shouldUseCompactHistoryShopFilter,
   type ShopPlatformFilter,
   SHOPS_PAGE_SIZE,
 } from "@/lib/db/shop-helpers";
@@ -517,8 +519,6 @@ export function DashboardPageClient({
         prev.map((s) => (s.id === sessionId ? { ...s, fileName: updated.fileName } : s))
       );
       setEditingSessionId(null);
-      setSessionActionNotice("Đã đổi tên phiên đối soát!");
-      window.setTimeout(() => setSessionActionNotice(null), 2500);
     } catch (err) {
       setSessionActionError(
         err instanceof Error ? err.message : "Không thể đổi tên phiên."
@@ -1666,8 +1666,8 @@ export function DashboardPageClient({
         </section>
 
         {/* Saved Audit Sessions History */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="space-y-3 border-b border-slate-200 px-5 py-4">
+        <section className="rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="space-y-3 rounded-t-2xl border-b border-slate-200 px-5 py-4">
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
               <div className="flex items-center gap-2">
                 <History className="h-5 w-5 text-slate-700" />
@@ -1725,70 +1725,137 @@ export function DashboardPageClient({
               </div>
             </div>
 
-            {shops.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedShopFilter("ALL")}
-                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                    selectedShopFilter === "ALL"
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Tất cả ({sessions.length})
-                </button>
-                {shops.map((shop) => {
-                  const count = shopSessionCounts.byShop.get(shop.id) ?? 0;
-                  const active = selectedShopFilter === shop.id;
-                  const isShopee = shop.platform === "shopee";
-                  return (
+            {shops.length > 0 &&
+              (shouldUseCompactHistoryShopFilter(shops.length) ? (
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
-                      key={shop.id}
                       type="button"
-                      onClick={() => setSelectedShopFilter(shop.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                        active
-                          ? isShopee
-                            ? "border-orange-600 bg-orange-600 text-white"
-                            : "border-slate-900 bg-slate-900 text-white"
-                          : isShopee
-                            ? "border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-100/70"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      onClick={() => setSelectedShopFilter("ALL")}
+                      className={`inline-flex min-h-[34px] items-center rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                        selectedShopFilter === "ALL"
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                       }`}
                     >
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          isShopee
-                            ? active
-                              ? "bg-white"
-                              : "bg-orange-500"
-                            : active
-                              ? "bg-white"
-                              : "bg-slate-900"
-                        }`}
-                      />
-                      <span>
-                        {shop.name} ({count})
-                      </span>
+                      Tất cả ({sessions.length})
                     </button>
-                  );
-                })}
-                {shopSessionCounts.unassigned > 0 && (
+                    {shopSessionCounts.unassigned > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedShopFilter("UNASSIGNED")}
+                        className={`inline-flex min-h-[34px] items-center rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          selectedShopFilter === "UNASSIGNED"
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Chưa gắn shop ({shopSessionCounts.unassigned})
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex w-full items-center gap-1.5 sm:w-auto sm:min-w-[290px]">
+                    <div className="min-w-0 flex-1">
+                      <ShopSelectorDropdown
+                        shops={shops}
+                        selectedShopId={
+                          selectedShopFilter !== "ALL" &&
+                          selectedShopFilter !== "UNASSIGNED"
+                            ? selectedShopFilter
+                            : ""
+                        }
+                        onSelect={(shopId) =>
+                          setSelectedShopFilter(shopId || "ALL")
+                        }
+                        emptyLabel={`Lọc theo gian hàng (${shops.length} shop)...`}
+                        emptyOptionLabel="Tất cả gian hàng"
+                        emptyCount={sessions.length}
+                        shopCounts={shopSessionCounts.byShop}
+                        ariaLabel="Lọc lịch sử theo gian hàng"
+                        fullWidth
+                        compact
+                      />
+                    </div>
+                    {selectedShopFilter !== "ALL" &&
+                      selectedShopFilter !== "UNASSIGNED" && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedShopFilter("ALL")}
+                          aria-label="Xóa lọc gian hàng"
+                          title="Xem tất cả gian hàng"
+                          className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Bỏ lọc
+                        </button>
+                      )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setSelectedShopFilter("UNASSIGNED")}
+                    onClick={() => setSelectedShopFilter("ALL")}
                     className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                      selectedShopFilter === "UNASSIGNED"
+                      selectedShopFilter === "ALL"
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    Chưa gắn shop ({shopSessionCounts.unassigned})
+                    Tất cả ({sessions.length})
                   </button>
-                )}
-              </div>
-            )}
+                  {shops.map((shop) => {
+                    const count = shopSessionCounts.byShop.get(shop.id) ?? 0;
+                    const active = selectedShopFilter === shop.id;
+                    const isShopee = shop.platform === "shopee";
+                    return (
+                      <button
+                        key={shop.id}
+                        type="button"
+                        onClick={() => setSelectedShopFilter(shop.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                          active
+                            ? isShopee
+                              ? "border-orange-600 bg-orange-600 text-white"
+                              : "border-slate-900 bg-slate-900 text-white"
+                            : isShopee
+                              ? "border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-100/70"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            isShopee
+                              ? active
+                                ? "bg-white"
+                                : "bg-orange-500"
+                              : active
+                                ? "bg-white"
+                                : "bg-slate-900"
+                          }`}
+                        />
+                        <span>
+                          {shop.name} ({count})
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {shopSessionCounts.unassigned > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedShopFilter("UNASSIGNED")}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                        selectedShopFilter === "UNASSIGNED"
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      Chưa gắn shop ({shopSessionCounts.unassigned})
+                    </button>
+                  )}
+                </div>
+              ))}
           </div>
 
           {sessionActionError && (
@@ -2381,13 +2448,15 @@ export function DashboardPageClient({
                 </table>
               </div>
 
-              <PaginationBar
-                currentPage={historyPage}
-                totalItems={searchedSessions.length}
-                pageSize={HISTORY_PAGE_SIZE}
-                itemUnit="phiên đối soát"
-                onPageChange={setHistoryPage}
-              />
+              <div className="overflow-hidden rounded-b-2xl">
+                <PaginationBar
+                  currentPage={historyPage}
+                  totalItems={searchedSessions.length}
+                  pageSize={HISTORY_PAGE_SIZE}
+                  itemUnit="phiên đối soát"
+                  onPageChange={setHistoryPage}
+                />
+              </div>
             </>
           )}
         </section>

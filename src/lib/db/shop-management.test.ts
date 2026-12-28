@@ -17,8 +17,10 @@ import {
   countShopsByPlatform,
   filterShopsByPlatform,
   getShopQuotaExceededMessage,
+  HISTORY_SHOP_CHIP_LIMIT,
   MAX_SHOP_NAME_LENGTH,
   paginateItems,
+  shouldUseCompactHistoryShopFilter,
   SHOPS_PAGE_SIZE,
   validateShopInput,
 } from "@/lib/db/shop-helpers";
@@ -111,6 +113,15 @@ describe("Shop Pagination Helpers (6 shops per page)", () => {
       "2",
       "3",
     ]);
+  });
+
+  it("switches history shop filter to compact dropdown only when shop count exceeds 5", () => {
+    expect(HISTORY_SHOP_CHIP_LIMIT).toBe(5);
+    expect(shouldUseCompactHistoryShopFilter(0)).toBe(false);
+    expect(shouldUseCompactHistoryShopFilter(1)).toBe(false);
+    expect(shouldUseCompactHistoryShopFilter(5)).toBe(false);
+    expect(shouldUseCompactHistoryShopFilter(6)).toBe(true);
+    expect(shouldUseCompactHistoryShopFilter(15)).toBe(true);
   });
 });
 

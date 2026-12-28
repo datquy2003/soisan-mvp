@@ -3,8 +3,18 @@ import { PLANS } from "@/lib/payments/vietqr";
 import type { Platform } from "@/lib/reconcile/types";
 
 export const SHOPS_PAGE_SIZE = 6;
+export const HISTORY_SHOP_CHIP_LIMIT = 5;
 export const MAX_SHOP_NAME_LENGTH = 80;
 export type ShopPlatformFilter = "all" | Platform;
+
+/**
+ * Switch the history shop filter strip from inline chips (<= 5 shops, Free/Pro)
+ * to a compact searchable shop dropdown (>= 6 shops, Agency) so the toolbar
+ * stays cleanly on a single row without wrapping across multiple lines.
+ */
+export function shouldUseCompactHistoryShopFilter(shopCount: number): boolean {
+  return shopCount > HISTORY_SHOP_CHIP_LIMIT;
+}
 
 export type ShopInputValidationResult =
   | { ok: true; name: string; platform: Platform }

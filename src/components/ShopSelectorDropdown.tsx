@@ -10,6 +10,9 @@ interface ShopSelectorDropdownProps {
   selectedShopId: string;
   onSelect: (shopId: string) => void;
   emptyLabel?: string;
+  emptyOptionLabel?: string;
+  emptyCount?: number;
+  shopCounts?: ReadonlyMap<string, number>;
   ariaLabel?: string;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -43,6 +46,9 @@ export function ShopSelectorDropdown({
   selectedShopId,
   onSelect,
   emptyLabel = "Dùng chung (Chưa chọn gian hàng)",
+  emptyOptionLabel,
+  emptyCount,
+  shopCounts,
   ariaLabel = "Chọn gian hàng đối soát",
   disabled = false,
   fullWidth = false,
@@ -151,6 +157,7 @@ export function ShopSelectorDropdown({
                 }`}
               >
                 {selectedShop.name}
+                {shopCounts ? ` (${shopCounts.get(selectedShop.id) ?? 0})` : ""}
               </span>
             </>
           ) : (
@@ -258,7 +265,10 @@ export function ShopSelectorDropdown({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Store className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">{emptyLabel}</span>
+                <span className="truncate">
+                  {emptyOptionLabel ?? emptyLabel}
+                  {typeof emptyCount === "number" ? ` (${emptyCount})` : ""}
+                </span>
               </span>
               {selectedShopId === "" && (
                 <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -300,13 +310,20 @@ export function ShopSelectorDropdown({
                         {shop.name}
                       </span>
                     </span>
-                    {active && (
-                      <Check
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          isShopee ? "text-orange-600" : "text-emerald-600"
-                        }`}
-                      />
-                    )}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {shopCounts && (
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-600">
+                          {shopCounts.get(shop.id) ?? 0}
+                        </span>
+                      )}
+                      {active && (
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isShopee ? "text-orange-600" : "text-emerald-600"
+                          }`}
+                        />
+                      )}
+                    </span>
                   </button>
                 );
               })
