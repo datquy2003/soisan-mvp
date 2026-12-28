@@ -30,7 +30,8 @@ export interface RoutePolicyDecision {
 
 function isUserProtectedPath(pathname: string): boolean {
   return (
-    pathname.startsWith("/profile") ||
+    pathname === "/profile" ||
+    pathname.startsWith("/profile/") ||
     pathname.startsWith("/shops/") ||
     pathname === "/shops" ||
     pathname.startsWith("/audit/") ||

@@ -67,6 +67,16 @@ export async function GET() {
     );
   }
 
+  if (profileRow.is_banned) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Tài khoản đang bị cấm sử dụng, không thể truy cập hồ sơ.",
+      },
+      { status: 403 }
+    );
+  }
+
   const authUser = authAdminLookup?.data?.user ?? user;
   const providers = extractAuthProviders({
     identities: authUser.identities,

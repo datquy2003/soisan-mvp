@@ -398,11 +398,15 @@ export function buildGateCookieOptions(params: {
   isSecure: boolean;
   maxAgeSeconds: number;
 }) {
+  const maxAge = Math.max(0, Math.floor(params.maxAgeSeconds));
   return {
     httpOnly: true,
     sameSite: "lax" as const,
     secure: params.isSecure,
     path: "/",
-    maxAge: Math.max(0, Math.floor(params.maxAgeSeconds)),
+    maxAge,
+    // Always include Expires=Epoch on deletion so Next.js 15 appendMutableCookies
+    // never drops Max-Age=0 when merging Route Handler cookies with `cookies()`.
+    ...(maxAge === 0 ? { expires: new Date(0) } : {}),
   };
 }

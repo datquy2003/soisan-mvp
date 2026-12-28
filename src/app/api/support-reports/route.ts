@@ -63,12 +63,32 @@ export async function GET() {
     );
   }
 
-  const { data, error } = await supabase
-    .from("support_reports")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(50);
+  const admin = getSupabaseAdminClient();
+  const db = admin ?? supabase;
+
+  const [{ data: profileStatus }, { data, error }] = await Promise.all([
+    db
+      .from("profiles")
+      .select("is_banned")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("support_reports")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  if (profileStatus?.is_banned) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Tài khoản đang bị cấm sử dụng, không thể xem báo cáo sự cố.",
+      },
+      { status: 403 }
+    );
+  }
 
   if (error) {
     if (error.message.toLowerCase().includes("support_reports")) {
@@ -88,7 +108,6 @@ export async function GET() {
   const rows = (data ?? []) as Array<Record<string, unknown>>;
   const hasNativeSeenCol =
     rows.length === 0 || Object.prototype.hasOwnProperty.call(rows[0], "user_seen_reply_at");
-  const admin = !hasNativeSeenCol ? getSupabaseAdminClient() : null;
   const fallbackMeta =
     admin && !hasNativeSeenCol
       ? await readUserInboxSeenMeta(admin, user.id)
@@ -136,29 +155,6 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: {
-    category?: string;
-    title?: string;
-    description?: string;
-    pagePath?: string;
-  };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "Dữ liệu gửi lên không hợp lệ." },
-      { status: 400 }
-    );
-  }
-
-  const check = validateSupportReportInput(body);
-  if (!check.ok) {
-    return NextResponse.json(
-      { ok: false, error: check.error },
-      { status: 400 }
-    );
-  }
-
   const admin = getSupabaseAdminClient();
   if (!admin) {
     return NextResponse.json(
@@ -183,6 +179,29 @@ export async function POST(request: Request) {
         error: "Tài khoản đang bị cấm sử dụng, không thể gửi báo cáo.",
       },
       { status: 403 }
+    );
+  }
+
+  let body: {
+    category?: string;
+    title?: string;
+    description?: string;
+    pagePath?: string;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Dữ liệu gửi lên không hợp lệ." },
+      { status: 400 }
+    );
+  }
+
+  const check = validateSupportReportInput(body);
+  if (!check.ok) {
+    return NextResponse.json(
+      { ok: false, error: check.error },
+      { status: 400 }
     );
   }
 

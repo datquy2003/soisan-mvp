@@ -43,6 +43,7 @@ function clearAllAuthCookies(
   const expiredOpts = {
     path: "/",
     maxAge: 0,
+    expires: new Date(0),
     sameSite: "lax" as const,
     secure: isSecure,
   };
@@ -423,6 +424,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
   ],
 };

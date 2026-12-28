@@ -31,9 +31,16 @@ export async function GET(request: Request) {
 
   const { data: profileRow } = await db
     .from("profiles")
-    .select("avatar_url")
+    .select("avatar_url, is_banned")
     .eq("id", user.id)
     .maybeSingle();
+
+  if (profileRow?.is_banned) {
+    return new NextResponse(null, {
+      status: 403,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
 
   const rawAvatar =
     typeof profileRow?.avatar_url === "string"

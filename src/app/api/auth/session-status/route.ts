@@ -39,6 +39,7 @@ function wipeSessionCookies(
   const expiredOpts = {
     path: "/",
     maxAge: 0,
+    expires: new Date(0),
     sameSite: "lax" as const,
     secure: isSecure,
   };

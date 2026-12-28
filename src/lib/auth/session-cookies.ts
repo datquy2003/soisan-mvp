@@ -32,7 +32,11 @@ export function toSessionCookieOptions<T extends CookieLikeOptions>(
     (typeof options.expires === "number" && options.expires <= Date.now());
 
   if (isDelete) {
-    return options;
+    return {
+      ...options,
+      maxAge: 0,
+      expires: options.expires ?? new Date(0),
+    };
   }
 
   const next = { ...options };

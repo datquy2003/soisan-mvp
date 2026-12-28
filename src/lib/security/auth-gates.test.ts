@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   AUTH_FLASH_COOKIE,
   AUTH_NOTICE_GATE_COOKIE,
   BANNED_GATE_COOKIE,
   buildAvatarInitScript,
+  buildGateCookieOptions,
   compactHttpsAvatarForHeader,
   computeAvatarVersionHash,
   extractAvatarVersionFromHeaderSrc,
@@ -466,5 +469,82 @@ describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
         hasGoogleOidcGate: true,
       })
     ).toEqual({ action: "allow", clearAuthCookies: true });
+  });
+
+  it("matches /profile strictly by segment boundary and prevents nested static-extension middleware bypass", () => {
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/profile",
+        authState: "guest",
+        ...noGates,
+      })
+    ).toEqual({ action: "redirect", redirectTo: "/login" });
+
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/profile/settings",
+        authState: "guest",
+        ...noGates,
+      })
+    ).toEqual({ action: "redirect", redirectTo: "/login" });
+
+    // Unrelated prefix should fall through to 404 instead of masquerading as /profile
+    expect(
+      evaluateMiddlewareRoutePolicy({
+        pathname: "/profile-nonexistent",
+        authState: "guest",
+        ...noGates,
+      })
+    ).toEqual({ action: "allow" });
+
+    // Verify middleware.ts matcher intercepts nested paths ending in image/doc extensions
+    const mwSource = fs.readFileSync(
+      path.resolve(process.cwd(), "src/middleware.ts"),
+      "utf8"
+    );
+    const matcherMatch = mwSource.match(/matcher:\s*\[\s*"([^"]+)"/);
+    expect(matcherMatch).not.toBeNull();
+    // Convert Next.js source string escape (\\.) into JS RegExp
+    const pattern = matcherMatch![1].replace(/\\\\/g, "\\");
+    const re = new RegExp(`^${pattern}$`);
+
+    // Must MATCH middleware (cannot bypass via fake extension on dynamic routes!)
+    for (const bypassPath of [
+      "/shops/bypass.png",
+      "/audit/bypass.svg",
+      "/admin/bypass.xml",
+      "/profile/bypass.txt",
+      "/dashboard",
+      "/admin",
+    ]) {
+      expect(re.test(bypassPath)).toBe(true);
+    }
+
+    // Must SKIP middleware for legitimate root static assets & Next internals
+    for (const staticPath of [
+      "/_next/static/chunks/app.js",
+      "/_next/image",
+      "/favicon.ico",
+      "/soisan-logo.png",
+      "/og-banner.jpg",
+      "/robots.txt",
+      "/sitemap.xml",
+    ]) {
+      expect(re.test(staticPath)).toBe(false);
+    }
+  });
+
+  it("sets Expires=Epoch alongside Max-Age=0 on cookie deletions so Next.js appendMutableCookies preserves deletion", () => {
+    const delOpts = buildGateCookieOptions({ isSecure: true, maxAgeSeconds: 0 });
+    expect(delOpts.maxAge).toBe(0);
+    expect(delOpts.expires).toBeInstanceOf(Date);
+    expect(delOpts.expires?.getTime()).toBe(0);
+
+    const liveOpts = buildGateCookieOptions({
+      isSecure: true,
+      maxAgeSeconds: 300,
+    });
+    expect(liveOpts.maxAge).toBe(300);
+    expect("expires" in liveOpts).toBe(false);
   });
 });

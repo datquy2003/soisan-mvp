@@ -161,6 +161,7 @@ export async function GET(request: NextRequest) {
     const expiredOpts = {
       path: "/",
       maxAge: 0,
+      expires: new Date(0),
       sameSite: "lax" as const,
       secure: isSecure,
     };
@@ -221,6 +222,7 @@ export async function GET(request: NextRequest) {
     const expiredOpts = {
       path: "/",
       maxAge: 0,
+      expires: new Date(0),
       sameSite: "lax" as const,
       secure: isSecure,
     };

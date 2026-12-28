@@ -114,6 +114,16 @@ export async function GET() {
 
   const quoteNow = new Date();
   const ctx = await getUserBillingContext(admin, user.id, quoteNow);
+  if (ctx.isBanned) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ.",
+      },
+      { status: 403 }
+    );
+  }
   // Strip server `now` before JSON serialization so the client always computes live proration
   // with `Date.now()` instead of receiving an ISO string on `prorationCtx.now`.
   const clientProrationCtx = ctx.prorationCtx
