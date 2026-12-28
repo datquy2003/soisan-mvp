@@ -414,6 +414,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 step={1000}
                 value={simCogs}
@@ -430,6 +431,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 step={500}
                 value={simFixedFee}
@@ -446,6 +448,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="decimal"
                 min={0}
                 max={95}
                 step={0.5}
@@ -478,6 +481,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="decimal"
                 min={0}
                 max={80}
                 step={0.5}
@@ -497,6 +501,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="decimal"
                 min={0}
                 max={50}
                 step={0.5}
@@ -516,6 +521,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="decimal"
                 min={0}
                 max={80}
                 step={1}
@@ -535,6 +541,7 @@ export function SkuTab({
               </span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 step={1000}
                 placeholder="VD: 199000 hoặc bấm Định giá ở bảng SKU"
@@ -686,7 +693,7 @@ export function SkuTab({
             </div>
             {skuSummaries.length > 10 && (
               <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={query}
@@ -781,7 +788,7 @@ export function SkuTab({
                           parseVndInput(e.target.value)
                         );
                       }}
-                      className={`w-32 rounded-lg border px-2.5 py-1 text-right text-xs font-semibold tabular-nums focus:outline-none ${
+                      className={`w-36 rounded-lg border px-2.5 py-1 text-right text-xs font-semibold tabular-nums focus:outline-none md:w-32 ${
                         sku.missingCogs
                           ? "border-amber-400 bg-amber-50 text-amber-900 focus:border-amber-600"
                           : "border-slate-300 bg-white text-slate-900 focus:border-slate-900"

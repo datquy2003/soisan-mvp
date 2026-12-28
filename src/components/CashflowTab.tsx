@@ -587,13 +587,14 @@ export function CashflowTab({
             <input
               id="cashflow-ad-spend"
               type="number"
+              inputMode="numeric"
               min={0}
               step={50000}
               value={adSpend}
               onChange={(e) =>
                 onChangeAdSpend(Math.max(0, Number(e.target.value) || 0))
               }
-              className="w-36 shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              className="w-36 max-w-full shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
             />
           </div>
           <div className="flex items-center justify-between gap-3 sm:border-l sm:border-slate-100 sm:pl-4">

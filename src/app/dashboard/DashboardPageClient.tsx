@@ -1687,7 +1687,7 @@ export function DashboardPageClient({
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 sm:w-64 sm:flex-none">
-                  <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 sm:top-2.5" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     aria-label="Tìm kiếm lịch sử đối soát"
@@ -1701,7 +1701,7 @@ export function DashboardPageClient({
                       type="button"
                       onClick={() => setHistoryQuery("")}
                       aria-label="Xóa từ khóa tìm kiếm"
-                      className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1816,7 +1816,7 @@ export function DashboardPageClient({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
+                  <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
                     <span className="shrink-0 rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-extrabold text-slate-900">
                       Kỳ A
                     </span>
@@ -1824,7 +1824,7 @@ export function DashboardPageClient({
                       aria-label="Chọn Kỳ A (gốc)"
                       value={compareSessionAId}
                       onChange={(e) => setCompareSessionAId(e.target.value)}
-                      className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
+                      className="min-w-0 max-w-[185px] flex-1 truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none sm:flex-none"
                     >
                       {filteredSessions.map((s) => (
                         <option key={`cmp-a-${s.id}`} value={s.id}>
@@ -1847,7 +1847,7 @@ export function DashboardPageClient({
                     <ArrowLeftRight className="h-3.5 w-3.5" />
                   </button>
 
-                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
+                  <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
                     <span className="shrink-0 rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-extrabold text-white">
                       Kỳ B
                     </span>
@@ -1855,7 +1855,7 @@ export function DashboardPageClient({
                       aria-label="Chọn Kỳ B (so sánh)"
                       value={compareSessionBId}
                       onChange={(e) => setCompareSessionBId(e.target.value)}
-                      className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
+                      className="min-w-0 max-w-[185px] flex-1 truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none sm:flex-none"
                     >
                       {filteredSessions.map((s) => (
                         <option key={`cmp-b-${s.id}`} value={s.id}>
