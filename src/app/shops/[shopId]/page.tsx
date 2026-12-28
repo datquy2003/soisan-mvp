@@ -389,7 +389,7 @@ export default function ShopDetailPage() {
                       }}
                       placeholder="Nhập tên gian hàng..."
                       aria-label="Tên gian hàng"
-                      className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60 sm:w-auto sm:min-w-[220px]"
+                      className="basis-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60 sm:basis-auto sm:min-w-[220px] sm:flex-1"
                     />
                     <div
                       className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
