@@ -3,8 +3,10 @@ import {
   AUTH_FLASH_COOKIE,
   AUTH_NOTICE_GATE_COOKIE,
   BANNED_GATE_COOKIE,
+  buildAvatarInitScript,
   compactHttpsAvatarForHeader,
   computeAvatarVersionHash,
+  extractAvatarVersionFromHeaderSrc,
   GOOGLE_OIDC_GATE_COOKIE,
   hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
@@ -169,6 +171,25 @@ describe("auth-gates HMAC tokens", () => {
     ).toBe(false);
     expect(hasDeferredHeaderAvatar(null, "user-1")).toBe(false);
     expect(hasDeferredHeaderAvatar("", "user-1")).toBe(false);
+
+    // Pre-paint <head> script strictly binds to the exact 8-hex version and emits nothing for non-versioned/HTTPS avatars
+    expect(extractAvatarVersionFromHeaderSrc(urlA1)).toBe(
+      computeAvatarVersionHash("user-1", dataImgA)
+    );
+    expect(
+      extractAvatarVersionFromHeaderSrc("https://lh3.googleusercontent.com/a/abc")
+    ).toBeNull();
+    expect(
+      extractAvatarVersionFromHeaderSrc("/api/profile/avatar?v=evil'\"")
+    ).toBeNull();
+
+    const initScript = buildAvatarInitScript(urlA1);
+    expect(initScript).toContain(computeAvatarVersionHash("user-1", dataImgA));
+    expect(initScript).toContain("--soisan-hdr-avt");
+    expect(buildAvatarInitScript(null)).toBe("");
+    expect(
+      buildAvatarInitScript("https://lh3.googleusercontent.com/a/abc")
+    ).toBe("");
   });
 });
 

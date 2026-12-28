@@ -67,6 +67,24 @@ export async function GET(request: Request) {
   const expectedVersion = computeAvatarVersionHash(user.id, rawAvatar);
   const requestedVersion = new URL(request.url).searchParams.get("v");
   const isImmutableMatch = requestedVersion === expectedVersion;
+  const etag = `"avt-${expectedVersion}"`;
+
+  // Note: Omit `Vary: Cookie` here! `Cache-Control: private` already isolates to this browser,
+  // and `?v=<hash>` is uniquely salted with `user.id` + image content — keeping `Vary: Cookie`
+  // caused browsers to invalidate cached avatars on every F5 whenever middleware refreshed `soisan_hdr_v1`!
+  const cacheControl = isImmutableMatch
+    ? "private, max-age=31536000, immutable"
+    : "private, no-store";
+
+  if (isImmutableMatch && request.headers.get("if-none-match") === etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        "Cache-Control": cacheControl,
+      },
+    });
+  }
 
   return new NextResponse(bytes, {
     status: 200,
@@ -74,10 +92,8 @@ export async function GET(request: Request) {
       "Content-Type": `image/${subtype}`,
       "Content-Length": String(bytes.byteLength),
       "X-Content-Type-Options": "nosniff",
-      Vary: "Cookie",
-      "Cache-Control": isImmutableMatch
-        ? "private, max-age=31536000, immutable"
-        : "private, no-store",
+      ETag: etag,
+      "Cache-Control": cacheControl,
     },
   });
 }

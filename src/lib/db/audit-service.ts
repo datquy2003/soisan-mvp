@@ -45,6 +45,7 @@ import {
 import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
 import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
+import { syncClientAvatarCache } from "@/lib/security/auth-gates";
 import type { UnreadSupportSummary } from "@/lib/support/inbox-helpers";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
@@ -199,6 +200,7 @@ export function invalidateAllClientCaches(): void {
   shopSkuRowsCache.clear();
   shopSkuMapCache.clear();
   sessionDetailCache.clear();
+  syncClientAvatarCache(null, null);
 }
 
 export function invalidateBillingAndProfileCache(): void {
@@ -214,6 +216,7 @@ export function invalidateBillingAndProfileCache(): void {
  * never triggers redundant network calls or skeleton flicker.
  */
 function seedGuestCaches(): void {
+  syncClientAvatarCache(null, null);
   const now = Date.now();
   profileCache = { value: null, fetchedAt: now };
   billingCtxCache = {
@@ -243,6 +246,7 @@ function seedGuestCaches(): void {
 
 export function setCachedProfile(nextProfile: UserProfile | null): void {
   profileCache = { value: nextProfile, fetchedAt: Date.now() };
+  syncClientAvatarCache(nextProfile?.id ?? null, nextProfile?.avatarUrl ?? null);
   if (nextProfile && profileDetailsCache?.value) {
     profileDetailsCache = {
       value: { ...profileDetailsCache.value, profile: nextProfile },
@@ -362,6 +366,7 @@ export async function fetchProfilePageData(opts?: {
     };
     profileDetailsCache = { value: snap, fetchedAt: Date.now() };
     profileCache = { value: data.profile, fetchedAt: Date.now() };
+    syncClientAvatarCache(data.profile.id, data.profile.avatarUrl);
     return snap;
   });
 }
@@ -901,6 +906,7 @@ export async function getCurrentProfile(opts?: {
     };
 
     profileCache = { value: resolved, fetchedAt: Date.now() };
+    syncClientAvatarCache(resolved.id, resolved.avatarUrl);
     return resolved;
   });
 }

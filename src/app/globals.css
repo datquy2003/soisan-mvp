@@ -491,6 +491,13 @@ html.dark .soisan-tiktok-badge:hover {
   background-color: #334155;
 }
 
+/* Zero-blank-circle pre-paint layer for custom header avatars during hard F5 / iOS pull-to-refresh */
+.soisan-hdr-avt {
+  background-image: var(--soisan-hdr-avt, none);
+  background-size: cover;
+  background-position: center;
+}
+
 /* Mobile 5-tab horizontal scroll cue matching header surface in Light & Dark Mode */
 .soisan-mobile-nav-fade {
   background-image: linear-gradient(

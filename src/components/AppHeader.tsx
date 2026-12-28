@@ -132,13 +132,16 @@ function ProfileAvatar({
   }
 
   if (activeSrc) {
+    const isVersionedCustomAvatar = activeSrc.startsWith("/api/profile/avatar");
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={activeSrc}
         alt={fullName}
+        decoding="sync"
+        fetchPriority="high"
         onError={() => setFailedSrc(activeSrc)}
-        className={`${sizeClass} shrink-0 rounded-full border border-slate-200 object-cover`}
+        className={`${sizeClass} ${isVersionedCustomAvatar ? "soisan-hdr-avt" : ""} shrink-0 rounded-full border border-slate-200 object-cover`}
       />
     );
   }

@@ -14,6 +14,7 @@ import {
 } from "@/lib/seo/metadata";
 import { hasSupabaseAuthSessionCookie } from "@/lib/auth/session-lifecycle";
 import {
+  buildAvatarInitScript,
   getAuthGateSecret,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_INTERNAL_HEADER,
@@ -71,6 +72,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const initialHeader = await readInitialHeaderSnapshot();
+  const avatarInitScript = buildAvatarInitScript(initialHeader?.a);
 
   return (
     <html lang="vi" suppressHydrationWarning>
@@ -78,6 +80,11 @@ export default async function RootLayout({
         <script
           dangerouslySetInnerHTML={{ __html: buildThemeInitScript() }}
         />
+        {avatarInitScript && (
+          <script
+            dangerouslySetInnerHTML={{ __html: avatarInitScript }}
+          />
+        )}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA_JSON }}

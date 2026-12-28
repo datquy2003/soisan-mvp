@@ -271,6 +271,73 @@ export function resolveHeaderAvatarSrc(
   return null;
 }
 
+export const AVATAR_CACHE_STORAGE_KEY = "soisan_avt_cache_v1";
+
+export function extractAvatarVersionFromHeaderSrc(
+  headerAvatarSrc: string | null | undefined
+): string | null {
+  if (!headerAvatarSrc) return null;
+  const match = headerAvatarSrc
+    .trim()
+    .match(/^\/api\/profile\/avatar\?v=([0-9a-f]{8})$/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
+/**
+ * Tiny synchronous `<head>` init script (mirrors `buildThemeInitScript()`) that paints
+ * the exact version-matched avatar from `localStorage` into `--soisan-hdr-avt` BEFORE
+ * first paint — eliminating the brief blank/white circle on iOS Safari pull-to-refresh
+ * and hard F5 while `/api/profile/avatar?v=<hash>` revalidates!
+ * Strictly matches `c.v === expectedVersion` so stale/other-user avatars NEVER appear.
+ */
+export function buildAvatarInitScript(
+  headerAvatarSrc: string | null | undefined
+): string {
+  const version = extractAvatarVersionFromHeaderSrc(headerAvatarSrc);
+  if (!version) return "";
+  return `(function(){try{var raw=localStorage.getItem(${JSON.stringify(AVATAR_CACHE_STORAGE_KEY)});if(!raw)return;var c=JSON.parse(raw);if(c&&c.v===${JSON.stringify(version)}&&typeof c.d==="string"&&/^data:image\\/(?:webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i.test(c.d)){document.documentElement.style.setProperty("--soisan-hdr-avt",'url("'+c.d+'")');}}catch(e){}})();`;
+}
+
+/**
+ * Synchronizes the client-side pre-paint avatar cache (`localStorage` + CSS variable)
+ * with the authoritative profile state. Automatically clears on sign-out, avatar deletion,
+ * or non-data-URL avatars so stale images can never linger.
+ */
+export function syncClientAvatarCache(
+  userId: string | null | undefined,
+  avatarUrl: string | null | undefined
+): void {
+  if (typeof window === "undefined") return;
+  const trimmed = (avatarUrl ?? "").trim();
+  const isSafeDataImage =
+    Boolean(userId) &&
+    /^data:image\/(?:webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i.test(trimmed);
+
+  if (isSafeDataImage && userId) {
+    const v = computeAvatarVersionHash(userId, trimmed);
+    try {
+      window.localStorage.setItem(
+        AVATAR_CACHE_STORAGE_KEY,
+        JSON.stringify({ v, d: trimmed })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+    document.documentElement.style.setProperty(
+      "--soisan-hdr-avt",
+      `url("${trimmed}")`
+    );
+    return;
+  }
+
+  try {
+    window.localStorage.removeItem(AVATAR_CACHE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  document.documentElement.style.removeProperty("--soisan-hdr-avt");
+}
+
 export function hasDeferredHeaderAvatar(
   avatarUrl: string | null | undefined,
   userId?: string | null
