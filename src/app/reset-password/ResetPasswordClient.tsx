@@ -128,7 +128,7 @@ export function ResetPasswordClient({ targetEmail }: { targetEmail: string }) {
                   Mật khẩu mới
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                   <input
                     type={showPasswords ? "text" : "password"}
                     required
@@ -143,7 +143,7 @@ export function ResetPasswordClient({ targetEmail }: { targetEmail: string }) {
                     type="button"
                     onClick={() => setShowPasswords((v) => !v)}
                     aria-label="Hiện hoặc ẩn mật khẩu"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
                   >
                     {showPasswords ? (
                       <EyeOff className="h-4 w-4" />
@@ -159,7 +159,7 @@ export function ResetPasswordClient({ targetEmail }: { targetEmail: string }) {
                   Nhập lại mật khẩu mới
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                   <input
                     type={showPasswords ? "text" : "password"}
                     required

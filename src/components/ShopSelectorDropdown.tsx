@@ -108,15 +108,9 @@ export function ShopSelectorDropdown({
       return;
     }
     if (showToolbar) {
-      const isCoarseTouch =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-      if (!isCoarseTouch) {
-        window.setTimeout(() => {
-          searchInputRef.current?.focus({ preventScroll: true });
-        }, 20);
-      }
+      window.setTimeout(() => {
+        searchInputRef.current?.focus({ preventScroll: true });
+      }, 20);
     }
   }, [open, showToolbar]);
 
@@ -186,7 +180,7 @@ export function ShopSelectorDropdown({
           {showToolbar && (
             <div className="space-y-2 border-b border-slate-100 bg-slate-50/80 p-2.5">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
                 <input
                   ref={searchInputRef}
                   type="text"

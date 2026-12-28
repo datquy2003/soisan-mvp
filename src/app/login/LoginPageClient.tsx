@@ -685,7 +685,7 @@ export function LoginPageClient({
                 Email
               </label>
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                 <input
                   type="email"
                   required
@@ -719,7 +719,7 @@ export function LoginPageClient({
                   )}
                 </div>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                   <input
                     type="password"
                     required

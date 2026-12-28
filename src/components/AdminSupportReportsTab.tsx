@@ -356,7 +356,7 @@ export function AdminSupportReportsTab({
 
           <div className="flex items-center gap-2">
             <div className="relative flex-1 sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 md:top-2.5" />
               <input
                 type="text"
                 aria-label="Tìm báo cáo sự cố theo tiêu đề, email hoặc số điện thoại"
@@ -639,7 +639,7 @@ export function AdminSupportReportsTab({
                               [r.id]: e.target.value as SupportReportStatus,
                             }))
                           }
-                          className="max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-slate-900 focus:outline-none"
+                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-slate-900 focus:outline-none"
                         >
                           <option value="open">Mới tiếp nhận</option>
                           <option value="in_progress">Đang xử lý</option>

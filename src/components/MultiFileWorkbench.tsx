@@ -1257,7 +1257,7 @@ export function MultiFileWorkbench({
                             handleUpdateBatchShop(item.id, e.target.value)
                           }
                           aria-label={`Chọn gian hàng cho ${item.file.name}`}
-                          className="min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:opacity-70 sm:max-w-[200px]"
+                          className="max-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:opacity-70"
                         >
                           <option value="">Chưa gắn gian hàng</option>
                           {shops.map((s) => (

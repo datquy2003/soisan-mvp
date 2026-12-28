@@ -24,7 +24,6 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
-import { focusVisibleInputWithoutJump } from "@/lib/ui/mobile-focus-center";
 import {
   deleteAuditSession,
   deleteShopSkuCost,
@@ -376,10 +375,10 @@ export default function ShopDetailPage() {
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <input
-                      ref={focusVisibleInputWithoutJump}
                       type="text"
                       value={editShopName}
                       maxLength={MAX_SHOP_NAME_LENGTH}
+                      autoFocus
                       disabled={savingShopEdit}
                       onChange={(e) => setEditShopName(e.target.value)}
                       onKeyDown={(e) => {
@@ -390,7 +389,7 @@ export default function ShopDetailPage() {
                       }}
                       placeholder="Nhập tên gian hàng..."
                       aria-label="Tên gian hàng"
-                      className="basis-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60 sm:basis-auto sm:min-w-[220px] sm:flex-1"
+                      className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
                     />
                     <div
                       className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
@@ -675,7 +674,6 @@ export default function ShopDetailPage() {
                     />
                     <input
                       type="number"
-                      inputMode="numeric"
                       required
                       min={0}
                       step={1000}
@@ -731,7 +729,6 @@ export default function ShopDetailPage() {
                               <td className="px-4 py-3 text-right">
                                 <input
                                   type="number"
-                                  inputMode="numeric"
                                   min={0}
                                   step={1000}
                                   disabled={!canSaveShopSkus}
@@ -743,7 +740,7 @@ export default function ShopDetailPage() {
                                       Math.max(0, Number(e.target.value) || 0)
                                     )
                                   }
-                                  className="w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 md:w-36"
+                                  className="w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                                 />
                               </td>
                               <td className="px-4 py-3 text-right">

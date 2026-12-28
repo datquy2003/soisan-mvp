@@ -564,7 +564,7 @@ export function AdminPageClient({
               </div>
 
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 md:top-2.5" />
                 <input
                   type="text"
                   aria-label="Tìm email, tên hoặc số điện thoại người dùng"
