@@ -285,10 +285,11 @@ export const REPORT_TABS_GUIDE: ReportTabGuideItem[] = [
   {
     tabNumber: 4,
     name: "Sổ chi tiết đơn",
-    goal: "Tra cứu, lọc và đối chiếu chi tiết 21 cột kế toán cho mọi đơn hàng.",
+    goal: "Tra cứu, lọc và đối chiếu chi tiết đủ 21 cột kế toán ([1] đến [21]) cho mọi đơn hàng.",
     highlights: [
-      "Tìm kiếm nhanh theo Mã đơn hàng hoặc SKU, lọc theo trạng thái và phân trang mượt kể cả file >1.000 đơn.",
-      "Hiển thị rõ cột Tiền phải thu lý thuyết [17], Thực nhận [18] và Chênh lệch [17] - [18] để phát hiện ngay khoản trừ ẩn.",
+      "Đánh số liền mạch từ [1] Mã đơn hàng, [2] Ngày quyết toán, [3] SL, nhóm phí & thuế [4]–[14], [15] Giá vốn, [16] Tiền hàng đến [20] Lợi nhuận và [21] Trạng thái sàn — đồng bộ 100% với Excel xuất ra.",
+      "Tìm kiếm nhanh theo Mã đơn hàng hoặc SKU, lọc theo trạng thái, bật/tắt 'Ẩn cột 0₫' và phân trang mượt kể cả file >1.000 đơn.",
+      "Hiển thị rõ cột Tiền phải thu lý thuyết [17], Thực nhận [18] và Chênh lệch [19] = [17] - [18] để phát hiện ngay khoản trừ ẩn.",
     ],
     quickTip:
       "Rất tiện khi cần kiểm tra lại từng đơn hàng cụ thể lúc đối chiếu sao kê ví Shopee/TikTok.",

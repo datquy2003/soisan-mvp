@@ -18,6 +18,14 @@ import {
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { formatPercentVi } from "@/lib/reconcile/formatters";
+import {
+  buildLedgerMiddleColumns,
+  computeLedgerFooterTotals,
+  formatLedgerDateCell,
+  getLedgerSettlementBadge,
+  LEDGER_FIXED_EDGE_COLUMNS,
+  type LedgerColumnDef,
+} from "@/lib/reconcile/ledger-columns";
 import { generateSelectedOrdersClaimTicket } from "@/lib/reconcile/ticket-templates";
 import { PaginationBar } from "@/components/PaginationBar";
 import type { Platform, ReconciledOrder } from "@/lib/reconcile/types";
@@ -39,16 +47,6 @@ type LedgerFilter =
   | "returned"
   | "adjustment";
 
-interface ColumnDef {
-  id: string;
-  code: string;
-  label: string;
-  formula: string;
-  optionalZeroHide?: boolean;
-  align?: "right" | "center";
-  getValue: (o: ReconciledOrder) => number;
-}
-
 const PAGE_SIZE = 25;
 
 function formatCompactNumber(val: number): string {
@@ -64,7 +62,7 @@ function formatPctVi(ratio: number): string {
 interface LedgerOrderRowProps {
   rowKey: string;
   order: ReconciledOrder;
-  visibleColumns: readonly ColumnDef[];
+  visibleColumns: readonly LedgerColumnDef[];
   isChecked: boolean;
   onToggleSelect: (rowKey: string) => void;
   onSelectOrder?: (order: ReconciledOrder) => void;
@@ -103,22 +101,24 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
           ? { label: "Điều chỉnh", cls: "bg-indigo-600 text-white" }
           : { label: "Đã hủy", cls: "bg-slate-500 text-white" };
 
+  const settledMeta = getLedgerSettlementBadge(order);
   const settledPill =
-    order.settlementDate || order.orderStatus !== "cancelled"
+    settledMeta.tone === "settled"
       ? {
-          label: "Đã thanh toán",
+          label: settledMeta.label,
           cls: "border border-sky-200 bg-sky-50 text-sky-700",
         }
       : {
-          label: "Chờ quyết toán",
-          cls: "border border-amber-200 bg-amber-50 text-amber-800",
+          label: settledMeta.label,
+          cls: "border border-slate-200 bg-slate-100 text-slate-600",
         };
+  const dateCell = formatLedgerDateCell(order);
 
   return (
     <tr className={`group ${rowBg}`}>
       {/* Sticky Left Column: Checkbox + [1] Order ID (crisp border instead of per-cell blur shadow) */}
       <td
-        className={`sticky left-0 z-10 min-w-[185px] border-r-2 border-slate-200/90 px-3 py-2.5 align-middle ${stickyBg}`}
+        className={`sticky left-0 z-10 min-w-[168px] border-r-2 border-slate-200/90 px-3 py-2.5 align-middle sm:min-w-[185px] ${stickyBg}`}
       >
         <div className="flex items-start gap-2.5">
           <input
@@ -140,31 +140,52 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
               )}
             </button>
             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-              <span className="max-w-[110px] truncate font-medium">
-                {order.skuCode}
-              </span>
-              <span className="shrink-0">•</span>
               <span
-                className="shrink-0 whitespace-nowrap tabular-nums"
-                title={
-                  order.completedDate
-                    ? `Đặt: ${order.orderDate || "N/A"} • Hoàn thành: ${order.completedDate} • Quyết toán: ${order.settlementDate || "N/A"}`
-                    : undefined
-                }
+                title={order.productName || order.skuCode}
+                className="max-w-[132px] truncate font-medium sm:max-w-[155px]"
               >
-                {order.settlementDate ||
-                  order.completedDate ||
-                  order.orderDate ||
-                  "N/A"}
+                {order.skuCode}
               </span>
             </div>
           </div>
         </div>
       </td>
 
-      {/* Dynamic Financial Columns [5]..[19] */}
+      {/* Dynamic Middle Columns [2]..[19] */}
       {visibleColumns.map((col) => {
+        if (col.id === "settlementDate") {
+          return (
+            <td
+              key={col.id}
+              title={dateCell.tooltip}
+              className="whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-center text-[11px] font-medium text-slate-600 tabular-nums"
+            >
+              {dateCell.display}
+            </td>
+          );
+        }
+
         const val = col.getValue(order);
+
+        if (col.id === "quantity") {
+          return (
+            <td
+              key={col.id}
+              className={`whitespace-nowrap border-r border-slate-100 px-3 py-2.5 text-right tabular-nums ${
+                order.orderStatus === "adjustment" || val === 0
+                  ? "text-slate-300"
+                  : order.orderStatus === "returned" ||
+                      order.orderStatus === "cancelled"
+                    ? "font-medium text-slate-400"
+                    : "font-semibold text-slate-800"
+              }`}
+            >
+              {order.orderStatus === "adjustment" || val === 0
+                ? "–"
+                : val.toLocaleString("vi-VN")}
+            </td>
+          );
+        }
 
         if (col.id === "netPayout") {
           return (
@@ -344,145 +365,15 @@ export function AccountantLedgerTab({
   const [hideZeroColumns, setHideZeroColumns] = useState(true);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [activeFormulaCol, setActiveFormulaCol] = useState<ColumnDef | null>(
-    null
-  );
+  const [activeFormulaCol, setActiveFormulaCol] =
+    useState<LedgerColumnDef | null>(null);
   const [copiedTicket, setCopiedTicket] = useState(false);
   const [exportingSelected, setExportingSelected] = useState(false);
   const [exportedSelectedDone, setExportedSelectedDone] = useState(false);
 
-  const platformExpectedFormula =
-    platform === "shopee"
-      ? "[17] = [16] Tiền hàng + [14] Sàn trợ giá − [13] Voucher Shop − [11] Hoàn xu − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Thuế − [12] Phí hoàn + [10] Chênh PVC (Đơn hoàn không tính [16])."
-      : "[17] = [16] Tiền hàng sau giảm giá Shop + [14] Sàn trợ giá − [11] Hoàn xu − ([5]+[6]+[7A]+[7B]+[7C]) − [7D] Thuế − [12] Phí hoàn + [10] Chênh PVC (Đơn hoàn không tính [16]).";
-
-  const allColumns = useMemo<ColumnDef[]>(
-    () => [
-      {
-        id: "platformFeePayment",
-        code: "[5]",
-        label: "Phí thanh toán",
-        formula: "Phí giao dịch / thanh toán sàn thu trên tổng giá trị người mua trả.",
-        getValue: (o) => o.platformFeePayment,
-      },
-      {
-        id: "platformFeeFixed",
-        code: "[6]",
-        label: "Phí cố định",
-        formula: "Phí cố định / Hoa hồng nền tảng sàn thu theo ngành hàng.",
-        getValue: (o) => o.platformFeeFixed,
-      },
-      {
-        id: "platformFeeService",
-        code: "[7A]",
-        label: "Phí dịch vụ",
-        formula: "Phí các gói dịch vụ đăng ký (Freeship Xtra, Voucher Xtra, SFP...).",
-        getValue: (o) => o.platformFeeService,
-      },
-      {
-        id: "platformFeeInfra",
-        code: "[7B]",
-        label: "Phí hạ tầng",
-        formula: "Phí hạ tầng / Phí xử lý đơn hàng cố định trên mỗi đơn.",
-        optionalZeroHide: true,
-        getValue: (o) => o.platformFeeInfra,
-      },
-      {
-        id: "affiliateFee",
-        code: "[7C]",
-        label: "Affiliate",
-        formula: "Hoa hồng Tiếp thị liên kết (KOC / KOL / AMS) khấu trừ trên đơn.",
-        optionalZeroHide: true,
-        getValue: (o) => o.affiliateFee,
-      },
-      {
-        id: "taxWithheld",
-        code: "[7D]",
-        label: "Tiền thuế",
-        formula: "Thuế GTGT + TNCN (thường 1,5%) sàn khấu trừ nộp thay theo Nghị định 117.",
-        getValue: (o) => o.taxWithheld,
-      },
-      {
-        id: "shippingDiff",
-        code: "[10]",
-        label: "Chênh PVC",
-        formula: "Chênh lệch phí vận chuyển thực tế vs ước tính (Số âm = Shop bị trừ thêm tiền ship).",
-        optionalZeroHide: true,
-        getValue: (o) => o.shippingDiff,
-      },
-      {
-        id: "sellerCoinCashback",
-        code: "[11]",
-        label: "Hoàn xu người bán",
-        formula: "Chi phí chương trình Hoàn xu do Shop tự tài trợ cho người mua.",
-        optionalZeroHide: true,
-        getValue: (o) => o.sellerCoinCashback,
-      },
-      {
-        id: "returnFee",
-        code: "[12]",
-        label: "Phí hoàn hàng",
-        formula: "Cước hoàn hàng / phí xử lý trả hàng tách riêng cột (nếu báo cáo sàn có).",
-        optionalZeroHide: true,
-        getValue: (o) => o.returnFee,
-      },
-      {
-        id: "sellerVoucher",
-        code: "[13]",
-        label: "Voucher Shop",
-        formula: "Mã giảm giá / Trợ giá do Shop tự phát hành.",
-        optionalZeroHide: true,
-        getValue: (o) => o.sellerVoucher,
-      },
-      {
-        id: "platformSubsidy",
-        code: "[14]",
-        label: "Sàn trợ giá",
-        formula: "Khoản trợ giá / hoàn bù từ sàn cộng thêm cho Shop (nếu có cột riêng).",
-        optionalZeroHide: true,
-        getValue: (o) => o.platformSubsidy,
-      },
-      {
-        id: "totalCogs",
-        code: "[15]",
-        label: "Giá vốn",
-        formula: "Giá vốn hàng bán = Giá vốn đơn vị SKU (nhập ở Tab 2) × Số lượng (Đơn hoàn = 0₫).",
-        getValue: (o) => o.totalCogs,
-      },
-      {
-        id: "gmv",
-        code: "[16]",
-        label: "Tiền hàng",
-        formula:
-          platform === "shopee"
-            ? "Tổng giá trị sản phẩm / Doanh thu gộp (GMV) trước khi trừ phí sàn & Voucher Shop."
-            : "Subtotal after seller discounts — Doanh thu sau khi đã trừ mã giảm giá của Shop.",
-        getValue: (o) => o.gmv,
-      },
-      {
-        id: "expectedNetPayout",
-        code: "[17]",
-        label: "Tiền phải thu",
-        formula: platformExpectedFormula,
-        getValue: (o) => o.expectedNetPayout,
-      },
-      {
-        id: "netPayout",
-        code: "[18]",
-        label: "Tiền sàn trả",
-        formula: "Số tiền thực tế sàn đã giải ngân / cấn trừ vào Ví Người Bán trong file quyết toán.",
-        getValue: (o) => o.netPayout,
-      },
-      {
-        id: "payoutDiscrepancy",
-        code: "[19]",
-        label: "Chênh lệch",
-        formula:
-          "[19] = [17] Tiền phải thu − [18] Tiền sàn trả. Dương (+) ≥ 1.000₫ là sàn trả THIẾU (tự gắn Cờ Đỏ); Âm (−) là sàn cộng thêm khoản ngoài bảng.",
-        getValue: (o) => o.payoutDiscrepancy,
-      },
-    ],
-    [platform, platformExpectedFormula]
+  const allColumns = useMemo<LedgerColumnDef[]>(
+    () => buildLedgerMiddleColumns(platform),
+    [platform]
   );
 
   // Filter counts across all orders
@@ -587,54 +478,15 @@ export function AccountantLedgerTab({
     return { visibleColumns: vis, hiddenZeroCount: hidden };
   }, [allColumns, filteredRows, hideZeroColumns]);
 
-  // Aggregated totals across ALL filtered orders (GMV counts completed sales only, synced with Tab 1 & Tab 5)
-  const totals = useMemo(() => {
-    const colSums: Record<string, number> = {};
-    for (const col of allColumns) colSums[col.id] = 0;
-
-    let netProfit = 0;
-    let gmv = 0;
-    let returnedGmv = 0;
-    let expectedPayout = 0;
-    let netPayout = 0;
-    let discrepancy = 0;
-    let underpaidCount = 0;
-    let underpaidAmount = 0;
-
-    for (const { order: o } of filteredRows) {
-      const countedGmv = o.orderStatus === "completed" ? o.gmv : 0;
-      const retGmv =
-        o.orderStatus === "returned" || o.orderStatus === "cancelled"
-          ? o.gmv
-          : 0;
-      for (const col of allColumns) {
-        colSums[col.id] += col.id === "gmv" ? countedGmv : col.getValue(o);
-      }
-      netProfit += o.netProfit;
-      gmv += countedGmv;
-      returnedGmv += retGmv;
-      expectedPayout += o.expectedNetPayout;
-      netPayout += o.netPayout;
-      discrepancy += o.payoutDiscrepancy;
-      if (o.orderStatus === "completed" && o.gmv > 0 && o.payoutDiscrepancy >= 1000) {
-        underpaidCount++;
-        underpaidAmount += o.payoutDiscrepancy;
-      }
-    }
-
-    return {
-      colSums,
-      netProfit,
-      gmv,
-      returnedGmv,
-      expectedPayout,
-      netPayout,
-      discrepancy,
-      underpaidCount,
-      underpaidAmount,
-      profitMargin: gmv > 0 ? netProfit / gmv : 0,
-    };
-  }, [allColumns, filteredRows]);
+  // Aggregated totals across ALL filtered orders (GMV & SL count completed sales, synced with Tab 1, Tab 2 & Tab 5)
+  const totals = useMemo(
+    () =>
+      computeLedgerFooterTotals(
+        filteredRows.map((r) => r.order),
+        allColumns
+      ),
+    [allColumns, filteredRows]
+  );
 
   const pagedRows = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -726,23 +578,9 @@ export function AccountantLedgerTab({
     }
   };
 
-  const profitFormulaDef: ColumnDef = {
-    id: "netProfit",
-    code: "[20]",
-    label: "Lợi nhuận",
-    formula:
-      "[20] = [18] Tiền sàn trả − [15] Giá vốn (lợi nhuận theo từng đơn, chưa trừ chi phí Ads toàn kỳ). Dòng dưới là % Biên lợi nhuận = [20] ÷ [16] Tiền hàng.",
-    getValue: (o) => o.netProfit,
-  };
-
-  const statusFormulaDef: ColumnDef = {
-    id: "status",
-    code: "[21]",
-    label: "Trạng thái sàn",
-    formula:
-      "Thẻ trên: Trạng thái đơn hàng (Thành công / Hoàn hàng / Đã hủy / Điều chỉnh). Thẻ dưới: Trạng thái quyết toán về ví sàn.",
-    getValue: () => 0,
-  };
+  const profitFormulaDef: LedgerColumnDef = LEDGER_FIXED_EDGE_COLUMNS.netProfit;
+  const statusFormulaDef: LedgerColumnDef =
+    LEDGER_FIXED_EDGE_COLUMNS.platformStatus;
 
   const filterPills: { key: LedgerFilter; label: string; count: number; alert?: boolean }[] = [
     { key: "all", label: "Tất cả", count: filterCounts.all },
@@ -1123,7 +961,7 @@ export function AccountantLedgerTab({
                     rowSpan={2}
                     className="sticky left-0 z-20 border-r-2 border-slate-200/90 bg-slate-50 px-3 py-2.5 text-left align-middle"
                   >
-                    <div className="flex items-center gap-2.5 min-w-[168px]">
+                    <div className="flex items-center gap-2.5 min-w-[144px] sm:min-w-[162px]">
                       <input
                         type="checkbox"
                         checked={allOnPageSelected}
@@ -1144,10 +982,13 @@ export function AccountantLedgerTab({
 
                   {visibleColumns.map((col) => {
                     const isActiveTip = activeFormulaCol?.id === col.id;
+                    const isCenter = col.align === "center";
                     return (
                       <th
                         key={col.id}
-                        className={`whitespace-nowrap border-r border-slate-200/70 px-3 pt-2.5 pb-1 text-right align-bottom ${
+                        className={`whitespace-nowrap border-r border-slate-200/70 px-3 pt-2.5 pb-1 align-bottom ${
+                          isCenter ? "text-center" : "text-right"
+                        } ${
                           col.id === "payoutDiscrepancy"
                             ? "bg-rose-50/50"
                             : col.id === "netPayout"
@@ -1155,7 +996,11 @@ export function AccountantLedgerTab({
                               : ""
                         }`}
                       >
-                        <div className="inline-flex items-center justify-end gap-1">
+                        <div
+                          className={`inline-flex items-center gap-1 ${
+                            isCenter ? "justify-center" : "justify-end"
+                          }`}
+                        >
                           <span>{col.label}</span>
                           <button
                             type="button"
@@ -1230,12 +1075,14 @@ export function AccountantLedgerTab({
                   </th>
                 </tr>
 
-                {/* Row 2: Numbered Column Codes [5]..[21] */}
+                {/* Row 2: Numbered Column Codes [2]..[21] */}
                 <tr className="border-b border-slate-200 bg-slate-100/80 font-mono text-[10px] font-extrabold text-slate-500">
                   {visibleColumns.map((col) => (
                     <th
                       key={`${col.id}-code`}
-                      className={`border-r border-slate-200/70 px-3 py-1.5 text-right ${
+                      className={`border-r border-slate-200/70 px-3 py-1.5 ${
+                        col.align === "center" ? "text-center" : "text-right"
+                      } ${
                         col.id === "payoutDiscrepancy"
                           ? "bg-rose-50/70 text-rose-700"
                           : col.id === "netPayout"
@@ -1277,6 +1124,33 @@ export function AccountantLedgerTab({
                   </td>
 
                   {visibleColumns.map((col) => {
+                    if (col.id === "settlementDate") {
+                      return (
+                        <td
+                          key={`${col.id}-total`}
+                          className="whitespace-nowrap border-r border-slate-200/70 px-3 py-3 text-center text-[10px] font-semibold text-slate-400"
+                        >
+                          –
+                        </td>
+                      );
+                    }
+                    if (col.id === "quantity") {
+                      return (
+                        <td
+                          key={`${col.id}-total`}
+                          className="whitespace-nowrap border-r border-slate-200/70 px-3 py-2.5 text-right tabular-nums"
+                        >
+                          <div className="text-slate-900">
+                            {totals.completedUnits.toLocaleString("vi-VN")}
+                          </div>
+                          {totals.returnedUnits > 0 && (
+                            <div className="text-[10px] font-semibold text-slate-400">
+                              +{totals.returnedUnits.toLocaleString("vi-VN")} hoàn
+                            </div>
+                          )}
+                        </td>
+                      );
+                    }
                     const sumVal = totals.colSums[col.id] ?? 0;
                     const colorCls =
                       col.id === "netPayout"

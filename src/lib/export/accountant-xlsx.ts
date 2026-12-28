@@ -125,16 +125,16 @@ export function buildAccountantWorkbook(
     ...(summary.totalSellerCoinCashback > 0
       ? [["2b. Hoàn xu người bán tài trợ [11]", -summary.totalSellerCoinCashback]]
       : []),
-    ["3. Phí cố định / Hoa hồng sàn [6]", -summary.totalPlatformFeeFixed],
-    ["4. Phí thanh toán [5]", -summary.totalPlatformFeePayment],
-    ["5. Phí dịch vụ (Freeship/Voucher Xtra) [7A]", -summary.totalPlatformFeeService],
-    ["6. Phí hạ tầng / Xử lý đơn hàng [7B]", -summary.totalPlatformFeeInfra],
-    ["7. Hoa hồng Affiliate [7C]", -summary.totalAffiliateFee],
+    ["3. Phí cố định / Hoa hồng sàn [5]", -summary.totalPlatformFeeFixed],
+    ["4. Phí thanh toán [4]", -summary.totalPlatformFeePayment],
+    ["5. Phí dịch vụ (Freeship/Voucher Xtra) [6]", -summary.totalPlatformFeeService],
+    ["6. Phí hạ tầng / Xử lý đơn hàng [7]", -summary.totalPlatformFeeInfra],
+    ["7. Hoa hồng Affiliate [8]", -summary.totalAffiliateFee],
     ["8. Chênh lệch cước vận chuyển Shop chịu [10]", -summary.totalShippingLoss],
     ...(summary.totalReturnFee > 0
       ? [["8b. Phí hoàn hàng tách riêng [12]", -summary.totalReturnFee]]
       : []),
-    ["9. Thuế sàn khấu trừ hộ (GTGT + TNCN) [7D]", -summary.totalTaxWithheld],
+    ["9. Thuế sàn khấu trừ hộ (GTGT + TNCN) [9]", -summary.totalTaxWithheld],
     ["9b. Đền bù / Phạt ngoài đơn ròng (Sàn cộng/trừ ví)", summary.adjustmentNetTotal],
     ["= TỔNG TIỀN THỰC NHẬN VỀ VÍ", summary.totalNetPayout],
     ["10. Tổng giá vốn hàng bán (COGS)", -summary.totalCogs],
@@ -204,20 +204,19 @@ export function buildAccountantWorkbook(
   const wsSku = XLSX.utils.json_to_sheet(skuRows);
   XLSX.utils.book_append_sheet(wb, wsSku, "Hieu_Qua_SKU");
 
-  // Sheet 4: Bảng kê thuế & đối soát chi tiết từng đơn
+  // Sheet 4: Bảng kê thuế & đối soát chi tiết từng đơn (đồng bộ đúng thứ tự mã [1]..[21])
   const ledgerRows = orders.map((o) => ({
     "[1] Mã đơn hàng": sanitizeExcelText(o.orderId),
-    "Ngày đặt": sanitizeExcelText(o.orderDate),
-    "Ngày quyết toán": sanitizeExcelText(o.settlementDate),
-    "[21] Trạng thái": sanitizeExcelText(o.rawStatus),
     "Mã SKU": sanitizeExcelText(o.skuCode),
-    "SL": o.quantity,
-    "[5] Phí thanh toán": o.platformFeePayment,
-    "[6] Phí cố định": o.platformFeeFixed,
-    "[7A] Phí dịch vụ": o.platformFeeService,
-    "[7B] Phí hạ tầng": o.platformFeeInfra,
-    "[7C] Hoa hồng Affiliate": o.affiliateFee,
-    "[7D] Thuế sàn khấu trừ hộ": o.taxWithheld,
+    "Ngày đặt": sanitizeExcelText(o.orderDate),
+    "[2] Ngày quyết toán": sanitizeExcelText(o.settlementDate || o.completedDate || o.orderDate),
+    "[3] SL": o.orderStatus === "adjustment" ? 0 : o.quantity,
+    "[4] Phí thanh toán": o.platformFeePayment,
+    "[5] Phí cố định": o.platformFeeFixed,
+    "[6] Phí dịch vụ": o.platformFeeService,
+    "[7] Phí hạ tầng": o.platformFeeInfra,
+    "[8] Hoa hồng Affiliate": o.affiliateFee,
+    "[9] Thuế sàn khấu trừ hộ": o.taxWithheld,
     "[10] Chênh lệch ship": o.shippingDiff,
     "[11] Hoàn xu người bán": o.sellerCoinCashback,
     "[12] Phí hoàn hàng": o.returnFee,
@@ -230,6 +229,7 @@ export function buildAccountantWorkbook(
     "[19] Chênh lệch": o.payoutDiscrepancy,
     "[20] Lợi nhuận": o.netProfit,
     "Biên lợi nhuận (%)": formatPercentVi(o.profitMargin, 2),
+    "[21] Trạng thái": sanitizeExcelText(o.rawStatus),
   }));
   const wsLedger = XLSX.utils.json_to_sheet(ledgerRows);
   XLSX.utils.book_append_sheet(wb, wsLedger, "Bang_Ke_Thue_Chi_Tiet");
@@ -238,27 +238,25 @@ export function buildAccountantWorkbook(
 }
 
 /**
- * Exports only a selected subset of orders from the Accountant Ledger tab for targeted dispute/audit filing.
+ * Builds an Excel workbook containing only a selected subset of orders from the Accountant Ledger tab.
  */
-export function downloadSelectedOrdersExcel(
-  platform: Platform,
-  selectedOrders: ReconciledOrder[],
-  brandName?: string
-): string {
+export function buildSelectedOrdersWorkbook(
+  selectedOrders: ReconciledOrder[]
+): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
   const rows = selectedOrders.map((o) => ({
     "[1] Mã đơn hàng": sanitizeExcelText(o.orderId),
-    "Ngày đặt": sanitizeExcelText(o.orderDate),
-    "Ngày quyết toán": sanitizeExcelText(o.settlementDate),
     "Mã SKU": sanitizeExcelText(o.skuCode),
     "Tên sản phẩm": sanitizeExcelText(o.productName),
-    "SL": o.quantity,
-    "[5] Phí thanh toán": o.platformFeePayment,
-    "[6] Phí cố định": o.platformFeeFixed,
-    "[7A] Phí dịch vụ": o.platformFeeService,
-    "[7B] Phí hạ tầng": o.platformFeeInfra,
-    "[7C] Affiliate": o.affiliateFee,
-    "[7D] Tiền thuế": o.taxWithheld,
+    "Ngày đặt": sanitizeExcelText(o.orderDate),
+    "[2] Ngày quyết toán": sanitizeExcelText(o.settlementDate || o.completedDate || o.orderDate),
+    "[3] SL": o.orderStatus === "adjustment" ? 0 : o.quantity,
+    "[4] Phí thanh toán": o.platformFeePayment,
+    "[5] Phí cố định": o.platformFeeFixed,
+    "[6] Phí dịch vụ": o.platformFeeService,
+    "[7] Phí hạ tầng": o.platformFeeInfra,
+    "[8] Affiliate": o.affiliateFee,
+    "[9] Tiền thuế": o.taxWithheld,
     "[10] Chênh PVC": o.shippingDiff,
     "[11] Hoàn xu người bán": o.sellerCoinCashback,
     "[12] Phí hoàn hàng": o.returnFee,
@@ -283,6 +281,18 @@ export function downloadSelectedOrdersExcel(
     rows.length > 0 ? rows : [{ "Thông báo": "Chưa chọn đơn hàng nào." }]
   );
   XLSX.utils.book_append_sheet(wb, ws, "Don_Chon_Doi_Soat");
+  return wb;
+}
+
+/**
+ * Exports only a selected subset of orders from the Accountant Ledger tab for targeted dispute/audit filing.
+ */
+export function downloadSelectedOrdersExcel(
+  platform: Platform,
+  selectedOrders: ReconciledOrder[],
+  brandName?: string
+): string {
+  const wb = buildSelectedOrdersWorkbook(selectedOrders);
 
   const fileName = buildSelectedOrdersExcelFileName(
     platform,

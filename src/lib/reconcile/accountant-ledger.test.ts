@@ -9,7 +9,19 @@ import {
   generateClaimTicket,
   generateSelectedOrdersClaimTicket,
 } from "@/lib/reconcile/ticket-templates";
-import { buildAccountantWorkbook } from "@/lib/export/accountant-xlsx";
+import {
+  buildAccountantWorkbook,
+  buildSelectedOrdersWorkbook,
+} from "@/lib/export/accountant-xlsx";
+import {
+  buildExpectedPayoutFormulaText,
+  buildLedgerMiddleColumns,
+  computeLedgerFooterTotals,
+  formatLedgerDateCell,
+  getAllLedgerColumnCodes,
+  getLedgerSettlementBadge,
+  LEDGER_TOTAL_COLUMNS,
+} from "@/lib/reconcile/ledger-columns";
 import {
   SAMPLE_SKU_COSTS,
   generateShopeeSampleWorkbookBytes,
@@ -295,7 +307,7 @@ describe("Accountant Ledger Math & Payout Discrepancy Audit ([17] vs [18] -> [19
     expect(batchTicket.body).toContain("ORD-NOISE");
     expect(batchTicket.body).toContain("148.000₫");
 
-    // Verify Accountant Excel Sheet 4 includes numbered columns [17], [18], [19]
+    // Verify Accountant Excel Sheet 4 includes numbered columns [1]..[21] in strictly ascending order
     const wb = buildAccountantWorkbook(result);
     const sheet4Rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
       wb.Sheets["Bang_Ke_Thue_Chi_Tiet"]
@@ -303,5 +315,131 @@ describe("Accountant Ledger Math & Payout Discrepancy Audit ([17] vs [18] -> [19
     expect(sheet4Rows[0]["[17] Tiền phải thu"]).toBe(148000);
     expect(sheet4Rows[0]["[18] Tiền sàn trả"]).toBe(135500);
     expect(sheet4Rows[0]["[19] Chênh lệch"]).toBe(12500);
+
+    const sheet4Headers = Object.keys(sheet4Rows[0]);
+    const sheet4CodeNums = sheet4Headers
+      .map((h) => h.match(/^\[(\d+)\]/)?.[1])
+      .filter((n): n is string => Boolean(n))
+      .map(Number);
+    expect(sheet4CodeNums).toEqual(
+      Array.from({ length: 21 }, (_, idx) => idx + 1)
+    );
+
+    // Selected Orders Excel also includes [1]..[21] strictly in ascending order
+    const selectedWb = buildSelectedOrdersWorkbook(result.orders);
+    const selectedRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      selectedWb.Sheets["Don_Chon_Doi_Soat"]
+    );
+    const selectedCodeNums = Object.keys(selectedRows[0])
+      .map((h) => h.match(/^\[(\d+)\]/)?.[1])
+      .filter((n): n is string => Boolean(n))
+      .map(Number);
+    expect(selectedCodeNums).toEqual(
+      Array.from({ length: 21 }, (_, idx) => idx + 1)
+    );
+  });
+
+  it("defines exactly 21 continuous numbered columns [1]..[21] with accurate footer totals and settlement badges", () => {
+    const expectedCodes = Array.from({ length: 21 }, (_, i) => `[${i + 1}]`);
+    expect(LEDGER_TOTAL_COLUMNS).toBe(21);
+    expect(getAllLedgerColumnCodes("shopee")).toEqual(expectedCodes);
+    expect(getAllLedgerColumnCodes("tiktok")).toEqual(expectedCodes);
+
+    expect(buildExpectedPayoutFormulaText("shopee")).toContain("([4]+[5]+[6]+[7]+[8]) − [9] Thuế");
+    expect(buildExpectedPayoutFormulaText("tiktok")).toContain("([4]+[5]+[6]+[7]+[8]) − [9] Thuế");
+
+    const sampleOrders: NormalizedOrder[] = [
+      {
+        orderId: "ORD-OK-2",
+        skuCode: "SKU-A",
+        productName: "Áo A",
+        quantity: 3,
+        orderDate: "2026-12-01",
+        completedDate: "2026-12-03",
+        settlementDate: "2026-12-05",
+        orderStatus: "completed",
+        rawStatus: "Hoàn thành",
+        gmv: 300_000,
+        sellerVoucher: 0,
+        platformFeeFixed: 15_000,
+        platformFeePayment: 9_000,
+        platformFeeService: 6_000,
+        platformFeeInfra: 3_000,
+        affiliateFee: 0,
+        shippingDiff: 0,
+        taxWithheld: 4_500,
+        netPayout: 262_500,
+      },
+      {
+        orderId: "ORD-CANCEL-0",
+        skuCode: "SKU-A",
+        productName: "Áo A",
+        quantity: 2,
+        orderDate: "2026-12-02",
+        settlementDate: "",
+        orderStatus: "cancelled",
+        rawStatus: "Đã hủy",
+        gmv: 200_000,
+        sellerVoucher: 0,
+        platformFeeFixed: 0,
+        platformFeePayment: 0,
+        platformFeeService: 0,
+        platformFeeInfra: 0,
+        affiliateFee: 0,
+        shippingDiff: 0,
+        taxWithheld: 0,
+        netPayout: 0,
+      },
+      {
+        orderId: "ADJ-01",
+        skuCode: "N/A",
+        productName: "Đền bù",
+        quantity: 1,
+        orderDate: "2026-12-04",
+        settlementDate: "2026-12-04",
+        orderStatus: "adjustment",
+        rawStatus: "Điều chỉnh",
+        gmv: 0,
+        sellerVoucher: 0,
+        platformFeeFixed: 0,
+        platformFeePayment: 0,
+        platformFeeService: 0,
+        platformFeeInfra: 0,
+        affiliateFee: 0,
+        shippingDiff: 0,
+        taxWithheld: 0,
+        netPayout: 10_000,
+      },
+    ];
+
+    const res = reconcileOrders(sampleOrders, {
+      platform: "shopee",
+      skuCosts: { "SKU-A": 50_000 },
+    });
+    const middleCols = buildLedgerMiddleColumns("shopee");
+    expect(middleCols).toHaveLength(18); // 1 sticky + 18 middle + 2 trailing = 21
+
+    const footer = computeLedgerFooterTotals(res.orders, middleCols);
+    expect(footer.completedUnits).toBe(3);
+    expect(footer.returnedUnits).toBe(2);
+    expect(footer.gmv).toBe(300_000);
+    expect(footer.returnedGmv).toBe(200_000);
+    expect(footer.colSums.quantity).toBe(3);
+    expect(footer.colSums.totalCogs).toBe(150_000);
+
+    const okOrder = res.orders.find((o) => o.orderId === "ORD-OK-2")!;
+    const cancelOrder = res.orders.find((o) => o.orderId === "ORD-CANCEL-0")!;
+    expect(formatLedgerDateCell(okOrder)).toEqual({
+      display: "2026-12-05",
+      tooltip: "Đặt: 2026-12-01 • Hoàn thành: 2026-12-03 • Quyết toán: 2026-12-05",
+    });
+    expect(getLedgerSettlementBadge(okOrder)).toEqual({
+      label: "Đã thanh toán",
+      tone: "settled",
+    });
+    expect(getLedgerSettlementBadge(cancelOrder)).toEqual({
+      label: "Đã đóng",
+      tone: "closed",
+    });
   });
 });
