@@ -21,7 +21,9 @@ export async function POST(request: NextRequest) {
 
   const supabase = await getSupabaseServerClient();
   if (supabase) {
-    await supabase.auth.signOut().catch(() => undefined);
+    // Strictly revoke ONLY the current device/browser session so signing out on one device
+    // never disconnects the user's other active devices (e.g. iPhone Safari vs laptop).
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
   }
 
   const isSecure =

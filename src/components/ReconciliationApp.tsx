@@ -1265,7 +1265,7 @@ export function ReconciliationApp() {
               <span>
                 {signedOutBanner === "manual"
                   ? "Đã đăng xuất an toàn & làm mới sạch toàn bộ phiên làm việc — dữ liệu tài khoản trước đã được xóa khỏi trình duyệt!"
-                  : "Phiên đăng nhập trước đã tự động đóng khi bạn thoát trang hoặc tắt trình duyệt. Hãy đăng nhập lại nếu bạn muốn đồng bộ Cloud."}
+                  : "Phiên đăng nhập đã kết thúc."}
               </span>
             </div>
             <button

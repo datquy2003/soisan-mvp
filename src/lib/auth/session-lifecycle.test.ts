@@ -5,6 +5,7 @@ import {
   evaluateTabSessionState,
   hasFreshAuthHandoffCookie,
   hasSupabaseAuthSessionCookie,
+  isMobileBrowserUserAgent,
   isProtectedRoutePath,
   MAX_NAVIGATE_UNLOAD_GAP_MS,
   MAX_RELOAD_UNLOAD_GAP_MS,
@@ -126,7 +127,7 @@ describe("evaluateTabSessionState", () => {
     ).toBe("expired_restore");
   });
 
-  it("expires restored tab after long navigate/back_forward gap", () => {
+  it("expires restored tab after long navigate/back_forward gap on desktop, but keeps open mobile Safari tab alive after app-switch reload", () => {
     expect(
       evaluateTabSessionState({
         hasSupabaseAuthCookie: true,
@@ -137,6 +138,43 @@ describe("evaluateTabSessionState", () => {
         now,
       })
     ).toBe("expired_restore");
+
+    // Mobile Safari (iPhone) switching apps for 5 minutes: OS reloads tab while preserving sessionStorage
+    expect(
+      evaluateTabSessionState({
+        hasSupabaseAuthCookie: true,
+        hasFreshAuthCookie: false,
+        hasTabAuthMarker: true,
+        lastUnloadAt: now - 5 * 60_000,
+        navigationType: "reload",
+        now,
+        isMobileBrowser: true,
+      })
+    ).toBe("allow");
+
+    // Closing the mobile Safari tab clears sessionStorage (`hasTabAuthMarker: false`) -> still probes & expires!
+    expect(
+      evaluateTabSessionState({
+        hasSupabaseAuthCookie: true,
+        hasFreshAuthCookie: false,
+        hasTabAuthMarker: false,
+        lastUnloadAt: null,
+        navigationType: "navigate",
+        now,
+        isMobileBrowser: true,
+      })
+    ).toBe("probe_other_tabs");
+
+    expect(
+      isMobileBrowserUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1"
+      )
+    ).toBe(true);
+    expect(
+      isMobileBrowserUserAgent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      )
+    ).toBe(false);
   });
 
   it("probes other open tabs when a brand new tab inherits a browser auth cookie", () => {

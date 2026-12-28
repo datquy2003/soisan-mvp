@@ -114,7 +114,7 @@ export function LoginPageClient({
   });
   const [sessionNotice, setSessionNotice] = useState<string | null>(() =>
     initialFlash?.kind === "account_removed"
-      ? "Phiên đăng nhập trước đã kết thúc do tài khoản không còn tồn tại hoặc đã bị quản trị viên thu hồi."
+      ? "Phiên đăng nhập đã kết thúc."
       : null
   );
 
@@ -182,15 +182,8 @@ export function LoginPageClient({
         "Đăng nhập / xác minh không thành công hoặc liên kết đã hết hạn. Vui lòng thử lại."
       );
       window.history.replaceState(null, "", "/login");
-    } else if (reason === "session_expired") {
-      setSessionNotice(
-        "Phiên đăng nhập trước đã tự động đóng khi bạn thoát trang hoặc tắt trình duyệt. Vui lòng đăng nhập lại để đảm bảo an toàn tài khoản."
-      );
-      window.history.replaceState(null, "", "/login");
-    } else if (reason === "account_removed") {
-      setSessionNotice(
-        "Phiên đăng nhập đã kết thúc vì tài khoản đã bị xóa hoặc thu hồi bởi quản trị viên. Vui lòng đăng nhập bằng tài khoản khác."
-      );
+    } else if (reason === "session_expired" || reason === "account_removed") {
+      setSessionNotice("Phiên đăng nhập đã kết thúc.");
       window.history.replaceState(null, "", "/login");
     } else if (prefillEmail) {
       window.history.replaceState(null, "", "/login");
@@ -417,7 +410,7 @@ export function LoginPageClient({
             .eq("id", data.user.id)
             .maybeSingle();
           if (profile?.is_banned) {
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: "local" });
             throw new Error(
               "Tài khoản đang bị cấm sử dụng, vui lòng liên hệ nhà cung cấp để được hỗ trợ."
             );
@@ -578,8 +571,8 @@ export function LoginPageClient({
           )}
 
           {sessionNotice && (
-            <div className="mb-5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
               <span className="leading-relaxed">{sessionNotice}</span>
             </div>
           )}

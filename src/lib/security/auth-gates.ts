@@ -357,6 +357,43 @@ export function isAuthBannedError(
   return msg.includes("user is banned") || msg.includes("banned");
 }
 
+/**
+ * Distinguishes transient network/5xx/timeout errors from definitive GoTrue
+ * token/session invalidation (400/401/403) so brief mobile 5G wake-up hiccups
+ * NEVER wipe valid cookies or falsely kick out signed-in users.
+ */
+export function isTransientAuthError(
+  error:
+    | { name?: string; status?: number; code?: string; message?: string }
+    | null
+    | undefined
+): boolean {
+  if (!error) return false;
+  if (typeof error.status === "number") {
+    if (error.status >= 500 || error.status === 429 || error.status === 0) {
+      return true;
+    }
+    if (error.status >= 400 && error.status < 500) {
+      return false;
+    }
+  }
+  if (error.name === "AuthRetryableFetchError") return true;
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("fetch failed") ||
+    msg.includes("network") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("aborted") ||
+    msg.includes("502") ||
+    msg.includes("503") ||
+    msg.includes("504")
+  );
+}
+
 export function buildGateCookieOptions(params: {
   isSecure: boolean;
   maxAgeSeconds: number;

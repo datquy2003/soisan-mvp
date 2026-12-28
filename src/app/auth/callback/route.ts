@@ -133,7 +133,7 @@ export async function GET(request: NextRequest) {
     .maybeSingle();
 
   if (profile?.is_banned) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     const bannedRedirect = NextResponse.redirect(
       `${origin}/login?error=account_banned`
     );
@@ -146,7 +146,7 @@ export async function GET(request: NextRequest) {
   // Legacy PKCE password recovery flow: immediately revoke full session cookie and
   // mint the strictly scoped one-time `soisan_pw_reset_gate` cookie instead!
   if (isRecoveryIntent && secret) {
-    await supabase.auth.signOut().catch(() => undefined);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     const resetGateToken = await signGateToken({
       scope: PW_RESET_GATE_COOKIE,
       data: {
@@ -207,7 +207,7 @@ export async function GET(request: NextRequest) {
       return res;
     }
 
-    await supabase.auth.signOut().catch(() => undefined);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     const flashToken = await signGateToken({
       scope: AUTH_FLASH_COOKIE,
       data: {

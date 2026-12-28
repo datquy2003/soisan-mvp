@@ -1000,7 +1000,7 @@ export async function signOutUser(opts?: {
 
   const supabase = getSupabaseBrowserClient();
   await Promise.allSettled([
-    supabase ? supabase.auth.signOut() : Promise.resolve(),
+    supabase ? supabase.auth.signOut({ scope: "local" }) : Promise.resolve(),
     typeof window !== "undefined"
       ? fetch("/api/auth/signout", { method: "POST", cache: "no-store" })
       : Promise.resolve(),

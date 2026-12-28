@@ -80,9 +80,7 @@ export function SessionLifecycleGuard() {
         return;
       }
 
-      setOverlayMsg(
-        "Phiên đăng nhập trước đã kết thúc — đang làm mới an toàn..."
-      );
+      setOverlayMsg("Phiên đăng nhập đã kết thúc...");
       try {
         await signOutUser({ broadcast: true });
       } catch {
@@ -164,13 +162,26 @@ export function SessionLifecycleGuard() {
 
     void verifyLiveAccountStatus(false);
 
+    let visibilityTimer: number | null = null;
     const onVisibilityChange = () => {
+      if (visibilityTimer !== null) {
+        window.clearTimeout(visibilityTimer);
+        visibilityTimer = null;
+      }
       if (document.visibilityState === "visible") {
-        void verifyLiveAccountStatus(true);
+        // Brief settle window so mobile Safari/5G wakes up its network socket & any in-flight
+        // token refresh before probing `/api/auth/session-status`.
+        visibilityTimer = window.setTimeout(() => {
+          visibilityTimer = null;
+          void verifyLiveAccountStatus(true);
+        }, 500);
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      if (visibilityTimer !== null) {
+        window.clearTimeout(visibilityTimer);
+      }
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [pathname]);

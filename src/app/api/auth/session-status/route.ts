@@ -13,6 +13,7 @@ import {
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
   isAuthBannedError,
+  isTransientAuthError,
   resolveHeaderAvatarSrc,
   signGateToken,
 } from "@/lib/security/auth-gates";
@@ -103,6 +104,14 @@ export async function GET(request: NextRequest) {
     return res;
   }
 
+  if (authErr && isTransientAuthError(authErr)) {
+    // Transient network / 5xx hiccup (e.g. mobile 5G wake-up): never wipe valid cookies!
+    return NextResponse.json(
+      { ok: false, transient: true },
+      { status: 503 }
+    );
+  }
+
   if (authErr || !user) {
     const res = NextResponse.json({ ok: true, status: "deleted" as const });
     wipeSessionCookies(request, res, isSecure);
@@ -110,13 +119,20 @@ export async function GET(request: NextRequest) {
   }
 
   const db = admin ?? supabase;
-  const { data: profile } = await db
+  const { data: profile, error: profErr } = await db
     .from("profiles")
     .select(
       "id, email, full_name, avatar_url, role, is_banned, plan_tier, plan_expires_at"
     )
     .eq("id", user.id)
     .maybeSingle();
+
+  if (profErr && !profile) {
+    return NextResponse.json(
+      { ok: false, transient: true },
+      { status: 503 }
+    );
+  }
 
   if (!profile) {
     const res = NextResponse.json({ ok: true, status: "deleted" as const });

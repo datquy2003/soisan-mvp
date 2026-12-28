@@ -92,6 +92,16 @@ export function isProtectedRoutePath(pathname: string): boolean {
 }
 
 /**
+ * Detects mobile/tablet browsers (iOS Safari, iPadOS, Android Chrome) where switching
+ * to another app for a few minutes triggers OS background suspension (`pagehide` / JetSam
+ * tab reload) even though the user NEVER closed the tab or browser.
+ */
+export function isMobileBrowserUserAgent(userAgent: string): boolean {
+  if (!userAgent) return false;
+  return /iphone|ipad|ipod|android|mobile|crios|fxios/i.test(userAgent);
+}
+
+/**
  * Pure decision function for evaluating whether the current browser tab
  * owns an active ephemeral session or inherited a stale cookie after exit.
  */
@@ -102,6 +112,7 @@ export function evaluateTabSessionState(params: {
   lastUnloadAt: number | null;
   navigationType: NavigationKind;
   now: number;
+  isMobileBrowser?: boolean;
 }): TabSessionDecision {
   const {
     hasSupabaseAuthCookie,
@@ -110,6 +121,7 @@ export function evaluateTabSessionState(params: {
     lastUnloadAt,
     navigationType,
     now,
+    isMobileBrowser = false,
   } = params;
 
   if (!hasSupabaseAuthCookie) {
@@ -121,7 +133,14 @@ export function evaluateTabSessionState(params: {
   }
 
   if (hasTabAuthMarker) {
-    if (lastUnloadAt !== null && Number.isFinite(lastUnloadAt)) {
+    // On mobile browsers (e.g. iPhone Safari), switching apps for 3-15 minutes triggers
+    // background suspension & OS tab reload while keeping sessionStorage alive for that open tab.
+    // Closing the tab wipes sessionStorage (`hasTabAuthMarker = false`) and still expires properly below.
+    if (
+      !isMobileBrowser &&
+      lastUnloadAt !== null &&
+      Number.isFinite(lastUnloadAt)
+    ) {
       const gapMs = Math.max(0, now - lastUnloadAt);
       const maxAllowedGap =
         navigationType === "reload"
@@ -212,6 +231,15 @@ export function recordTabPageHide(): void {
         String(Date.now())
       );
     }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearTabUnloadMarker(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(TAB_UNLOAD_AT_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -334,6 +362,10 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
       // Ignore storage errors
     }
 
+    const isMobileBrowser =
+      typeof navigator !== "undefined" &&
+      isMobileBrowserUserAgent(navigator.userAgent ?? "");
+
     const decision = evaluateTabSessionState({
       hasSupabaseAuthCookie: hasAuthCookie,
       hasFreshAuthCookie: hasFreshCookie,
@@ -341,6 +373,7 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
       lastUnloadAt,
       navigationType: readNavigationKind(),
       now: Date.now(),
+      isMobileBrowser,
     });
 
     if (decision === "guest") {
@@ -394,11 +427,37 @@ export function attachTabLifecycleListeners(
 ): () => void {
   if (typeof window === "undefined") return () => undefined;
 
-  const handlePageHide = () => {
+  const handlePageHide = (event: PageTransitionEvent) => {
+    // On iOS Safari / mobile browsers, switching apps puts the tab into BFCache (`persisted: true`).
+    // Never mark a suspended background tab as unloaded/closed!
+    if (event.persisted) {
+      clearTabUnloadMarker();
+      return;
+    }
     recordTabPageHide();
   };
 
+  const handlePageShow = () => {
+    if (tabVerified) {
+      clearTabUnloadMarker();
+    }
+  };
+
+  const handleVisibilityChange = () => {
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible" &&
+      tabVerified
+    ) {
+      clearTabUnloadMarker();
+    }
+  };
+
   window.addEventListener("pagehide", handlePageHide);
+  window.addEventListener("pageshow", handlePageShow);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
 
   let ch: BroadcastChannel | null = null;
   if (typeof BroadcastChannel !== "undefined") {
@@ -438,6 +497,10 @@ export function attachTabLifecycleListeners(
 
   return () => {
     window.removeEventListener("pagehide", handlePageHide);
+    window.removeEventListener("pageshow", handlePageShow);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    }
     try {
       ch?.close();
     } catch {

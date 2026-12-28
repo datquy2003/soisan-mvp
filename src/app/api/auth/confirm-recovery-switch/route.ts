@@ -77,10 +77,10 @@ export async function POST(request: NextRequest) {
     return res;
   }
 
-  // 1. Sign out current Account A cleanly
+  // 1. Sign out current Account A cleanly on this browser only
   const sessionClient = await getSupabaseServerClient();
   if (sessionClient) {
-    await sessionClient.auth.signOut().catch(() => undefined);
+    await sessionClient.auth.signOut({ scope: "local" }).catch(() => undefined);
   }
 
   const clearOldSessionCookies = (res: NextResponse) => {

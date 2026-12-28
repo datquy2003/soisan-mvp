@@ -19,6 +19,7 @@ import {
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
   isAuthBannedError,
+  isTransientAuthError,
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
   PW_RESET_GATE_COOKIE,
@@ -222,6 +223,11 @@ export async function middleware(request: NextRequest) {
   let headerSnapshot: HeaderSnapshotPayload | null = null;
   let bannedByAuthLayer = false;
 
+  if (authErr && isTransientAuthError(authErr)) {
+    // Transient Supabase / network error: preserve existing cookies rather than logging user out
+    return supabaseResponse;
+  }
+
   if (authErr && isAuthBannedError(authErr)) {
     // GoTrue rejected the JWT immediately because Admin set `ban_duration`
     authState = "banned";
@@ -236,7 +242,12 @@ export async function middleware(request: NextRequest) {
       .eq("id", user.id)
       .maybeSingle();
 
-    if (profErr || !profile) {
+    if (profErr && !profile) {
+      // Transient DB lookup error: preserve cookies instead of falsely kicking active session
+      return supabaseResponse;
+    }
+
+    if (!profile) {
       authState = "deleted_or_invalid";
     } else if (profile.is_banned) {
       authState = "banned";

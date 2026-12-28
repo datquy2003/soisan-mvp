@@ -125,7 +125,7 @@ export function GoogleCallbackClient() {
             .eq("id", data.user.id)
             .single();
           if (profile?.is_banned) {
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: "local" });
             window.location.replace("/login?error=account_banned");
             return;
           }

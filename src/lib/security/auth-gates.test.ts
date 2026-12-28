@@ -11,6 +11,7 @@ import {
   hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   isAuthBannedError,
+  isTransientAuthError,
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
   PW_RESET_GATE_COOKIE,
@@ -372,10 +373,20 @@ describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
     ).toEqual({ action: "allow", clearAuthCookies: true });
   });
 
-  it("allows /banned for freshly kicked guests carrying server-signed banned gate cookie and detects GoTrue ban errors", () => {
+  it("allows /banned for freshly kicked guests carrying server-signed banned gate cookie and detects GoTrue ban vs transient errors", () => {
     expect(isAuthBannedError({ code: "user_banned", message: "User is banned" })).toBe(true);
     expect(isAuthBannedError({ message: "User is banned until 2126" })).toBe(true);
     expect(isAuthBannedError({ message: "User from sub claim in JWT does not exist" })).toBe(false);
+
+    // Transient network / 5xx errors must NEVER wipe valid cookies
+    expect(isTransientAuthError({ name: "AuthRetryableFetchError", message: "fetch failed" })).toBe(true);
+    expect(isTransientAuthError({ status: 503, message: "Service Unavailable" })).toBe(true);
+    expect(isTransientAuthError({ status: 429, message: "Too Many Requests" })).toBe(true);
+    expect(isTransientAuthError({ message: "network timeout" })).toBe(true);
+    // Authoritative 401/403 revocations MUST still be treated as non-transient
+    expect(isTransientAuthError({ status: 401, code: "session_not_found", message: "Session from session_id claim in JWT does not exist" })).toBe(false);
+    expect(isTransientAuthError({ status: 403, code: "user_not_found", message: "User from sub claim in JWT does not exist" })).toBe(false);
+    expect(isTransientAuthError(null)).toBe(false);
 
     expect(
       evaluateMiddlewareRoutePolicy({
