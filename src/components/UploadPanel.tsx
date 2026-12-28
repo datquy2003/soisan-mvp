@@ -25,6 +25,33 @@ import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 
+const HOME_VALUE_PILLARS: ReadonlyArray<{ title: string; desc: string }> = [
+  {
+    title: "7 Luật Cờ Đỏ & Giam tiền >15 ngày",
+    desc: "Bắt đơn lỗ, sàn trả thiếu, hoàn sót phí, lệch cước ship và đơn giao xong chưa về tiền.",
+  },
+  {
+    title: "Đua hạn khiếu nại & Gom Ticket 1 chạm",
+    desc: "Đếm ngược hạn chót 7/14 ngày tránh mất trắng tiền đòi sàn, bóc tách từng đơn và copy mẫu Ticket.",
+  },
+  {
+    title: "Sổ chi tiết 21 cột & Excel 4 Sheet",
+    desc: "Biểu đồ lãi/lỗ theo ngày, bảng kế toán chuẩn 21 cột ([1]–[21]) và tách riêng thuế sàn khấu trừ hộ.",
+  },
+  {
+    title: "Giá vốn SKU Cloud & Tính giá hòa vốn",
+    desc: "Lưu cố định giá vốn theo từng shop, tự cảnh báo mã bán lỗ và tính giá bán hòa vốn theo phí & thuế thật.",
+  },
+  {
+    title: "Gộp nhiều file & Đối soát đa gian hàng",
+    desc: "Gộp tới 12 file/shop thành 1 báo cáo, soi hàng loạt tới 15 shop và xuất Excel gộp gắn tên thương hiệu.",
+  },
+  {
+    title: "So sánh 2 kỳ & Theo dõi ROI đòi sàn",
+    desc: "Đối chiếu tăng/giảm doanh thu, phí sàn, lãi ròng giữa 2 kỳ và thống kê tổng tiền đã đòi lại từ sàn.",
+  },
+];
+
 interface UploadPanelProps {
   selectedPlatform: Platform;
   onSelectPlatform: (p: Platform) => void;
@@ -648,36 +675,25 @@ export function UploadPanel({
         </div>
       )}
 
-      {/* Clean 3 Value Pillars */}
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        {[
-          {
-            title: "7 Luật Cờ Đỏ & Giam tiền >15 ngày",
-            desc: "Bắt đơn lỗ, lệch tiền sàn trả, hoàn sót phí, lệch ship và đơn giao xong chưa về tiền.",
-          },
-          {
-            title: "Bóc tách đơn & Copy Ticket 1 chạm",
-            desc: "Bấm vào từng mã đơn để soi chi tiết từng khoản phí và tạo mẫu khiếu nại gửi sàn.",
-          },
-          {
-            title: "Sổ chi tiết & Excel 4 Sheet Kế toán",
-            desc: "Biểu đồ lãi/lỗ theo ngày, bảng kế toán 21 cột và tách riêng thuế sàn khấu trừ hộ.",
-          },
-        ].map((item) => (
-          <div
-            key={item.title}
-            className="flex h-full flex-col rounded-xl border border-slate-200/80 bg-white/80 p-3.5"
-          >
-            <div className="mb-1 flex items-center gap-1.5 text-balance text-xs font-bold text-slate-900">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              <span>{item.title}</span>
+      {/* Clean 6 Value Pillars (2x3 on Desktop, 3x2 on Tablet, 6x1 on Mobile) */}
+      <section aria-label="Tính năng nổi bật của SoiSàn" className="mt-6">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {HOME_VALUE_PILLARS.map((item) => (
+            <div
+              key={item.title}
+              className="flex h-full flex-col rounded-xl border border-slate-200/80 bg-white/80 p-3.5"
+            >
+              <div className="mb-1 flex items-center gap-1.5 text-balance text-xs font-bold text-slate-900">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>{item.title}</span>
+              </div>
+              <p className="text-pretty text-[11px] leading-relaxed text-slate-500">
+                {item.desc}
+              </p>
             </div>
-            <p className="text-pretty text-[11px] leading-relaxed text-slate-500">
-              {item.desc}
-            </p>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </section>
     </main>
   );
 }
