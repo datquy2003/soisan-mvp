@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   computeNextProgress,
+  dispatchDataLoadEnd,
+  dispatchDataLoadStart,
   doesRenderedRouteMatchPathname,
+  getActiveDataLoadCount,
   isNavItemPending,
   normalizePathname,
   planRapidNavClick,
+  resetActiveDataLoadCount,
   resolveInternalNavTarget,
   resolvePostCommitQueue,
+  shouldCompleteTopBar,
   shouldSettleInFlightOnRouteChange,
+  shouldShowInitialLoadBar,
 } from "./navigation-progress";
 
 const BASE = {
@@ -275,6 +281,69 @@ describe("navigation-progress helpers", () => {
 
       // Unmarked utility/404 pages never false-positive
       expect(doesRenderedRouteMatchPathname(null, "/anything")).toBe(true);
+    });
+  });
+
+  describe("global data-loading progress bar coordination", () => {
+    it("ref-counts concurrent data loads cleanly and never drops below 0", () => {
+      resetActiveDataLoadCount();
+      expect(getActiveDataLoadCount()).toBe(0);
+
+      dispatchDataLoadStart();
+      dispatchDataLoadStart();
+      expect(getActiveDataLoadCount()).toBe(2);
+      expect(shouldCompleteTopBar({ routeInFlight: false, activeDataLoads: 2 })).toBe(false);
+
+      dispatchDataLoadEnd();
+      expect(getActiveDataLoadCount()).toBe(1);
+      expect(shouldCompleteTopBar({ routeInFlight: false, activeDataLoads: 1 })).toBe(false);
+
+      dispatchDataLoadEnd();
+      expect(getActiveDataLoadCount()).toBe(0);
+      expect(shouldCompleteTopBar({ routeInFlight: false, activeDataLoads: 0 })).toBe(true);
+      expect(shouldCompleteTopBar({ routeInFlight: true, activeDataLoads: 0 })).toBe(false);
+
+      // Guard against accidental extra end calls
+      dispatchDataLoadEnd();
+      expect(getActiveDataLoadCount()).toBe(0);
+    });
+
+    it("activates initial top bar on reload, fresh post-login arrival, or active data load", () => {
+      expect(
+        shouldShowInitialLoadBar({
+          navigationType: "reload",
+          referrerPathname: null,
+          activeDataLoads: 0,
+        })
+      ).toBe(true);
+      expect(
+        shouldShowInitialLoadBar({
+          navigationType: "navigate",
+          referrerPathname: "/login",
+          activeDataLoads: 0,
+        })
+      ).toBe(true);
+      expect(
+        shouldShowInitialLoadBar({
+          navigationType: "navigate",
+          referrerPathname: "/auth/google-callback",
+          activeDataLoads: 0,
+        })
+      ).toBe(true);
+      expect(
+        shouldShowInitialLoadBar({
+          navigationType: "navigate",
+          referrerPathname: null,
+          activeDataLoads: 1,
+        })
+      ).toBe(true);
+      expect(
+        shouldShowInitialLoadBar({
+          navigationType: "navigate",
+          referrerPathname: null,
+          activeDataLoads: 0,
+        })
+      ).toBe(false);
     });
   });
 });

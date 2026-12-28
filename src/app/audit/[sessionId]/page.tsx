@@ -22,6 +22,7 @@ import { RedFlagsTab } from "@/components/RedFlagsTab";
 import { SkuTab } from "@/components/SkuTab";
 import { TaxExportTab } from "@/components/TaxExportTab";
 import { DateFilterBar } from "@/components/DateFilterBar";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
   getAuditSessionDetail,
   getCurrentProfile,
@@ -136,6 +137,7 @@ export default function SavedAuditDetailPage() {
     () => initialDetail?.orders ?? []
   );
   const [loading, setLoading] = useState(() => !initialDetail);
+  useDataLoadingIndicator(loading);
   const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
   const [initialDeadlineFilter, setInitialDeadlineFilter] = useState(false);
   const [claimWindowDays, setClaimWindowDays] = useState<ClaimWindowDays>(

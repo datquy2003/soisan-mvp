@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   computeNextProgress,
+  DATA_LOAD_END_EVENT,
+  DATA_LOAD_START_EVENT,
   doesRenderedRouteMatchPathname,
+  getActiveDataLoadCount,
   NAV_CANCEL_EVENT,
   NAV_PENDING_STATE_EVENT,
   NAV_START_EVENT,
@@ -13,7 +16,9 @@ import {
   resolveInternalNavTarget,
   resolvePostCommitQueue,
   setNavCoordinatorSnapshot,
+  shouldCompleteTopBar,
   shouldSettleInFlightOnRouteChange,
+  shouldShowInitialLoadBar,
   type NavPendingStateDetail,
   type NavStartDetail,
   type ResolvedNavTarget,
@@ -21,6 +26,8 @@ import {
 import { isUnsavedNavigationGuardActive } from "@/lib/navigation/unsaved-guard";
 
 const STALL_RECOVERY_MS = 8_500;
+const DATA_LOAD_SAFETY_MS = 15_000;
+const INITIAL_RELOAD_PULSE_MS = 260;
 const TRICKLE_INTERVAL_MS = 180;
 const COMPLETE_SWEEP_MS = 140;
 const COMPLETE_FADE_MS = 180;
@@ -114,6 +121,8 @@ export function NavigationProgress() {
   const fadeTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
+  const dataSafetyTimerRef = useRef<number | null>(null);
+  const reloadPulseTimerRef = useRef<number | null>(null);
   const integrityTimerRef = useRef<number | null>(null);
   const integrityConfirmTimerRef = useRef<number | null>(null);
   const queuedFlushRafRef = useRef<number | null>(null);
@@ -136,6 +145,14 @@ export function NavigationProgress() {
     if (safetyTimerRef.current !== null) {
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
+    }
+    if (dataSafetyTimerRef.current !== null) {
+      window.clearTimeout(dataSafetyTimerRef.current);
+      dataSafetyTimerRef.current = null;
+    }
+    if (reloadPulseTimerRef.current !== null) {
+      window.clearTimeout(reloadPulseTimerRef.current);
+      reloadPulseTimerRef.current = null;
     }
   }, []);
 
@@ -188,16 +205,11 @@ export function NavigationProgress() {
     broadcastPendingPathname(null, false);
   }, [clearTimers]);
 
-  const finishProgress = useCallback(() => {
-    inFlightRef.current = null;
-    if (!activeRef.current) {
-      broadcastPendingPathname(null, false);
-      return;
-    }
+  const completeBarSweep = useCallback(() => {
+    if (!activeRef.current) return;
     clearTimers();
     activeRef.current = false;
     setProgress(100);
-    broadcastPendingPathname(null, false);
 
     fadeTimerRef.current = window.setTimeout(() => {
       setCompleting(true);
@@ -208,6 +220,69 @@ export function NavigationProgress() {
       }, COMPLETE_FADE_MS);
     }, COMPLETE_SWEEP_MS);
   }, [clearTimers]);
+
+  const startDataProgress = useCallback(() => {
+    // If a route transition is already animating the bar, keep it running without touching route state
+    if (inFlightRef.current) return;
+
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (reloadPulseTimerRef.current !== null) {
+      window.clearTimeout(reloadPulseTimerRef.current);
+      reloadPulseTimerRef.current = null;
+    }
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+
+    activeRef.current = true;
+    setCompleting(false);
+    setVisible(true);
+    setProgress((prev) => (prev > 22 && prev < 90 ? prev : 22));
+
+    if (trickleTimerRef.current === null) {
+      trickleTimerRef.current = window.setInterval(() => {
+        setProgress((prev) => computeNextProgress(prev));
+      }, TRICKLE_INTERVAL_MS);
+    }
+
+    if (dataSafetyTimerRef.current !== null) {
+      window.clearTimeout(dataSafetyTimerRef.current);
+    }
+    dataSafetyTimerRef.current = window.setTimeout(() => {
+      dataSafetyTimerRef.current = null;
+      if (!inFlightRef.current) {
+        completeBarSweep();
+      }
+    }, DATA_LOAD_SAFETY_MS);
+  }, [completeBarSweep]);
+
+  const finishProgress = useCallback(() => {
+    inFlightRef.current = null;
+    broadcastPendingPathname(null, false);
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    if (
+      !shouldCompleteTopBar({
+        routeInFlight: false,
+        activeDataLoads: getActiveDataLoadCount(),
+      })
+    ) {
+      // Page route committed, but async data is still fetching -> seamlessly keep bar running!
+      startDataProgress();
+      return;
+    }
+    completeBarSweep();
+  }, [completeBarSweep, startDataProgress]);
 
   const startProgress = useCallback(
     (target: ResolvedNavTarget | null, displayPathnameOverride?: string | null) => {
@@ -383,6 +458,21 @@ export function NavigationProgress() {
       cancelProgress();
     };
 
+    const handleDataLoadStart = () => {
+      startDataProgress();
+    };
+
+    const handleDataLoadEnd = () => {
+      if (
+        shouldCompleteTopBar({
+          routeInFlight: Boolean(inFlightRef.current),
+          activeDataLoads: getActiveDataLoadCount(),
+        })
+      ) {
+        completeBarSweep();
+      }
+    };
+
     const handlePopState = () => {
       if (isUnsavedNavigationGuardActive()) return;
       const nextNorm = normalizePathname(window.location.pathname);
@@ -397,12 +487,63 @@ export function NavigationProgress() {
     document.addEventListener("click", handleDocumentClick, true);
     window.addEventListener(NAV_START_EVENT, handleNavStart);
     window.addEventListener(NAV_CANCEL_EVENT, handleNavCancel);
+    window.addEventListener(DATA_LOAD_START_EVENT, handleDataLoadStart);
+    window.addEventListener(DATA_LOAD_END_EVENT, handleDataLoadEnd);
     window.addEventListener("popstate", handlePopState);
+
+    // Sync immediately on mount: if a page already started loading data (e.g. F5 / post-login)
+    // or if the user just refreshed / landed from /login, show immediate top-bar loading feedback!
+    const currentDataLoads = getActiveDataLoadCount();
+    let navType: string | null = null;
+    let referrerPath: string | null = null;
+    try {
+      const navEntry = window.performance.getEntriesByType("navigation")[0] as
+        | PerformanceNavigationTiming
+        | undefined;
+      navType = navEntry?.type ?? null;
+      if (document.referrer) {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.origin === window.location.origin) {
+          referrerPath = refUrl.pathname;
+        }
+      }
+    } catch {
+      // Ignore unsupported Performance / URL APIs
+    }
+
+    if (currentDataLoads > 0) {
+      startDataProgress();
+    } else if (
+      !activeRef.current &&
+      shouldShowInitialLoadBar({
+        navigationType: navType,
+        referrerPathname: referrerPath,
+        activeDataLoads: currentDataLoads,
+      })
+    ) {
+      activeRef.current = true;
+      setCompleting(false);
+      setVisible(true);
+      setProgress(32);
+      reloadPulseTimerRef.current = window.setTimeout(() => {
+        reloadPulseTimerRef.current = null;
+        if (
+          shouldCompleteTopBar({
+            routeInFlight: Boolean(inFlightRef.current),
+            activeDataLoads: getActiveDataLoadCount(),
+          })
+        ) {
+          completeBarSweep();
+        }
+      }, INITIAL_RELOAD_PULSE_MS);
+    }
 
     return () => {
       document.removeEventListener("click", handleDocumentClick, true);
       window.removeEventListener(NAV_START_EVENT, handleNavStart);
       window.removeEventListener(NAV_CANCEL_EVENT, handleNavCancel);
+      window.removeEventListener(DATA_LOAD_START_EVENT, handleDataLoadStart);
+      window.removeEventListener(DATA_LOAD_END_EVENT, handleDataLoadEnd);
       window.removeEventListener("popstate", handlePopState);
       if (queuedFlushRafRef.current !== null) {
         window.cancelAnimationFrame(queuedFlushRafRef.current);
@@ -413,6 +554,8 @@ export function NavigationProgress() {
     };
   }, [
     startProgress,
+    startDataProgress,
+    completeBarSweep,
     cancelProgress,
     clearTimers,
     clearIntegrityTimers,

@@ -86,6 +86,7 @@ import {
   dispatchNavCancel,
   dispatchNavStart,
 } from "@/lib/ui/navigation-progress";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { UploadPanel } from "@/components/UploadPanel";
 import { DateFilterBar } from "@/components/DateFilterBar";
@@ -252,6 +253,9 @@ export function ReconciliationApp() {
   );
   const [shopsLoaded, setShopsLoaded] = useState<boolean>(
     () => peekCachedShops() !== null
+  );
+  useDataLoadingIndicator(
+    Boolean(initialHeader) && (!profileLoaded || !shopsLoaded)
   );
   const [selectedShopId, setSelectedShopId] = useState<string>("");
   const [saving, setSaving] = useState(false);

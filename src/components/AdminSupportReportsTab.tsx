@@ -42,6 +42,7 @@ import {
   dispatchSupportBadgeUpdate,
 } from "@/lib/support/inbox-helpers";
 import { formatExactDateTimeVn } from "@/lib/payments/vietqr";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 
 interface AdminSupportReportsTabProps {
   onCountsChange?: (counts: {
@@ -81,6 +82,7 @@ export function AdminSupportReportsTab({
   );
   const [loading, setLoading] = useState(() => !cachedSnap);
   const [refreshing, setRefreshing] = useState(false);
+  useDataLoadingIndicator(loading || refreshing);
   const [migrationPending, setMigrationPending] = useState(
     () => cachedSnap?.migrationPending ?? false
   );

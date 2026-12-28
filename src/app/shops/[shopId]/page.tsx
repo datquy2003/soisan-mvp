@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
   deleteAuditSession,
   deleteShopSkuCost,
@@ -72,6 +73,7 @@ export default function ShopDetailPage() {
     () => cachedSessions ?? []
   );
   const [loading, setLoading] = useState(() => !cachedShop);
+  useDataLoadingIndicator(loading);
   const [activeTab, setActiveTab] = useState<ShopTab>("skus");
   const [skuPage, setSkuPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);

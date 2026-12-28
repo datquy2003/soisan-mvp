@@ -19,6 +19,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
   checkSubscriptionStatus,
   createPendingSubscription,
@@ -78,6 +79,7 @@ export function PricingPageClient({
   const [billingReady, setBillingReady] = useState<boolean>(
     () => initialHydration.billingReady
   );
+  useDataLoadingIndicator(!billingReady);
   const [eligibleFirstMonthPromo, setEligibleFirstMonthPromo] =
     useState<boolean>(() => initialHydration.eligibleForFirstMonthPromo);
   const [prorationCtx, setProrationCtx] =

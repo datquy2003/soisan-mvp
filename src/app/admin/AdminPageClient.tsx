@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
   type AdminStats,
   type AdminUserRow,
@@ -80,6 +81,8 @@ export function AdminPageClient() {
     () => initialSnap?.users ?? []
   );
   const [loading, setLoading] = useState(() => !initialSnap);
+  const [fetching, setFetching] = useState(() => !initialSnap);
+  useDataLoadingIndicator(loading || fetching);
   const [error, setError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
@@ -112,6 +115,7 @@ export function AdminPageClient() {
 
   const loadAdminData = useCallback(async (force = false) => {
     if (!peekCachedAdminSnapshot()) setLoading(true);
+    setFetching(true);
     setError(null);
     try {
       const [snap, currentProfile] = await Promise.all([
@@ -137,6 +141,7 @@ export function AdminPageClient() {
       );
     } finally {
       setLoading(false);
+      setFetching(false);
     }
   }, []);
 

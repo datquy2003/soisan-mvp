@@ -35,6 +35,7 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { PaginationBar } from "@/components/PaginationBar";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
   createShop,
   ShopActionError,
@@ -112,6 +113,7 @@ export function DashboardPageClient({
   const [loading, setLoading] = useState(
     () => !initialIsGuest && cachedShops === null && cachedSessions === null
   );
+  useDataLoadingIndicator(loading);
   const [selectedShopFilter, setSelectedShopFilter] = useState<string>("ALL");
   const [shopPlatformFilter, setShopPlatformFilter] =
     useState<ShopPlatformFilter>("all");
@@ -868,12 +870,21 @@ export function DashboardPageClient({
               </span>
               <Wallet className="h-4 w-4 shrink-0 text-slate-500" />
             </div>
-            <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
-              {formatVnd(totalGmvAudited)}
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              Qua {filteredSessions.length} phiên đã lưu ({shops.length} gian hàng)
-            </div>
+            {loading ? (
+              <div className="mt-2 space-y-2 animate-pulse" aria-busy="true">
+                <div className="h-8 w-40 rounded-lg bg-slate-200/80" />
+                <div className="h-4 w-44 rounded bg-slate-200/60" />
+              </div>
+            ) : (
+              <>
+                <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
+                  {formatVnd(totalGmvAudited)}
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  Qua {filteredSessions.length} phiên đã lưu ({shops.length} gian hàng)
+                </div>
+              </>
+            )}
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -885,16 +896,25 @@ export function DashboardPageClient({
               </span>
               <TrendingUp className="h-4 w-4 text-emerald-600" />
             </div>
-            <div
-              className={`mt-2 text-2xl font-extrabold tabular-nums ${
-                totalProfitAudited >= 0 ? "text-emerald-600" : "text-rose-600"
-              }`}
-            >
-              {formatVnd(totalProfitAudited)}
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              Tổng hợp sau phí sàn, thuế, giá vốn &amp; Ads
-            </div>
+            {loading ? (
+              <div className="mt-2 space-y-2 animate-pulse" aria-busy="true">
+                <div className="h-8 w-36 rounded-lg bg-emerald-200/60" />
+                <div className="h-4 w-48 rounded bg-slate-200/60" />
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`mt-2 text-2xl font-extrabold tabular-nums ${
+                    totalProfitAudited >= 0 ? "text-emerald-600" : "text-rose-600"
+                  }`}
+                >
+                  {formatVnd(totalProfitAudited)}
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  Tổng hợp sau phí sàn, thuế, giá vốn &amp; Ads
+                </div>
+              </>
+            )}
           </div>
 
           <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs">
@@ -902,12 +922,21 @@ export function DashboardPageClient({
               <span>TỔNG THẤT THOÁT PHÁT HIỆN</span>
               <AlertOctagon className="h-4 w-4 text-rose-600" />
             </div>
-            <div className="mt-2 text-2xl font-extrabold text-rose-700 tabular-nums">
-              {formatVnd(totalLeakCaught)}
-            </div>
-            <div className="mt-1 text-xs text-rose-600">
-              Bấm vào từng phiên bên dưới để cập nhật tiến độ Ticket hoàn tiền
-            </div>
+            {loading ? (
+              <div className="mt-2 space-y-2 animate-pulse" aria-busy="true">
+                <div className="h-8 w-36 rounded-lg bg-rose-200/70" />
+                <div className="h-4 w-44 rounded bg-rose-200/50" />
+              </div>
+            ) : (
+              <>
+                <div className="mt-2 text-2xl font-extrabold text-rose-700 tabular-nums">
+                  {formatVnd(totalLeakCaught)}
+                </div>
+                <div className="mt-1 text-xs text-rose-600">
+                  Bấm vào từng phiên bên dưới để cập nhật tiến độ Ticket hoàn tiền
+                </div>
+              </>
+            )}
           </div>
 
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-xs">
@@ -915,14 +944,23 @@ export function DashboardPageClient({
               <span>ĐÃ ĐÒI LẠI TỪ SÀN (ROI)</span>
               <BadgeDollarSign className="h-4 w-4 text-emerald-600" />
             </div>
-            <div className="mt-2 text-2xl font-extrabold text-emerald-700 tabular-nums">
-              {formatVnd(recoveredScopeStats.amount)}
-            </div>
-            <div className="mt-1 text-xs text-emerald-700">
-              {recoveredScopeStats.count > 0
-                ? `${recoveredScopeStats.count} đơn sàn đã đền bù (khiếu nại thành công)`
-                : "Đánh dấu 'Đã được hoàn tiền' ở Tab 3 để ghi nhận tiền đòi về"}
-            </div>
+            {loading ? (
+              <div className="mt-2 space-y-2 animate-pulse" aria-busy="true">
+                <div className="h-8 w-32 rounded-lg bg-emerald-200/70" />
+                <div className="h-4 w-44 rounded bg-emerald-200/50" />
+              </div>
+            ) : (
+              <>
+                <div className="mt-2 text-2xl font-extrabold text-emerald-700 tabular-nums">
+                  {formatVnd(recoveredScopeStats.amount)}
+                </div>
+                <div className="mt-1 text-xs text-emerald-700">
+                  {recoveredScopeStats.count > 0
+                    ? `${recoveredScopeStats.count} đơn sàn đã đền bù (khiếu nại thành công)`
+                    : "Đánh dấu 'Đã được hoàn tiền' ở Tab 3 để ghi nhận tiền đòi về"}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -1168,8 +1206,16 @@ export function DashboardPageClient({
               </div>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700">
-              Đang dùng {shops.length} /{" "}
-              {maxShops === 999 ? "∞ gian hàng (Quyền Admin)" : `${maxShops} gian hàng`}
+              {loading ? (
+                <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-slate-200/80" />
+              ) : (
+                <>
+                  Đang dùng {shops.length} /{" "}
+                  {maxShops === 999
+                    ? "∞ gian hàng (Quyền Admin)"
+                    : `${maxShops} gian hàng`}
+                </>
+              )}
             </span>
           </div>
 
@@ -1263,7 +1309,16 @@ export function DashboardPageClient({
             </div>
           )}
 
-          {shops.length === 0 ? (
+          {loading && shops.length === 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 animate-pulse">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-[118px] rounded-xl border border-slate-200 bg-slate-100/70 p-4"
+                />
+              ))}
+            </div>
+          ) : shops.length === 0 ? (
             <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
               Chưa có gian hàng nào. Thêm gian hàng đầu tiên để đồng bộ bảng giá vốn SKU riêng biệt.
             </p>

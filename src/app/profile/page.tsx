@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { isNavInFlight } from "@/lib/ui/navigation-progress";
+import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import { IssueReportModal } from "@/components/IssueReportModal";
 import {
   fetchProfilePageData,
@@ -141,6 +142,7 @@ export default function ProfilePage() {
       }
   );
   const [loading, setLoading] = useState(() => !initialProfile);
+  useDataLoadingIndicator(loading);
 
   // Shop Info form state (0ms instant hydration from SWR cache!)
   const [fullName, setFullName] = useState(() => initialProfile?.fullName ?? "");

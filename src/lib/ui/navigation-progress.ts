@@ -1,6 +1,8 @@
 export const NAV_START_EVENT = "soisan-nav-start";
 export const NAV_CANCEL_EVENT = "soisan-nav-cancel";
 export const NAV_PENDING_STATE_EVENT = "soisan-nav-pending-state";
+export const DATA_LOAD_START_EVENT = "soisan-data-load-start";
+export const DATA_LOAD_END_EVENT = "soisan-data-load-end";
 
 export interface NavStartDetail {
   pathname: string;
@@ -73,6 +75,7 @@ const IGNORED_SCHEMES = ["mailto:", "tel:", "javascript:", "blob:", "data:"];
 
 let currentNavInFlight = false;
 let currentNavPendingPathname: string | null = null;
+let activeDataLoadCount = 0;
 
 export function setNavCoordinatorSnapshot(snapshot: {
   inFlight: boolean;
@@ -88,6 +91,46 @@ export function isNavInFlight(): boolean {
 
 export function getCurrentNavPendingPathname(): string | null {
   return currentNavPendingPathname;
+}
+
+export function getActiveDataLoadCount(): number {
+  return activeDataLoadCount;
+}
+
+export function resetActiveDataLoadCount(): void {
+  activeDataLoadCount = 0;
+}
+
+export function shouldCompleteTopBar(params: {
+  routeInFlight: boolean;
+  activeDataLoads: number;
+}): boolean {
+  return !params.routeInFlight && params.activeDataLoads <= 0;
+}
+
+export function shouldShowInitialLoadBar(params: {
+  navigationType: string | null | undefined;
+  referrerPathname: string | null | undefined;
+  activeDataLoads: number;
+}): boolean {
+  if (params.activeDataLoads > 0) return true;
+  if (params.navigationType === "reload") return true;
+  const ref = params.referrerPathname
+    ? normalizePathname(params.referrerPathname)
+    : null;
+  return ref === "/login" || ref === "/auth/google-callback";
+}
+
+export function dispatchDataLoadStart(): void {
+  activeDataLoadCount += 1;
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(DATA_LOAD_START_EVENT));
+}
+
+export function dispatchDataLoadEnd(): void {
+  activeDataLoadCount = Math.max(0, activeDataLoadCount - 1);
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(DATA_LOAD_END_EVENT));
 }
 
 /**
