@@ -1,8 +1,9 @@
 /**
- * Pure helpers for centering focused form controls on mobile/touch screens
- * inside the visible band between the sticky header and the virtual keyboard.
+ * Pure helpers for rescuing focused form controls on mobile/touch screens
+ * ONLY when actually obstructed by the sticky header or virtual keyboard.
  *
- * Kept framework-agnostic so every calculation is deterministic and unit-tested.
+ * Key UX principle: Never move an input that is already cleanly visible,
+ * and never fight Safari's native keyboard animation with repeated smooth scrolls.
  */
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -34,10 +35,8 @@ export interface FocusScrollCalcInput {
   safeTop: number;
   /** Bottom boundary inside visualViewport to stay clear of (e.g. keyboard accessory / Safari URL pill) */
   safeBottom: number;
-  /** Preferred vertical ratio inside [safeTop, safeBottom] (0.45 = slightly above dead-center) */
+  /** Preferred vertical ratio inside [safeTop, safeBottom] when rescuing an obstructed element */
   targetRatio?: number;
-  /** Minimum offset in px before scrolling to avoid micro-jitter */
-  deadbandPx?: number;
 }
 
 /**
@@ -63,12 +62,12 @@ export function isMobileFocusEntryElement(
 }
 
 /**
- * Computes the vertical scroll delta (px) needed to place a focused form control
- * comfortably inside the visible band between sticky header and mobile keyboard.
+ * Computes the vertical scroll delta (px) ONLY when a focused control is actually
+ * obstructed by the sticky header (above safeTop) or virtual keyboard/URL bar (below safeBottom).
  *
- * - Positive delta: scroll down (moves element up out from behind keyboard).
- * - Negative delta: scroll up (moves element down out from behind sticky header).
- * - 0: element is already within the comfortable deadband.
+ * - Returns 0 whenever the element is already fully visible inside [safeTop, safeBottom]
+ *   so tapping visible inputs never causes unwanted jumps or wobble.
+ * - When obstructed, returns the single clean delta to center it inside [safeTop, safeBottom].
  */
 export function computeFocusCenterScrollDelta(
   input: FocusScrollCalcInput
@@ -81,7 +80,6 @@ export function computeFocusCenterScrollDelta(
     safeTop,
     safeBottom,
     targetRatio = 0.45,
-    deadbandPx = 22,
   } = input;
 
   if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return 0;
@@ -96,55 +94,48 @@ export function computeFocusCenterScrollDelta(
   const visualTop = elementTop - viewportOffsetTop;
   const visualBottom = visualTop + elementHeight;
 
-  // For tall controls (e.g., multi-row textarea taller than half the safe band),
-  // align the top of the control cleanly below safeTop so the cursor start is visible.
+  // Tall controls (e.g., multi-row textarea taller than half the safe band):
+  // already good if its top (typing cursor area) sits comfortably inside [safeTop, safeBottom - 48].
   if (elementHeight > bandHeight * 0.55) {
-    const targetTop = clampedSafeTop + 12;
-    const delta = visualTop - targetTop;
-    return Math.abs(delta) <= deadbandPx ? 0 : Math.round(delta);
+    const topAlreadyVisible =
+      visualTop >= clampedSafeTop && visualTop <= clampedSafeBottom - 48;
+    if (topAlreadyVisible) return 0;
+    return Math.round(visualTop - (clampedSafeTop + 12));
   }
 
-  const visualCenterY = visualTop + elementHeight / 2;
-  const targetCenterY = clampedSafeTop + bandHeight * targetRatio;
-  const delta = visualCenterY - targetCenterY;
-
-  // Always move if partially clipped by header or keyboard/toolbar, even within deadband.
-  const isObstructed =
-    visualTop < clampedSafeTop || visualBottom > clampedSafeBottom;
-  if (!isObstructed && Math.abs(delta) <= deadbandPx) {
+  // If the entire control is already cleanly visible between header and keyboard: DO NOTHING!
+  if (visualTop >= clampedSafeTop && visualBottom <= clampedSafeBottom) {
     return 0;
   }
 
-  return Math.round(delta);
+  // Obstructed -> place cleanly near the center of the visible safe band in one jump.
+  const visualCenterY = visualTop + elementHeight / 2;
+  const targetCenterY = clampedSafeTop + bandHeight * targetRatio;
+  return Math.round(visualCenterY - targetCenterY);
 }
 
 /**
- * Computes temporary extra bottom padding (px) on <body> while a form control is
- * focused on mobile so inputs near the bottom of the page can scroll into center view.
+ * Computes the exact minimum extra bottom padding (px) needed on <body> ONLY if
+ * the natural document height cannot scroll far enough to reach targetScrollY.
  */
-export function computeKeyboardBottomInset(
-  layoutInnerHeight: number,
-  visualViewportHeight: number
-): number {
+export function computeNeededBodyBottomInset(params: {
+  targetScrollY: number;
+  naturalScrollHeight: number;
+  layoutInnerHeight: number;
+}): number {
+  const { targetScrollY, naturalScrollHeight, layoutInnerHeight } = params;
   if (
+    !Number.isFinite(targetScrollY) ||
+    !Number.isFinite(naturalScrollHeight) ||
     !Number.isFinite(layoutInnerHeight) ||
-    !Number.isFinite(visualViewportHeight) ||
-    layoutInnerHeight <= 0 ||
-    visualViewportHeight <= 0
+    layoutInnerHeight <= 0
   ) {
     return 0;
   }
-
-  const keyboardDelta = layoutInnerHeight - visualViewportHeight;
-  if (keyboardDelta > 120) {
-    // iOS Safari (visualViewport shrinks while layout viewport stays full height):
-    // give enough scroll runway to lift bottom-most cards cleanly to visual center.
-    return Math.min(600, Math.round(keyboardDelta + 180));
-  }
-
-  // Android Chrome / browsers that resize layout viewport together with keyboard,
-  // or before iOS keyboard finishes animating: ensure bottom-most card can reach center.
-  return Math.min(340, Math.max(160, Math.round(visualViewportHeight * 0.42)));
+  const naturalMaxScrollY = Math.max(0, naturalScrollHeight - layoutInnerHeight);
+  const deficit = targetScrollY - naturalMaxScrollY;
+  if (deficit <= 0) return 0;
+  return Math.min(600, Math.ceil(deficit + 32));
 }
 
 /**
@@ -157,7 +148,6 @@ export function focusVisibleInputWithoutJump(
 ): void {
   if (!el) return;
   if (typeof document === "undefined") return;
-  // Skip hidden responsive duplicates (e.g. hidden md:block vs md:hidden)
   if (el.offsetParent === null) return;
   if (document.activeElement === el) return;
   try {
