@@ -583,7 +583,7 @@ export default function SavedAuditDetailPage() {
                           <span
                             key={b.text}
                             title={b.title}
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${
                               b.tone === "rose"
                                 ? "bg-rose-100 text-rose-700"
                                 : "bg-amber-100 text-amber-800"
@@ -593,7 +593,7 @@ export default function SavedAuditDetailPage() {
                           </span>
                         ))}
                       {typeof tab.badge === "number" && tab.badge > 0 && (
-                        <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                        <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
                           {tab.badge}
                         </span>
                       )}
@@ -643,11 +643,29 @@ export default function SavedAuditDetailPage() {
                     profile?.role,
                     "canTrackTicketStatus"
                   )}
+                  canUseExtendedClaimWindow={canAccessPlanFeature(
+                    profile?.planTier,
+                    profile?.role,
+                    "canUseExtendedClaimWindow"
+                  )}
+                  canExportClaimExcel={canAccessPlanFeature(
+                    profile?.planTier,
+                    profile?.role,
+                    "canExportAccountantExcel"
+                  )}
                   onUpdateTicketStatus={(orderId, status) =>
                     void handleUpdateTicketStatus(orderId, status)
                   }
                   initialDeadlineFilter={initialDeadlineFilter}
-                  claimWindowDays={claimWindowDays}
+                  claimWindowDays={
+                    canAccessPlanFeature(
+                      profile?.planTier,
+                      profile?.role,
+                      "canUseExtendedClaimWindow"
+                    )
+                      ? claimWindowDays
+                      : DEFAULT_CLAIM_WINDOW_DAYS
+                  }
                   onChangeClaimWindowDays={setClaimWindowDays}
                   missingCogsSkuCount={result.summary.missingCogsSkuCount}
                   onJumpToSkus={() => setActiveTab("skus")}
@@ -718,7 +736,15 @@ export default function SavedAuditDetailPage() {
           order={selectedOrder}
           platform={session.platform}
           ticketStatus={ticketStatusByOrderId[selectedOrder.orderId] ?? "open"}
-          claimWindowDays={claimWindowDays}
+          claimWindowDays={
+            canAccessPlanFeature(
+              profile?.planTier,
+              profile?.role,
+              "canUseExtendedClaimWindow"
+            )
+              ? claimWindowDays
+              : DEFAULT_CLAIM_WINDOW_DAYS
+          }
           onClose={() => setSelectedOrder(null)}
         />
       )}

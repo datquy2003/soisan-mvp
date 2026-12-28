@@ -412,8 +412,11 @@ export function ReconciliationApp() {
         platformHint
       );
       if (parsed.rawRows.length === 0) {
+        const fileKindLabel = fileName.toLowerCase().endsWith(".csv")
+          ? "file CSV"
+          : "file Excel/CSV";
         setErrorMessage(
-          "Không tìm thấy dòng dữ liệu nào trong file Excel này. Vui lòng kiểm tra lại file xuất từ sàn."
+          `Không tìm thấy dòng dữ liệu nào trong ${fileKindLabel} này. Vui lòng kiểm tra lại file xuất từ sàn.`
         );
         return;
       }
@@ -441,8 +444,11 @@ export function ReconciliationApp() {
       setPendingUnvalidatedFile(!initialSummary.isValid);
       setShowMapper(!initialSummary.isValid);
     } catch (err) {
+      const fileKindLabel = fileName.toLowerCase().endsWith(".csv")
+        ? "file CSV"
+        : "file dữ liệu (Excel/CSV)";
       setErrorMessage(
-        `Không thể đọc file Excel: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
+        `Không thể đọc ${fileKindLabel}: ${err instanceof Error ? err.message : "Định dạng không hợp lệ"}`
       );
     }
   };
@@ -1590,7 +1596,7 @@ export function ReconciliationApp() {
                         <span
                           key={b.text}
                           title={b.title}
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                          className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${
                             b.tone === "rose"
                               ? "bg-rose-100 text-rose-700"
                               : "bg-amber-100 text-amber-800"
@@ -1601,7 +1607,7 @@ export function ReconciliationApp() {
                       ))}
                     {typeof tab.badge === "number" && tab.badge > 0 && (
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${
                           tab.badgeTone === "rose"
                             ? "bg-rose-100 text-rose-700"
                             : "bg-amber-100 text-amber-800"
@@ -1649,7 +1655,25 @@ export function ReconciliationApp() {
                 adjustmentOrders={result.adjustmentOrders}
                 unsettledResult={unsettledResult}
                 onSelectOrder={setSelectedOrder}
-                claimWindowDays={claimWindowDays}
+                canUseExtendedClaimWindow={canAccessPlanFeature(
+                  effectiveTierForUi,
+                  effectiveRoleForUi,
+                  "canUseExtendedClaimWindow"
+                )}
+                canExportClaimExcel={canAccessPlanFeature(
+                  effectiveTierForUi,
+                  effectiveRoleForUi,
+                  "canExportAccountantExcel"
+                )}
+                claimWindowDays={
+                  canAccessPlanFeature(
+                    effectiveTierForUi,
+                    effectiveRoleForUi,
+                    "canUseExtendedClaimWindow"
+                  )
+                    ? claimWindowDays
+                    : DEFAULT_CLAIM_WINDOW_DAYS
+                }
                 onChangeClaimWindowDays={setClaimWindowDays}
                 missingCogsSkuCount={result.summary.missingCogsSkuCount}
                 onJumpToSkus={() => setActiveTab("skus")}
@@ -1703,7 +1727,15 @@ export function ReconciliationApp() {
         <OrderDetailDrawer
           order={selectedOrder}
           platform={selectedPlatform}
-          claimWindowDays={claimWindowDays}
+          claimWindowDays={
+            canAccessPlanFeature(
+              effectiveTierForUi,
+              effectiveRoleForUi,
+              "canUseExtendedClaimWindow"
+            )
+              ? claimWindowDays
+              : DEFAULT_CLAIM_WINDOW_DAYS
+          }
           onClose={() => setSelectedOrder(null)}
         />
       )}

@@ -61,6 +61,8 @@ interface RedFlagsTabProps {
   onSelectOrder?: (order: ReconciledOrder) => void;
   ticketStatusByOrderId?: Record<string, TicketStatus>;
   canTrackTicketStatus?: boolean;
+  canUseExtendedClaimWindow?: boolean;
+  canExportClaimExcel?: boolean;
   onUpdateTicketStatus?: (orderId: string, status: TicketStatus) => void;
   initialDeadlineFilter?: boolean;
   claimWindowDays?: ClaimWindowDays;
@@ -96,6 +98,8 @@ export function RedFlagsTab({
   onSelectOrder,
   ticketStatusByOrderId,
   canTrackTicketStatus = true,
+  canUseExtendedClaimWindow = false,
+  canExportClaimExcel = false,
   onUpdateTicketStatus,
   initialDeadlineFilter = false,
   claimWindowDays: controlledClaimWindowDays,
@@ -108,8 +112,14 @@ export function RedFlagsTab({
   );
   const [internalClaimWindowDays, setInternalClaimWindowDays] =
     useState<ClaimWindowDays>(DEFAULT_CLAIM_WINDOW_DAYS);
-  const claimWindowDays = controlledClaimWindowDays ?? internalClaimWindowDays;
+  const rawClaimWindowDays = controlledClaimWindowDays ?? internalClaimWindowDays;
+  const claimWindowDays: ClaimWindowDays = canUseExtendedClaimWindow
+    ? rawClaimWindowDays
+    : DEFAULT_CLAIM_WINDOW_DAYS;
   const setClaimWindowDays = (next: ClaimWindowDays) => {
+    if (next > DEFAULT_CLAIM_WINDOW_DAYS && !canUseExtendedClaimWindow) {
+      return;
+    }
     setInternalClaimWindowDays(next);
     onChangeClaimWindowDays?.(next);
   };
@@ -119,6 +129,9 @@ export function RedFlagsTab({
   const [copiedIds, setCopiedIds] = useState(false);
   const [copiedDeadlineTicket, setCopiedDeadlineTicket] = useState(false);
   const [exportingClaim, setExportingClaim] = useState(false);
+  const [exportedClaimNotice, setExportedClaimNotice] = useState<string | null>(
+    null
+  );
   const [onlyOpenTickets, setOnlyOpenTickets] = useState(true);
   const [copiedOverdue, setCopiedOverdue] = useState(false);
 
@@ -355,7 +368,7 @@ export function RedFlagsTab({
                     {overdueOrders.length} đơn —{" "}
                     {formatVnd(unsettledResult?.overdueHeldAmount ?? 0)})
                   </h3>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
                     TÍNH NĂNG MIỄN PHÍ
                   </span>
                 </div>
@@ -507,20 +520,20 @@ export function RedFlagsTab({
                   <h3 className="text-sm font-extrabold text-slate-900 tabular-nums">
                     {deadlineSummary.activeDeadlineOrders.length > 0 ? (
                       <>
-                        Đua hạn khiếu nại (
-                        <span className="inline-block min-w-[2ch] text-center">
+                        Đua hạn khiếu nại •{" "}
+                        <span className="inline-block min-w-[2ch] text-right">
                           {claimWindowDays}
                         </span>{" "}
-                        ngày): Có {deadlineSummary.activeDeadlineOrders.length}{" "}
+                        ngày: Có {deadlineSummary.activeDeadlineOrders.length}{" "}
                         đơn cần gửi sớm
                       </>
                     ) : (
                       <>
-                        Hạn khiếu nại (
-                        <span className="inline-block min-w-[2ch] text-center">
+                        Hạn khiếu nại •{" "}
+                        <span className="inline-block min-w-[2ch] text-right">
                           {claimWindowDays}
                         </span>{" "}
-                        ngày): {deadlineSummary.expiredOrders.length} đơn cờ đỏ
+                        ngày: {deadlineSummary.expiredOrders.length} đơn cờ đỏ
                         đã quá mốc {claimWindowDays} ngày
                       </>
                     )}
@@ -546,9 +559,11 @@ export function RedFlagsTab({
                     </>
                   ) : (
                     <>
-                      Toàn bộ đơn có thể khiếu nại trong kỳ này đã qua mốc{" "}
-                      {claimWindowDays} ngày từ ngày quyết toán. Bạn vẫn có thể
-                      đổi mốc đối chiếu hoặc gửi Ticket kiểm tra với sàn.
+                      Toàn bộ đơn có thể khiếu nại trong kỳ này đã quá mốc{" "}
+                      {claimWindowDays} ngày từ ngày quyết toán.{" "}
+                      {canUseExtendedClaimWindow
+                        ? "Bạn vẫn có thể đổi mốc 14 ngày hoặc gửi Ticket kiểm tra với sàn."
+                        : "Nâng cấp gói Pro để mở rộng mốc 14 ngày hoặc vẫn gửi Ticket kiểm tra với sàn."}
                     </>
                   )}
                 </p>
@@ -556,27 +571,46 @@ export function RedFlagsTab({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {/* 7-day / 14-day window toggle (fixed equal widths prevent horizontal shift) */}
+              {/* 7-day / 14-day window toggle (fixed equal widths prevent horizontal shift; 14d requires Pro/Agency) */}
               <div
                 role="group"
                 aria-label="Chọn khung hạn khiếu nại"
                 className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5"
               >
-                {CLAIM_WINDOW_OPTIONS.map((days) => (
-                  <button
-                    key={days}
-                    type="button"
-                    aria-pressed={claimWindowDays === days}
-                    onClick={() => setClaimWindowDays(days)}
-                    className={`min-h-[34px] w-[72px] whitespace-nowrap rounded-lg px-2 py-1 text-center text-xs font-bold tabular-nums transition-colors ${
-                      claimWindowDays === days
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {days} ngày
-                  </button>
-                ))}
+                {CLAIM_WINDOW_OPTIONS.map((days) => {
+                  const isLockedWindow =
+                    days > DEFAULT_CLAIM_WINDOW_DAYS &&
+                    !canUseExtendedClaimWindow;
+                  if (isLockedWindow) {
+                    return (
+                      <Link
+                        key={days}
+                        href="/pricing"
+                        title="Nâng cấp gói Pro hoặc Agency để mở khóa mốc đua hạn 14 ngày"
+                        aria-label={`Mở khóa mốc ${days} ngày (dành cho gói Pro/Agency)`}
+                        className="inline-flex min-h-[36px] w-[78px] items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-center text-xs font-bold text-slate-500 tabular-nums transition-colors hover:bg-amber-50 hover:text-amber-800 lg:min-h-[34px]"
+                      >
+                        <Lock className="h-3 w-3 shrink-0 text-amber-500" />
+                        <span>{days} ngày</span>
+                      </Link>
+                    );
+                  }
+                  return (
+                    <button
+                      key={days}
+                      type="button"
+                      aria-pressed={claimWindowDays === days}
+                      onClick={() => setClaimWindowDays(days)}
+                      className={`min-h-[36px] w-[78px] whitespace-nowrap rounded-lg px-2 py-1 text-center text-xs font-bold tabular-nums transition-colors lg:min-h-[34px] ${
+                        claimWindowDays === days
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {days} ngày
+                    </button>
+                  );
+                })}
               </div>
 
               {deadlineSummary.activeDeadlineOrders.length > 0 && (
@@ -639,7 +673,7 @@ export function RedFlagsTab({
               <button
                 type="button"
                 onClick={() => setSelectedFilter("DEADLINE_SOON")}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition sm:min-h-0 ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition lg:min-h-0 ${
                   selectedFilter === "DEADLINE_SOON"
                     ? "border-rose-700 bg-rose-600 text-white"
                     : "border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
@@ -668,7 +702,7 @@ export function RedFlagsTab({
                   key={opt.code}
                   type="button"
                   onClick={() => setSelectedFilter(opt.code)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition lg:min-h-0 ${
                     active
                       ? "border-slate-900 bg-slate-900 text-white"
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -676,7 +710,7 @@ export function RedFlagsTab({
                 >
                   <span>{opt.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] ${
                       active
                         ? "bg-white/20 text-white"
                         : "bg-slate-100 text-slate-600"
@@ -692,7 +726,7 @@ export function RedFlagsTab({
               <button
                 type="button"
                 onClick={() => setSelectedFilter("ADJUSTMENTS")}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition lg:min-h-0 ${
                   selectedFilter === "ADJUSTMENTS"
                     ? "border-indigo-700 bg-indigo-700 text-white"
                     : "border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100"
@@ -700,7 +734,7 @@ export function RedFlagsTab({
               >
                 <span>Đền bù / Phạt ngoài đơn</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] ${
                     selectedFilter === "ADJUSTMENTS"
                       ? "bg-white/20 text-white"
                       : "bg-indigo-100 text-indigo-800"
@@ -1123,25 +1157,53 @@ export function RedFlagsTab({
                 )}
               </button>
 
-              <button
-                type="button"
-                disabled={claimOrders.length === 0 || exportingClaim}
-                onClick={() => {
-                  setExportingClaim(true);
-                  void exportBulkClaimExcel(
-                    claimOrders,
-                    platform,
-                    ticketStatusByOrderId,
-                    claimWindowDays
-                  ).finally(() => setExportingClaim(false));
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-                {exportingClaim
-                  ? "Đang xuất..."
-                  : "Tải Excel khiếu nại (.xlsx)"}
-              </button>
+              {canExportClaimExcel ? (
+                <button
+                  type="button"
+                  disabled={claimOrders.length === 0 || exportingClaim}
+                  onClick={() => {
+                    setExportingClaim(true);
+                    void exportBulkClaimExcel(
+                      claimOrders,
+                      platform,
+                      ticketStatusByOrderId,
+                      claimWindowDays
+                    )
+                      .then(({ fileName }) => {
+                        setExportedClaimNotice(fileName);
+                        window.setTimeout(
+                          () => setExportedClaimNotice(null),
+                          3000
+                        );
+                      })
+                      .finally(() => setExportingClaim(false));
+                  }}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-0"
+                >
+                  {exportedClaimNotice ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-600" />
+                      Đã tải Excel khiếu nại!
+                    </>
+                  ) : (
+                    <>
+                      <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                      {exportingClaim
+                        ? "Đang xuất..."
+                        : "Tải Excel khiếu nại (.xlsx)"}
+                    </>
+                  )}
+                </button>
+              ) : (
+                <Link
+                  href="/pricing"
+                  title="Nâng cấp gói Pro hoặc Agency để tải Excel gom khiếu nại hàng loạt"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 lg:min-h-0"
+                >
+                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  Tải Excel khiếu nại (Pro)
+                </Link>
+              )}
 
               <button
                 type="button"

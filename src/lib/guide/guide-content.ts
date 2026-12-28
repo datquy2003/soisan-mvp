@@ -275,8 +275,8 @@ export const REPORT_TABS_GUIDE: ReportTabGuideItem[] = [
     goal: "Gom nhanh toàn bộ đơn thất thoát để khiếu nại sàn thu hồi tiền.",
     highlights: [
       "Lọc tự động mọi đơn vi phạm 7 luật Cờ Đỏ + bảng riêng đơn giao xong bị giam tiền >15 ngày.",
-      "Đua hạn khiếu nại 7 ngày (tùy chọn 7 / 14 ngày từ ngày quyết toán): gắn nhãn đếm ngược 'Hạn chót hôm nay' / 'Còn X ngày', lọc nhanh đơn sắp hết hạn, tự tắt nhắc khi đổi trạng thái Ticket và cảnh báo ngay trên Bảng điều khiển.",
-      "Bộ 3 nút gom đơn hàng loạt: Copy toàn bộ mã đơn, Tải Excel khiếu nại (.xlsx kèm cột Hạn khiếu nại), và Copy mẫu Ticket (1 chạm) — có ô tích 'Chỉ gom đơn Chưa gửi Ticket' để tránh gửi trùng.",
+      "Đua hạn khiếu nại 7 ngày (mở khóa thêm mốc 14 ngày ở gói Pro/Agency): gắn nhãn đếm ngược 'Hạn chót hôm nay' / 'Còn X ngày', lọc nhanh đơn sắp hết hạn, tự tắt nhắc khi đổi trạng thái Ticket và cảnh báo ngay trên Bảng điều khiển.",
+      "Bộ công cụ gom đơn hàng loạt: Copy toàn bộ mã đơn & Copy mẫu Ticket (1 chạm) miễn phí, kèm nút Tải Excel khiếu nại (.xlsx có cột Hạn khiếu nại — gói Pro/Agency) và ô tích 'Chỉ gom đơn Chưa gửi Ticket' để tránh gửi trùng.",
       "Bấm vào bất kỳ mã đơn nào để mở Phiếu trượt bóc tách từng khoản thu/trừ (nhấn phím ESC để đóng) và cập nhật tiến độ Ticket (Chưa gửi / Đã gửi sàn / Đã được hoàn tiền).",
     ],
     quickTip:
@@ -485,7 +485,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: "faq-claim-window",
         groupId: "usage",
         q: "Đua hạn khiếu nại 7 ngày hoạt động thế nào và khiếu nại sàn có thời hạn bao lâu?",
-        a: "Trên Shopee và TikTok Shop, nhiều khoản lệch cước ship / phí hoàn hàng chỉ được tiếp nhận khiếu nại trong cửa sổ ngắn (thường 7 ngày kể từ ngày quyết toán, một số loại đến 14–30 ngày). SoiSàn tự động đếm ngược hạn khiếu nại 7 ngày (có thể chuyển nhanh sang 14 ngày ngay ở Tab 3), gắn nhãn 'Hạn chót hôm nay' / 'Còn X ngày' trên từng đơn, in sẵn cột Hạn khiếu nại trong file Excel khiếu nại, và hiện banner nhắc ngay trên Bảng điều khiển cho đến khi bạn đánh dấu 'Đã gửi sàn' hoặc 'Đã được hoàn tiền'.",
+        a: "Trên Shopee và TikTok Shop, nhiều khoản lệch cước ship / phí hoàn hàng chỉ được tiếp nhận khiếu nại trong cửa sổ ngắn (thường 7 ngày kể từ ngày quyết toán, một số loại đến 14–30 ngày). SoiSàn tự động đếm ngược hạn khiếu nại 7 ngày miễn phí (gói Pro/Agency mở thêm mốc 14 ngày & tải Excel gom khiếu nại hàng loạt), gắn nhãn 'Hạn chót hôm nay' / 'Còn X ngày' trên từng đơn, và hiện banner nhắc ngay trên Bảng điều khiển cho đến khi bạn đánh dấu 'Đã gửi sàn' hoặc 'Đã được hoàn tiền'.",
       },
     ],
   },

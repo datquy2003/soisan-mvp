@@ -278,4 +278,45 @@ describe("Column Mapper Helpers", () => {
     );
     expect(countTranslatedEnglishHeaders(shopeePreview.headers)).toBe(0);
   });
+
+  it("maps generic 'Phi van chuyen' safely to shippingDiff (never returnFee) and ignores buyer-paid shipping columns (QA3-03)", () => {
+    const csv = [
+      "Ma don hang,Ma SKU,Gia san pham,Phi van chuyen,Tong so tien da thanh toan",
+      "SP001,SKU-A,200000,-15000,170000",
+    ].join("\n");
+    const csvPreview = parseExcelWorkbook(
+      new TextEncoder().encode(csv),
+      "test_valid_10_orders.csv",
+      "shopee"
+    );
+    expect(csvPreview.suggestedMapping.shippingDiff).toBe("Phi van chuyen");
+    expect(csvPreview.suggestedMapping.returnFee).toBeNull();
+
+    // Buyer-paid shipping column must NEVER be misclassified as seller shipping loss or return fee
+    const wbBuyer = XLSX.utils.book_new();
+    const wsBuyer = XLSX.utils.aoa_to_sheet([
+      [
+        "Mã đơn hàng",
+        "Giá sản phẩm",
+        "Phí vận chuyển người mua trả",
+        "Phí vận chuyển hoàn hàng",
+        "Tổng số tiền đã thanh toán",
+      ],
+      ["SP002", 200000, 30000, -12000, 178000],
+    ]);
+    XLSX.utils.book_append_sheet(wbBuyer, wsBuyer, "Doanh thu");
+    const buyerBytes = XLSX.write(wbBuyer, {
+      type: "array",
+      bookType: "xlsx",
+    }) as ArrayBuffer;
+    const buyerPreview = parseExcelWorkbook(
+      new Uint8Array(buyerBytes),
+      "shopee_buyer_ship.xlsx",
+      "shopee"
+    );
+    expect(buyerPreview.suggestedMapping.shippingDiff).toBeNull();
+    expect(buyerPreview.suggestedMapping.returnFee).toBe(
+      "Phí vận chuyển hoàn hàng"
+    );
+  });
 });

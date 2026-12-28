@@ -6,7 +6,75 @@ import type {
 } from "@/lib/reconcile/types";
 import type { AuditSessionRecord, ShopRecord } from "@/lib/db/types";
 import { formatDecimalVi, formatPercentVi } from "@/lib/reconcile/formatters";
+import { triggerBlobDownload } from "@/lib/files/mobile-file-io";
 import { sanitizeExcelText } from "@/lib/security/excel-safety";
+
+const XLSX_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+export function sanitizeFileSegment(raw: string): string {
+  return raw
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function getPlatformFileSegment(platform: Platform): string {
+  return platform === "shopee" ? "Shopee" : "TikTokShop";
+}
+
+function triggerWorkbookDownload(wb: XLSX.WorkBook, fileName: string): string {
+  const bytes = XLSX.write(wb, {
+    bookType: "xlsx",
+    type: "array",
+  }) as ArrayBuffer;
+  const blob = new Blob([bytes], { type: XLSX_MIME });
+  triggerBlobDownload(blob, fileName);
+  return fileName;
+}
+
+export function buildSelectedOrdersExcelFileName(
+  platform: Platform,
+  orderCount: number,
+  brandName?: string,
+  dateTag: string = new Date().toISOString().slice(0, 10)
+): string {
+  const prefix = brandName?.trim()
+    ? sanitizeFileSegment(brandName) || "SoiSan"
+    : "SoiSan";
+  return `${prefix}_ChiTiet_${orderCount}Don_${getPlatformFileSegment(platform)}_${dateTag}.xlsx`;
+}
+
+export function buildAccountantExcelFileName(
+  platform: Platform,
+  baseName = "BaoCao_DoiSoat",
+  brandName?: string,
+  dateTag: string = new Date().toISOString().slice(0, 10)
+): string {
+  const prefix = brandName?.trim()
+    ? sanitizeFileSegment(brandName) || "SoiSan"
+    : "SoiSan";
+  const safeBase = sanitizeFileSegment(baseName) || "BaoCao_DoiSoat";
+  return `${prefix}_${safeBase}_${getPlatformFileSegment(platform)}_${dateTag}.xlsx`;
+}
+
+export function buildConsolidatedAgencyExcelFileName(
+  brandName?: string,
+  options?: ConsolidatedAgencyExportOptions,
+  dateTag: string = new Date().toISOString().slice(0, 10)
+): string {
+  const prefix = brandName?.trim()
+    ? sanitizeFileSegment(brandName) || "SoiSan_Agency"
+    : "SoiSan_Agency";
+  const scopeSegment = options?.reportScopeLabel?.trim()
+    ? `_${sanitizeFileSegment(options.reportScopeLabel).slice(0, 32)}`
+    : "_DaGianHang";
+  return `${prefix}_BaoCao_Gop${scopeSegment}_${dateTag}.xlsx`;
+}
 
 /**
  * Generates a clean 4-sheet Excel workbook ready for Vietnamese accountants & claim tickets.
@@ -176,7 +244,7 @@ export function downloadSelectedOrdersExcel(
   platform: Platform,
   selectedOrders: ReconciledOrder[],
   brandName?: string
-): void {
+): string {
   const wb = XLSX.utils.book_new();
   const rows = selectedOrders.map((o) => ({
     "[1] Mã đơn hàng": sanitizeExcelText(o.orderId),
@@ -216,36 +284,29 @@ export function downloadSelectedOrdersExcel(
   );
   XLSX.utils.book_append_sheet(wb, ws, "Don_Chon_Doi_Soat");
 
-  const dateTag = new Date().toISOString().slice(0, 10);
-  const prefix = brandName?.trim()
-    ? brandName
-        .trim()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]+/g, "_")
-    : "SoiSan";
-  XLSX.writeFile(
-    wb,
-    `${prefix}_ChiTiet_${selectedOrders.length}Don_${platform}_${dateTag}.xlsx`
+  const fileName = buildSelectedOrdersExcelFileName(
+    platform,
+    selectedOrders.length,
+    brandName
   );
+  return triggerWorkbookDownload(wb, fileName);
 }
 
 export function downloadAccountantExcel(
   result: ReconciliationResult,
   baseName = "BaoCao_DoiSoat",
   brandName?: string
-): void {
+): string {
   const wb = buildAccountantWorkbook(result, brandName);
   const dateTag =
     result.summary.periodEnd || new Date().toISOString().slice(0, 10);
-  const prefix = brandName?.trim()
-    ? brandName
-        .trim()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]+/g, "_")
-    : "SoiSan";
-  XLSX.writeFile(wb, `${prefix}_${baseName}_${result.summary.platform}_${dateTag}.xlsx`);
+  const fileName = buildAccountantExcelFileName(
+    result.summary.platform,
+    baseName,
+    brandName,
+    dateTag
+  );
+  return triggerWorkbookDownload(wb, fileName);
 }
 
 export const UNASSIGNED_SHOP_KEY = "__UNASSIGNED__";
@@ -307,17 +368,6 @@ export function filterAgencyExportSessions(
     }
     return true;
   });
-}
-
-function sanitizeFileSegment(raw: string): string {
-  return raw
-    .trim()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .replace(/[^a-zA-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
 }
 
 /**
@@ -494,19 +544,13 @@ export function downloadConsolidatedAgencyExcel(
   shops: ShopRecord[],
   brandName?: string,
   options?: ConsolidatedAgencyExportOptions
-): void {
+): string {
   const wb = buildConsolidatedAgencyWorkbook(
     sessions,
     shops,
     brandName,
     options
   );
-  const dateTag = new Date().toISOString().slice(0, 10);
-  const prefix = brandName?.trim()
-    ? sanitizeFileSegment(brandName) || "SoiSan_Agency"
-    : "SoiSan_Agency";
-  const scopeSegment = options?.reportScopeLabel?.trim()
-    ? `_${sanitizeFileSegment(options.reportScopeLabel).slice(0, 32)}`
-    : "_DaGianHang";
-  XLSX.writeFile(wb, `${prefix}_BaoCao_Gop${scopeSegment}_${dateTag}.xlsx`);
+  const fileName = buildConsolidatedAgencyExcelFileName(brandName, options);
+  return triggerWorkbookDownload(wb, fileName);
 }

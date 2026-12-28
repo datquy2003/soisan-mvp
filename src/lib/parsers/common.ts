@@ -126,6 +126,38 @@ export function parseDateString(value: unknown): string {
   return str.slice(0, 10);
 }
 
+/**
+ * Generic headers allowed ONLY as exact matches (never substring matches) so simple CSVs
+ * like "Phi van chuyen" map safely to `shippingDiff` without ever hijacking buyer-paid
+ * or estimated shipping columns ("Phi van chuyen nguoi mua tra", "Phi van chuyen uoc tinh").
+ */
+const EXACT_ONLY_FIELD_ALIASES: Partial<Record<CanonicalField, string[]>> = {
+  shippingDiff: ["phi van chuyen", "shipping fee"],
+};
+
+const RETURN_FEE_HINT_KEYWORDS = [
+  "hoan",
+  "tra hang",
+  "return",
+  "reverse",
+  "refund",
+];
+
+function isSafePartialFieldMatch(
+  field: CanonicalField,
+  normHeader: string,
+  alias: string
+): boolean {
+  if (!normHeader || !normHeader.includes(alias)) return false;
+  if (
+    field === "returnFee" &&
+    !RETURN_FEE_HINT_KEYWORDS.some((kw) => normHeader.includes(kw))
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function scoreHeadersForPlatform(
   headers: string[],
   platform: Platform
@@ -163,11 +195,16 @@ function scoreHeadersForPlatform(
 
   let score = 0;
   const usedHeaders = new Set<string>();
+  const fields = Object.keys(aliases) as CanonicalField[];
 
-  (Object.keys(aliases) as CanonicalField[]).forEach((field) => {
-    const fieldAliases = aliases[field];
-    // Exact normalized match first
-    for (const alias of fieldAliases) {
+  // Pass 1 (Global Exact Match): match exact normalized aliases across ALL fields first
+  // so no earlier field's partial match can steal an exact column belonging to a later field.
+  for (const field of fields) {
+    const exactCandidates = [
+      ...aliases[field],
+      ...(EXACT_ONLY_FIELD_ALIASES[field] ?? []),
+    ];
+    for (const alias of exactCandidates) {
       const exact = normalizedHeaders.find(
         (h) => !usedHeaders.has(h.raw) && h.norm === alias
       );
@@ -175,25 +212,30 @@ function scoreHeadersForPlatform(
         mapping[field] = exact.raw;
         usedHeaders.add(exact.raw);
         score += 3;
-        return;
+        break;
       }
     }
-    // Partial contains match second
-    for (const alias of fieldAliases) {
+  }
+
+  // Pass 2 (Safe Directional Partial Match): only match when the header contains the alias
+  // (never the reverse `alias.includes(h.norm)`, which previously caused generic "Phi van chuyen"
+  // to be misclassified under "phi van chuyen hoan hang" -> returnFee).
+  for (const field of fields) {
+    if (mapping[field]) continue;
+    for (const alias of aliases[field]) {
       const partial = normalizedHeaders.find(
         (h) =>
           !usedHeaders.has(h.raw) &&
-          h.norm.length > 0 &&
-          (h.norm.includes(alias) || alias.includes(h.norm))
+          isSafePartialFieldMatch(field, h.norm, alias)
       );
       if (partial) {
         mapping[field] = partial.raw;
         usedHeaders.add(partial.raw);
         score += 1;
-        return;
+        break;
       }
     }
-  });
+  }
 
   return { score, mapping };
 }

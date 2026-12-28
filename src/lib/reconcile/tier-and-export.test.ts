@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { PLANS } from "@/lib/payments/vietqr";
+import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 import {
+  buildAccountantExcelFileName,
   buildAccountantWorkbook,
+  buildConsolidatedAgencyExcelFileName,
   buildConsolidatedAgencyWorkbook,
+  buildSelectedOrdersExcelFileName,
   countDistinctAssignedShops,
   extractAvailableExportMonths,
   filterAgencyExportSessions,
@@ -336,5 +339,55 @@ describe("Tier Quotas & Agency Export Features", () => {
       (r) => r[0] === "Số gian hàng trong báo cáo"
     );
     expect(unassignedShopCountRow?.[1]).toBe(0);
+  });
+
+  it("restricts 14-day claim window and claim Excel strictly to Pro/Agency/Superadmin (QA3-01)", () => {
+    expect(canAccessPlanFeature(null, null, "canUseExtendedClaimWindow")).toBe(
+      false
+    );
+    expect(canAccessPlanFeature("free", "user", "canUseExtendedClaimWindow")).toBe(
+      false
+    );
+    expect(canAccessPlanFeature("pro", "user", "canUseExtendedClaimWindow")).toBe(
+      true
+    );
+    expect(
+      canAccessPlanFeature("agency", "user", "canUseExtendedClaimWindow")
+    ).toBe(true);
+    expect(
+      canAccessPlanFeature("free", "superadmin", "canUseExtendedClaimWindow")
+    ).toBe(true);
+  });
+
+  it("generates clean white-label Excel filenames preserving Vietnamese Đ/đ and exact platform segment (QA3-02)", () => {
+    expect(
+      buildAccountantExcelFileName(
+        "shopee",
+        "BaoCao_DoiSoat",
+        "công ty cà phê",
+        "2026-12-27"
+      )
+    ).toBe("cong_ty_ca_phe_BaoCao_DoiSoat_Shopee_2026-12-27.xlsx");
+
+    expect(
+      buildAccountantExcelFileName(
+        "tiktok",
+        "BaoCao_DoiSoat",
+        "Công ty Đại Phát!",
+        "2026-12-27"
+      )
+    ).toBe("Cong_ty_Dai_Phat_BaoCao_DoiSoat_TikTokShop_2026-12-27.xlsx");
+
+    expect(
+      buildSelectedOrdersExcelFileName("shopee", 5, "Đại lý Đạt Quý", "2026-12-28")
+    ).toBe("Dai_ly_Dat_Quy_ChiTiet_5Don_Shopee_2026-12-28.xlsx");
+
+    expect(
+      buildConsolidatedAgencyExcelFileName(
+        "Công ty Đại Phát",
+        { reportScopeLabel: "Khách Đặng" },
+        "2026-12-28"
+      )
+    ).toBe("Cong_ty_Dai_Phat_BaoCao_Gop_Khach_Dang_2026-12-28.xlsx");
   });
 });

@@ -33,6 +33,7 @@ export interface PlanDefinition {
   maxBatchFiles: number;
   canSaveShopSkuCogs: boolean;
   canTrackTicketStatus: boolean;
+  canUseExtendedClaimWindow: boolean;
   canExportAccountantExcel: boolean;
   canConsolidatedExport: boolean;
   canWhiteLabelExport: boolean;
@@ -54,6 +55,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     maxBatchFiles: 1,
     canSaveShopSkuCogs: false,
     canTrackTicketStatus: false,
+    canUseExtendedClaimWindow: false,
     canExportAccountantExcel: false,
     canConsolidatedExport: false,
     canWhiteLabelExport: false,
@@ -79,6 +81,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     maxBatchFiles: 5,
     canSaveShopSkuCogs: true,
     canTrackTicketStatus: true,
+    canUseExtendedClaimWindow: true,
     canExportAccountantExcel: true,
     canConsolidatedExport: false,
     canWhiteLabelExport: false,
@@ -108,6 +111,7 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     maxBatchFiles: 15,
     canSaveShopSkuCogs: true,
     canTrackTicketStatus: true,
+    canUseExtendedClaimWindow: true,
     canExportAccountantExcel: true,
     canConsolidatedExport: true,
     canWhiteLabelExport: true,
@@ -756,6 +760,7 @@ export function canAccessPlanFeature(
   feature:
     | "canSaveShopSkuCogs"
     | "canTrackTicketStatus"
+    | "canUseExtendedClaimWindow"
     | "canExportAccountantExcel"
     | "canConsolidatedExport"
     | "canWhiteLabelExport"
