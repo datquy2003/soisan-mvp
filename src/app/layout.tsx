@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import React, { Suspense } from "react";
 import { cookies, headers } from "next/headers";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
+import { MobileFocusCenterGuard } from "@/components/MobileFocusCenterGuard";
 import { InitialHeaderProvider } from "@/components/InitialHeaderProvider";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -96,6 +97,7 @@ export default async function RootLayout({
         </Suspense>
         <InitialHeaderProvider initialHeader={initialHeader}>
           <SessionLifecycleGuard />
+          <MobileFocusCenterGuard />
           <div className="flex-1">{children}</div>
           <SiteFooter />
         </InitialHeaderProvider>

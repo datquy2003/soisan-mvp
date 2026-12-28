@@ -45,11 +45,15 @@
   select {
     font-size: max(16px, 1rem);
     line-height: 1.375;
+    scroll-margin-top: 132px;
+    scroll-margin-bottom: 120px;
   }
 
   textarea {
     font-size: max(16px, 1rem);
     line-height: 1.45;
+    scroll-margin-top: 132px;
+    scroll-margin-bottom: 120px;
   }
 
   /* Keep long Vietnamese placeholders readable on narrow 360px screens;

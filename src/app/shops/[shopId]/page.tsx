@@ -24,6 +24,7 @@ import {
 import { AppHeader } from "@/components/AppHeader";
 import { PaginationBar } from "@/components/PaginationBar";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
+import { focusVisibleInputWithoutJump } from "@/lib/ui/mobile-focus-center";
 import {
   deleteAuditSession,
   deleteShopSkuCost,
@@ -375,10 +376,10 @@ export default function ShopDetailPage() {
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <input
+                      ref={focusVisibleInputWithoutJump}
                       type="text"
                       value={editShopName}
                       maxLength={MAX_SHOP_NAME_LENGTH}
-                      autoFocus
                       disabled={savingShopEdit}
                       onChange={(e) => setEditShopName(e.target.value)}
                       onKeyDown={(e) => {

@@ -36,6 +36,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import { PaginationBar } from "@/components/PaginationBar";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
+import { focusVisibleInputWithoutJump } from "@/lib/ui/mobile-focus-center";
 import {
   createShop,
   ShopActionError,
@@ -1478,10 +1479,10 @@ export function DashboardPageClient({
                           </div>
 
                           <input
+                            ref={focusVisibleInputWithoutJump}
                             type="text"
                             value={editShopName}
                             maxLength={MAX_SHOP_NAME_LENGTH}
-                            autoFocus
                             disabled={savingShopEdit}
                             onChange={(e) => setEditShopName(e.target.value)}
                             onKeyDown={(e) => {
@@ -2057,8 +2058,8 @@ export function DashboardPageClient({
                             {isRenaming ? (
                               <div className="flex items-center gap-1.5">
                                 <input
+                                  ref={focusVisibleInputWithoutJump}
                                   type="text"
-                                  autoFocus
                                   aria-label="Tên phiên đối soát mới"
                                   value={editSessionName}
                                   maxLength={120}
@@ -2257,8 +2258,8 @@ export function DashboardPageClient({
                             {isRenaming ? (
                               <div className="flex items-center gap-1.5">
                                 <input
+                                  ref={focusVisibleInputWithoutJump}
                                   type="text"
-                                  autoFocus
                                   value={editSessionName}
                                   maxLength={120}
                                   onChange={(e) => setEditSessionName(e.target.value)}
