@@ -140,6 +140,7 @@ export interface ProfilePageSnapshot {
     providers: string[];
     hasPassword: boolean;
   };
+  reportsCount: number;
 }
 
 let profileCache: CacheEntry<UserProfile | null> | null = null;
@@ -336,6 +337,7 @@ export async function fetchProfilePageData(opts?: {
       ok?: boolean;
       profile?: UserProfile;
       authMeta?: ProfilePageSnapshot["authMeta"];
+      reportsCount?: number;
     };
     if (!res.ok || !data.ok || !data.profile) return null;
     const snap: ProfilePageSnapshot = {
@@ -345,6 +347,8 @@ export async function fetchProfilePageData(opts?: {
         providers: ["email"],
         hasPassword: true,
       },
+      reportsCount:
+        typeof data.reportsCount === "number" ? data.reportsCount : 0,
     };
     profileDetailsCache = { value: snap, fetchedAt: Date.now() };
     profileCache = { value: data.profile, fetchedAt: Date.now() };

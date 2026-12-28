@@ -82,14 +82,40 @@ export function UploadPanel({
     };
   }, []);
 
+  const [downloadedSample, setDownloadedSample] = useState<Platform | null>(
+    null
+  );
+  const sampleDownloadTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sampleDownloadTimerRef.current !== null) {
+        window.clearTimeout(sampleDownloadTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashSampleDownloaded = (platform: Platform) => {
+    if (sampleDownloadTimerRef.current !== null) {
+      window.clearTimeout(sampleDownloadTimerRef.current);
+    }
+    setDownloadedSample(platform);
+    sampleDownloadTimerRef.current = window.setTimeout(() => {
+      setDownloadedSample(null);
+      sampleDownloadTimerRef.current = null;
+    }, 2600);
+  };
+
   const handleDownloadSampleFile = (platform: Platform) => {
     if (generatorModRef.current) {
       generatorModRef.current.downloadSampleExcel(platform);
+      flashSampleDownloaded(platform);
       return;
     }
     void import("@/lib/samples/generator").then((m) => {
       generatorModRef.current = m;
       m.downloadSampleExcel(platform);
+      flashSampleDownloaded(platform);
     });
   };
 
@@ -554,14 +580,14 @@ export function UploadPanel({
               <button
                 type="button"
                 onClick={() => onLoadSample("shopee")}
-                className="inline-flex min-h-[40px] w-full items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:w-auto sm:px-3 sm:py-1 sm:text-xs"
+                className="inline-flex min-h-[40px] w-full items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white lg:min-h-0 sm:w-auto sm:px-3 sm:py-1.5 sm:text-xs"
               >
                 Demo Shopee
               </button>
               <button
                 type="button"
                 onClick={() => onLoadSample("tiktok")}
-                className="inline-flex min-h-[40px] w-full items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white sm:min-h-0 sm:w-auto sm:px-3 sm:py-1 sm:text-xs"
+                className="inline-flex min-h-[40px] w-full items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-bold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white lg:min-h-0 sm:w-auto sm:px-3 sm:py-1.5 sm:text-xs"
               >
                 Demo TikTok Shop
               </button>
@@ -576,21 +602,39 @@ export function UploadPanel({
               <button
                 type="button"
                 onClick={() => handleDownloadSampleFile("shopee")}
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-orange-200 bg-orange-50 px-2 py-2 text-[11px] font-semibold text-orange-700 transition hover:border-orange-300 hover:bg-orange-100 sm:min-h-0 sm:w-auto sm:px-2.5 sm:py-1 sm:text-xs"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-orange-200 bg-orange-50 px-2 py-2 text-[11px] font-semibold text-orange-700 transition hover:border-orange-300 hover:bg-orange-100 lg:min-h-0 sm:w-auto sm:px-2.5 sm:py-1.5 sm:text-xs"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />
-                <span>Tải mẫu Shopee</span>
+                {downloadedSample === "shopee" ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>Đã tải mẫu Shopee!</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span>Tải mẫu Shopee</span>
+                  </>
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => handleDownloadSampleFile("tiktok")}
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 sm:min-h-0 sm:w-auto sm:px-2.5 sm:py-1 sm:text-xs"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 lg:min-h-0 sm:w-auto sm:px-2.5 sm:py-1.5 sm:text-xs"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Tải mẫu TikTok
-                  <span className="hidden min-[410px]:inline"> Shop</span>
-                </span>
+                {downloadedSample === "tiktok" ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>Đã tải mẫu TikTok!</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Tải mẫu TikTok
+                      <span className="hidden min-[410px]:inline"> Shop</span>
+                    </span>
+                  </>
+                )}
               </button>
             </div>
           </div>

@@ -349,6 +349,7 @@ export function AccountantLedgerTab({
   );
   const [copiedTicket, setCopiedTicket] = useState(false);
   const [exportingSelected, setExportingSelected] = useState(false);
+  const [exportedSelectedDone, setExportedSelectedDone] = useState(false);
 
   const platformExpectedFormula =
     platform === "shopee"
@@ -718,6 +719,8 @@ export function AccountantLedgerTab({
     try {
       const mod = await import("@/lib/export/accountant-xlsx");
       mod.downloadSelectedOrdersExcel(platform, selectedOrders, whiteLabelBrand);
+      setExportedSelectedDone(true);
+      window.setTimeout(() => setExportedSelectedDone(false), 2600);
     } finally {
       setExportingSelected(false);
     }
@@ -1057,10 +1060,19 @@ export function AccountantLedgerTab({
                 onClick={() => void handleExportSelectedExcel()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                {exportingSelected
-                  ? "Đang xuất..."
-                  : `Xuất Excel (${selectedIds.size} đơn)`}
+                {exportedSelectedDone ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Đã tải Excel ({selectedIds.size} đơn)!
+                  </>
+                ) : (
+                  <>
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    {exportingSelected
+                      ? "Đang xuất..."
+                      : `Xuất Excel (${selectedIds.size} đơn)`}
+                  </>
+                )}
               </button>
             ) : (
               <Link

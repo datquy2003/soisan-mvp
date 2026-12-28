@@ -3,6 +3,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Check,
   Download,
   FileSpreadsheet,
   Search,
@@ -39,6 +40,8 @@ export function TaxExportTab({
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [exportedFileName, setExportedFileName] = useState<string | null>(null);
   const { summary, orders } = result;
 
   useEffect(() => {
@@ -92,20 +95,49 @@ export function TaxExportTab({
               <>
                 <button
                   type="button"
-                  onClick={() =>
-                    void import("@/lib/export/accountant-xlsx").then((m) =>
-                      m.downloadAccountantExcel(
-                        result,
-                        "BaoCao_DoiSoat",
-                        whiteLabelBrand
-                      )
-                    )
-                  }
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
+                  disabled={exporting}
+                  onClick={() => {
+                    setExporting(true);
+                    void import("@/lib/export/accountant-xlsx")
+                      .then((m) => {
+                        const fileName = m.downloadAccountantExcel(
+                          result,
+                          "BaoCao_DoiSoat",
+                          whiteLabelBrand
+                        );
+                        setExportedFileName(fileName);
+                        window.setTimeout(
+                          () => setExportedFileName(null),
+                          3500
+                        );
+                      })
+                      .finally(() => setExporting(false));
+                  }}
+                  className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
                 >
-                  <Download className="h-4 w-4" />
-                  Tải Báo cáo Excel 4 Sheet (.xlsx)
+                  {exportedFileName ? (
+                    <>
+                      <Check className="h-4 w-4" />
+                      Đã tải Báo cáo Excel 4 Sheet!
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      {exporting
+                        ? "Đang tạo file Excel..."
+                        : "Tải Báo cáo Excel 4 Sheet (.xlsx)"}
+                    </>
+                  )}
                 </button>
+                {exportedFileName && (
+                  <span
+                    role="status"
+                    className="max-w-xs truncate text-[11px] font-bold text-emerald-700"
+                    title={exportedFileName}
+                  >
+                    Đã tải xuống: {exportedFileName}
+                  </span>
+                )}
                 {whiteLabelBrand?.trim() ? (
                   <span className="text-[11px] font-semibold text-purple-700">
                     White-label Agency: in tên &ldquo;{whiteLabelBrand.trim()}&rdquo;

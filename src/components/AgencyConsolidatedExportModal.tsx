@@ -28,6 +28,7 @@ interface AgencyConsolidatedExportModalProps {
   shops: ShopRecord[];
   brandName?: string;
   initialShopFilter?: string;
+  onExportSuccess?: (fileName: string, sessionCount: number) => void;
 }
 
 function formatMonthLabel(monthKey: string): string {
@@ -43,6 +44,7 @@ export function AgencyConsolidatedExportModal({
   shops,
   brandName,
   initialShopFilter = "ALL",
+  onExportSuccess,
 }: AgencyConsolidatedExportModalProps) {
   const hasUnassigned = useMemo(
     () => sessions.some((s) => !s.shopId),
@@ -201,7 +203,7 @@ export function AgencyConsolidatedExportModal({
         finalSessions.map((s) => s.shopId).filter(Boolean)
       );
       const scopedShops = shops.filter((s) => includedShopIds.has(s.id));
-      mod.downloadConsolidatedAgencyExcel(
+      const fileName = mod.downloadConsolidatedAgencyExcel(
         finalSessions,
         scopedShops,
         brandName,
@@ -209,6 +211,7 @@ export function AgencyConsolidatedExportModal({
           reportScopeLabel: reportScopeLabel.trim() || undefined,
         }
       );
+      onExportSuccess?.(fileName, finalSessions.length);
       onClose();
     } finally {
       setExporting(false);

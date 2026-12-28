@@ -774,7 +774,7 @@ export function AdminPageClient() {
                                   href={safeTiktok}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-0.5 rounded-md border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white"
+                                  className="soisan-tiktok-badge inline-flex items-center gap-0.5 rounded-md border px-2 py-0.5 text-[11px] font-bold"
                                 >
                                   TikTok
                                   <ExternalLink className="h-2.5 w-2.5" />
@@ -974,7 +974,7 @@ export function AdminPageClient() {
                                           href={safeTiktok}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-0.5 rounded-md border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
+                                          className="soisan-tiktok-badge inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-bold"
                                         >
                                           TikTok Shop
                                           <ExternalLink className="h-2.5 w-2.5" />

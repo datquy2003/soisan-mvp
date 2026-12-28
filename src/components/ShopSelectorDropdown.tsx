@@ -26,8 +26,8 @@ function PlatformPillBadge({ platform }: { platform: Platform }) {
     );
   }
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-      <span className="h-1.5 w-1.5 rounded-full bg-white" />
+    <span className="soisan-tiktok-badge inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-extrabold">
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
       TikTok
     </span>
   );

@@ -5,6 +5,7 @@ import {
   BANNED_GATE_COOKIE,
   compactHttpsAvatarForHeader,
   GOOGLE_OIDC_GATE_COOKIE,
+  hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   isAuthBannedError,
   LINK_EXPIRED_GATE_COOKIE,
@@ -126,6 +127,16 @@ describe("auth-gates HMAC tokens", () => {
       compactHttpsAvatarForHeader(`https://example.com/${"a".repeat(310)}`)
     ).toBeNull();
     expect(compactHttpsAvatarForHeader(null)).toBeNull();
+
+    // QA3-15: detect custom base64/oversized avatars so SSR renders skeleton instead of initials flash
+    expect(
+      hasDeferredHeaderAvatar("data:image/webp;base64,UklGRh4AAABXRUJQ")
+    ).toBe(true);
+    expect(
+      hasDeferredHeaderAvatar("https://lh3.googleusercontent.com/a/abc=s96-c")
+    ).toBe(false);
+    expect(hasDeferredHeaderAvatar(null)).toBe(false);
+    expect(hasDeferredHeaderAvatar("")).toBe(false);
   });
 });
 

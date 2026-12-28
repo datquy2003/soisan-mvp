@@ -669,11 +669,12 @@ export function CashflowTab({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={trendChartData}
-                margin={{ top: 8, right: 20, left: 8, bottom: 4 }}
+                margin={{ top: 12, right: 20, left: 8, bottom: 10 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
                 <XAxis
                   dataKey="shortDate"
+                  dy={4}
                   tick={{ fontSize: 11, fill: chartTickFill }}
                 />
                 <YAxis
@@ -689,10 +690,10 @@ export function CashflowTab({
                   strokeDasharray="4 4"
                   label={{
                     value: "Hòa vốn (0₫)",
-                    position: "insideTopLeft",
+                    position: "insideBottomRight",
                     fill: isDark ? "#f87171" : "#dc2626",
                     fontSize: 10,
-                    dy: -2,
+                    dy: -6,
                   }}
                 />
                 <Tooltip

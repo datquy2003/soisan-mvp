@@ -169,10 +169,18 @@ export default function ProfilePage() {
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
-  // My Support Reports state (hydrated instantly from shared SWR cache)
+  // My Support Reports state (hydrated instantly from shared SWR cache + API reportsCount)
+  const initialCachedReports = peekCachedMyReports();
   const [reports, setReports] = useState<SupportReportRecord[]>(
-    () => peekCachedMyReports() ?? []
+    () => initialCachedReports ?? []
   );
+  const [reportsCount, setReportsCount] = useState<number | null>(() => {
+    if (initialCachedReports !== null) return initialCachedReports.length;
+    if (typeof cachedDetails?.reportsCount === "number") {
+      return cachedDetails.reportsCount;
+    }
+    return null;
+  });
   const [reportsLoading, setReportsLoading] = useState(false);
   const [reportsMigrationPending, setReportsMigrationPending] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -206,6 +214,7 @@ export default function ProfilePage() {
       if (data.ok) {
         const list = data.reports ?? [];
         setReports(list);
+        setReportsCount(list.length);
         setCachedMyReports(list);
         setReportsMigrationPending(Boolean(data.migrationPending));
         const uid = peekCachedProfile()?.id ?? profile?.id;
@@ -260,6 +269,9 @@ export default function ProfilePage() {
           hydrateFormFromProfile(snap.profile);
           setCachedProfile(snap.profile);
           setAuthMeta(snap.authMeta);
+          setReportsCount((prev) =>
+            peekCachedMyReports() !== null ? prev : snap.reportsCount
+          );
         }
       } finally {
         if (active) setLoading(false);
@@ -532,7 +544,9 @@ export default function ProfilePage() {
             }`}
           >
             <LifeBuoy className="h-4 w-4 shrink-0" />
-            Báo cáo sự cố ({reports.length})
+            {reportsCount !== null
+              ? `Báo cáo sự cố (${reportsCount})`
+              : "Báo cáo sự cố"}
           </button>
         </div>
 
@@ -1126,6 +1140,7 @@ export default function ProfilePage() {
         initialReports={reports}
         onReportSubmitted={(updatedList) => {
           setReports(updatedList);
+          setReportsCount(updatedList.length);
           setCachedMyReports(updatedList);
         }}
       />

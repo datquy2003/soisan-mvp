@@ -284,7 +284,9 @@ export function ColumnMapperModal({
                   id="column-mapper-title"
                   className="text-sm font-extrabold text-slate-900 sm:text-base"
                 >
-                  Chọn cột dữ liệu trong file Excel
+                  {preview.fileName.toLowerCase().endsWith(".csv")
+                    ? "Chọn cột dữ liệu trong file CSV"
+                    : "Chọn cột dữ liệu trong file Excel/CSV"}
                 </h2>
                 {!summary.hasRequiredFields ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
@@ -440,7 +442,7 @@ export function ColumnMapperModal({
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-950">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
               <span className="leading-relaxed">
-                File Excel gốc từ sàn đang dùng tiêu đề cột tiếng Anh ({translatedEnglishHeaderCount} cột). SoiSàn đã chú thích sẵn <strong>tiếng Việt ở đầu mỗi lựa chọn</strong> — tên cột gốc trong file nằm trong ngoặc để bạn dễ đối chiếu.
+                File dữ liệu gốc từ sàn đang dùng tiêu đề cột tiếng Anh ({translatedEnglishHeaderCount} cột). SoiSàn đã chú thích sẵn <strong>tiếng Việt ở đầu mỗi lựa chọn</strong> — tên cột gốc trong file nằm trong ngoặc để bạn dễ đối chiếu.
               </span>
             </div>
           )}

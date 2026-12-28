@@ -661,24 +661,27 @@ export function PricingPageClient({
                           / {selectedMonths} tháng
                         </span>
                       </div>
-                      <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
-                        {quote.effectiveMonthlyVnd < plan.priceVnd ? (
-                          <>
-                            Tương đương{" "}
-                            <strong className="text-slate-800">
-                              {formatVnd(quote.effectiveMonthlyVnd)}/tháng
-                            </strong>{" "}
-                            (Giá gốc {formatVnd(plan.priceVnd)}/tháng)
-                          </>
-                        ) : (
-                          <>
-                            Giá tiêu chuẩn:{" "}
-                            <strong className="text-slate-800">
-                              {formatVnd(plan.priceVnd)}/tháng
-                            </strong>
-                          </>
-                        )}
-                      </div>
+                      {(quote.effectiveMonthlyVnd < plan.priceVnd ||
+                        selectedMonths > 1) && (
+                        <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                          {quote.effectiveMonthlyVnd < plan.priceVnd ? (
+                            <>
+                              Tương đương{" "}
+                              <strong className="text-slate-800">
+                                {formatVnd(quote.effectiveMonthlyVnd)}/tháng
+                              </strong>{" "}
+                              (Giá gốc {formatVnd(plan.priceVnd)}/tháng)
+                            </>
+                          ) : (
+                            <>
+                              Giá tiêu chuẩn:{" "}
+                              <strong className="text-slate-800">
+                                {formatVnd(plan.priceVnd)}/tháng
+                              </strong>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <ul className="mb-8 flex-1 space-y-2.5 text-xs leading-relaxed text-slate-700">
@@ -734,7 +737,11 @@ export function PricingPageClient({
                           : "bg-indigo-600 text-white hover:bg-indigo-700"
                       }`}
                     >
-                      <QrCode className="h-4 w-4" />
+                      {isIncludedInHigherPlan ? (
+                        <CheckCircle2 className="h-4 w-4" />
+                      ) : (
+                        <QrCode className="h-4 w-4" />
+                      )}
                       {isIncludedInHigherPlan
                         ? "Đã bao gồm trong gói Agency"
                         : isBusy
@@ -743,7 +750,9 @@ export function PricingPageClient({
                             ? `Gia hạn thêm ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`
                             : quote.proratedCreditVnd > 0
                               ? `Nâng cấp bù trừ ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`
-                              : `Đăng ký ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`}
+                              : currentTier === "pro" && code === "agency"
+                                ? `Nâng cấp gói Agency ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`
+                                : `Đăng ký ${selectedMonths} tháng (${formatVnd(quote.finalTotalVnd)})`}
                     </button>
                   </div>
                 );

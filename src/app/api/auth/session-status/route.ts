@@ -9,6 +9,7 @@ import {
   buildGateCookieOptions,
   compactHttpsAvatarForHeader,
   getAuthGateSecret,
+  hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
@@ -176,6 +177,7 @@ export async function GET(request: NextRequest) {
     t: evalPlan.effectiveTier,
     r: role,
     a: compactHttpsAvatarForHeader(effectiveAvatar),
+    ha: hasDeferredHeaderAvatar(effectiveAvatar),
   };
 
   const res = NextResponse.json({

@@ -197,14 +197,23 @@ export function SkuTab({
     };
   }, []);
 
+  const [downloadedSkuSample, setDownloadedSkuSample] = useState(false);
+
+  const flashSkuSampleDownloaded = () => {
+    setDownloadedSkuSample(true);
+    window.setTimeout(() => setDownloadedSkuSample(false), 2600);
+  };
+
   const handleDownloadSkuSample = () => {
     if (generatorModRef.current) {
       generatorModRef.current.downloadSampleSkuCogsExcel();
+      flashSkuSampleDownloaded();
       return;
     }
     void import("@/lib/samples/generator").then((m) => {
       generatorModRef.current = m;
       m.downloadSampleSkuCogsExcel();
+      flashSkuSampleDownloaded();
     });
   };
 
@@ -322,10 +331,19 @@ export function SkuTab({
             <button
               type="button"
               onClick={handleDownloadSkuSample}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 lg:min-h-0"
             >
-              <Download className="h-3.5 w-3.5" />
-              Tải mẫu Giá vốn (.xlsx)
+              {downloadedSkuSample ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  Đã tải mẫu Giá vốn!
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  Tải mẫu Giá vốn (.xlsx)
+                </>
+              )}
             </button>
             <button
               type="button"

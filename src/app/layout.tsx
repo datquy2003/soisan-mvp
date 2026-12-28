@@ -53,6 +53,7 @@ async function readInitialHeaderSnapshot(): Promise<HeaderSnapshotPayload | null
       t: verified.t,
       r: verified.r,
       a: verified.a ?? null,
+      ha: Boolean(verified.ha),
     };
   } catch {
     return null;

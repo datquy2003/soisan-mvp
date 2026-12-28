@@ -14,6 +14,7 @@ import {
   compactHttpsAvatarForHeader,
   getAuthGateSecret,
   GOOGLE_OIDC_GATE_COOKIE,
+  hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
@@ -259,6 +260,7 @@ export async function middleware(request: NextRequest) {
         t: evalPlan.effectiveTier,
         r: role,
         a: compactHttpsAvatarForHeader(effectiveAvatar),
+        ha: hasDeferredHeaderAvatar(effectiveAvatar),
       };
     }
   }

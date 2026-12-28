@@ -28,6 +28,9 @@ import {
   BadgeDollarSign,
   Wallet,
   AlarmClock,
+  LogIn,
+  UserPlus,
+  ShieldCheck,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
@@ -42,6 +45,7 @@ import {
   fetchDashboardClaimDeadlineAlerts,
   fetchRecoveredTicketStats,
   getCurrentProfile,
+  getStorageMode,
   listAuditSessions,
   listShops,
   peekCachedDashboardClaimAlerts,
@@ -145,6 +149,10 @@ export function DashboardPageClient({
   const [brandSavedMsg, setBrandSavedMsg] = useState<string | null>(null);
   const [brandError, setBrandError] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportSuccessNotice, setExportSuccessNotice] = useState<string | null>(
+    null
+  );
+  const storageMode = getStorageMode();
 
   // Recovered ROI Tracker, History Search, Inline Rename, Bulk Delete, 2-Period Comparison
   const [recoveredStats, setRecoveredStats] = useState<RecoveredTicketStats>(
@@ -693,6 +701,96 @@ export function DashboardPageClient({
     0
   );
 
+  const isGuestGateVisible =
+    storageMode === "supabase" && !profile && (initialIsGuest || !loading);
+
+  if (isGuestGateVisible) {
+    return (
+      <div
+        data-soisan-route="/dashboard"
+        className="min-h-screen bg-slate-50 pb-16"
+      >
+        <AppHeader />
+        <main className="mx-auto flex min-h-[700px] max-w-4xl flex-col justify-center px-4 py-10 sm:px-6">
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-10">
+            <div className="mx-auto max-w-2xl text-center">
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-xs">
+                <Store className="h-7 w-7 text-amber-400" />
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-extrabold text-indigo-800">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Khu vực thành viên SoiSàn Cloud
+              </span>
+              <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                Đăng nhập để quản lý Gian hàng &amp; Lịch sử Đối soát
+              </h1>
+              <p className="mt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Tạo tài khoản miễn phí để lưu riêng từng gian hàng Shopee / TikTok Shop, đồng bộ bảng giá vốn SKU, so sánh lãi/lỗ giữa các kỳ và theo dõi tiền khiếu nại đòi về từ sàn.
+              </p>
+
+              <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
+                <Link
+                  href="/login?next=%2Fdashboard"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 sm:text-sm"
+                >
+                  <LogIn className="h-4 w-4" />
+                  Đăng nhập tài khoản
+                </Link>
+                <Link
+                  href="/login?mode=signup&next=%2Fdashboard"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 sm:text-sm"
+                >
+                  <UserPlus className="h-4 w-4 text-indigo-600" />
+                  Đăng ký miễn phí
+                </Link>
+              </div>
+            </div>
+
+            <div className="mt-8 grid gap-3 border-t border-slate-100 pt-7 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-left">
+                <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                  <Store className="h-4 w-4 text-indigo-600" />
+                  Quản lý đa gian hàng
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Tách bạch dữ liệu &amp; bảng giá vốn SKU từng shop Shopee / TikTok Shop để đối soát nhanh không nhập lại.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-left">
+                <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                  <History className="h-4 w-4 text-emerald-600" />
+                  Lưu lịch sử &amp; So sánh 2 kỳ
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Xem lại chi tiết từng phiên đã soi, so sánh tăng/giảm GMV, phí sàn và lợi nhuận ròng theo tháng.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-left">
+                <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                  <AlarmClock className="h-4 w-4 text-rose-600" />
+                  Đua hạn &amp; Theo dõi ROI đòi sàn
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Cảnh báo sớm đơn cờ đỏ sắp hết hạn khiếu nại và thống kê tổng số tiền đã đòi lại thành công từ sàn.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 text-center">
+              <Link
+                href="/"
+                className="inline-flex min-h-[38px] items-center gap-1.5 text-xs font-bold text-slate-600 underline decoration-slate-300 underline-offset-4 hover:text-slate-900"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Hoặc tiếp tục soi file nhanh trên trang chủ (không cần đăng nhập) →
+              </Link>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div
       data-soisan-route="/dashboard"
@@ -700,6 +798,25 @@ export function DashboardPageClient({
     >
       <AppHeader />
       <main className="mx-auto min-h-[760px] max-w-7xl space-y-6 px-4 pt-7 sm:px-6">
+        {exportSuccessNotice && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 shadow-2xs"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              {exportSuccessNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setExportSuccessNotice(null)}
+              aria-label="Đóng thông báo"
+              className="rounded px-1.5 py-0.5 text-emerald-700 hover:bg-emerald-100"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {/* Header Strip */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -718,7 +835,10 @@ export function DashboardPageClient({
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
             >
               <Crown className="h-4 w-4" />
-              Gói hiện tại: {tier.toUpperCase()}
+              Gói hiện tại:{" "}
+              {effectiveRole === "superadmin"
+                ? `ADMIN • ${tier.toUpperCase()}`
+                : tier.toUpperCase()}
               {tier !== "free" && profile?.planExpiresAt
                 ? ` (${inferPlanCycleInfo(profile.planStartedAt, profile.planExpiresAt).label})`
                 : ""}
@@ -1048,7 +1168,8 @@ export function DashboardPageClient({
               </div>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700">
-              Đang dùng {shops.length} / {maxShops === 999 ? "∞" : maxShops} gian hàng
+              Đang dùng {shops.length} /{" "}
+              {maxShops === 999 ? "∞ gian hàng (Quyền Admin)" : `${maxShops} gian hàng`}
             </span>
           </div>
 
@@ -2194,6 +2315,12 @@ export function DashboardPageClient({
           shops={shops}
           brandName={profile?.agencyBrandName}
           initialShopFilter={selectedShopFilter}
+          onExportSuccess={(fileName, count) => {
+            setExportSuccessNotice(
+              `Đã tải xuống Báo cáo Excel Gộp (${count} kỳ): ${fileName}`
+            );
+            window.setTimeout(() => setExportSuccessNotice(null), 4000);
+          }}
         />
       )}
     </div>

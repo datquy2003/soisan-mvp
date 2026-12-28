@@ -88,6 +88,7 @@ interface HeaderDisplayProfile {
   fullName: string;
   email: string;
   avatarUrl: string | null;
+  hasDeferredAvatar?: boolean;
   planTier: PlanTier;
   role: UserRole;
   shopeeUrl: string;
@@ -100,17 +101,28 @@ function ProfileAvatar({
   fullName,
   email,
   sizeClass = "h-7 w-7 text-[11px]",
+  loadingAvatar = false,
 }: {
   avatarUrl: string | null;
   fullName: string;
   email: string;
   sizeClass?: string;
+  loadingAvatar?: boolean;
 }) {
   const [imgBroken, setImgBroken] = useState(false);
 
   useEffect(() => {
     setImgBroken(false);
   }, [avatarUrl]);
+
+  if (loadingAvatar && !avatarUrl) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`${sizeClass} inline-flex shrink-0 animate-pulse rounded-full border border-slate-200 bg-slate-200`}
+      />
+    );
+  }
 
   if (avatarUrl && !imgBroken) {
     return (
@@ -182,6 +194,7 @@ export function AppHeader({
         fullName: profile.fullName,
         email: profile.email,
         avatarUrl: profile.avatarUrl,
+        hasDeferredAvatar: false,
         planTier: profile.planTier,
         role: profile.role,
         shopeeUrl: profile.shopeeUrl,
@@ -194,6 +207,7 @@ export function AppHeader({
           fullName: initialHeader.n,
           email: initialHeader.e,
           avatarUrl: initialHeader.a ?? null,
+          hasDeferredAvatar: Boolean(initialHeader.ha) && !initialHeader.a,
           planTier: initialHeader.t,
           role: initialHeader.r,
           shopeeUrl: "",
@@ -415,24 +429,66 @@ export function AppHeader({
       ? "Gói dịch vụ"
       : "Gói Pro";
 
+  const pricingMobileLabel =
+    displayProfile?.role === "superadmin"
+      ? "Gói"
+      : displayProfile?.planTier === "pro" ||
+          displayProfile?.planTier === "agency"
+        ? "Gói DV"
+        : "Gói Pro";
+
   const navItems = [
-    { href: "/", label: "Soi file ngay", icon: FileSpreadsheet },
-    { href: "/dashboard", label: "Lịch sử & Shop", icon: LayoutDashboard },
-    { href: "/pricing", label: pricingNavLabel, icon: Crown },
-    { href: "/guide", label: "Hướng dẫn", icon: BookOpen },
+    {
+      href: "/",
+      label: "Soi file ngay",
+      mobileLabel: "Soi file",
+      icon: FileSpreadsheet,
+    },
+    {
+      href: "/dashboard",
+      label: "Lịch sử & Shop",
+      mobileLabel: "Lịch sử",
+      icon: LayoutDashboard,
+    },
+    {
+      href: "/pricing",
+      label: pricingNavLabel,
+      mobileLabel: pricingMobileLabel,
+      icon: Crown,
+    },
+    {
+      href: "/guide",
+      label: "Hướng dẫn",
+      mobileLabel: "Hướng dẫn",
+      icon: BookOpen,
+    },
     ...(displayProfile?.role === "superadmin"
-      ? [{ href: "/admin", label: "Quản trị", icon: Shield }]
+      ? [
+          {
+            href: "/admin",
+            label: "Quản trị",
+            mobileLabel: "Quản trị",
+            icon: Shield,
+          },
+        ]
       : []),
   ];
 
   const hasDenseDesktopHeader = navItems.length >= 5 || Boolean(rightSlot);
 
   const planBadgeClass =
-    displayProfile?.planTier === "agency"
-      ? "bg-indigo-100 text-indigo-800"
-      : displayProfile?.planTier === "pro"
-        ? "bg-amber-100 text-amber-800"
-        : "bg-slate-100 text-slate-600";
+    displayProfile?.role === "superadmin"
+      ? "bg-purple-100 text-purple-800"
+      : displayProfile?.planTier === "agency"
+        ? "bg-indigo-100 text-indigo-800"
+        : displayProfile?.planTier === "pro"
+          ? "bg-amber-100 text-amber-800"
+          : "bg-slate-100 text-slate-600";
+
+  const planBadgeText =
+    displayProfile?.role === "superadmin"
+      ? "ADMIN"
+      : displayProfile?.planTier ?? "free";
 
   const upgradeMenuLabel =
     displayProfile?.planTier === "free"
@@ -578,11 +634,12 @@ export function AppHeader({
                     fullName={displayProfile.fullName}
                     email={displayProfile.email}
                     sizeClass="h-7 w-7 text-[11px]"
+                    loadingAvatar={Boolean(displayProfile.hasDeferredAvatar)}
                   />
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase ${planBadgeClass}`}
                   >
-                    {displayProfile.planTier}
+                    {planBadgeText}
                   </span>
                   <span className="hidden max-w-[125px] truncate text-xs font-bold text-slate-800 sm:inline">
                     {displayProfile.fullName}
@@ -614,6 +671,9 @@ export function AppHeader({
                           fullName={displayProfile.fullName}
                           email={displayProfile.email}
                           sizeClass="h-10 w-10 text-xs"
+                          loadingAvatar={Boolean(
+                            displayProfile.hasDeferredAvatar
+                          )}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
@@ -621,9 +681,11 @@ export function AppHeader({
                               {displayProfile.fullName}
                             </span>
                             <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${planBadgeClass}`}
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase ${planBadgeClass}`}
                             >
-                              {displayProfile.planTier}
+                              {displayProfile.role === "superadmin"
+                                ? `ADMIN • ${displayProfile.planTier}`
+                                : displayProfile.planTier}
                             </span>
                           </div>
                           <div className="truncate text-[11px] text-slate-500">
@@ -655,7 +717,7 @@ export function AppHeader({
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
+                              className="soisan-tiktok-badge inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold"
                             >
                               TikTok Shop
                               <ExternalLink className="h-2.5 w-2.5" />
@@ -837,9 +899,12 @@ export function AppHeader({
           </div>
         </div>
 
-        {/* Mobile & Tablet Nav */}
-        <div className="relative border-t border-slate-100 bg-white lg:hidden">
-          <div className="flex gap-1 overflow-x-auto px-2 py-1.5 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pr-2">
+        {/* Mobile & Tablet Nav (fits 100% inside 360px with zero horizontal overflow across all 5 roles) */}
+        <nav
+          aria-label="Điều hướng di động"
+          className="relative border-t border-slate-100 bg-white lg:hidden"
+        >
+          <div className="flex gap-1 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active =
@@ -851,6 +916,7 @@ export function AppHeader({
                 pendingPathname,
                 pathname
               );
+              const compactFiveTab = navItems.length >= 5;
               return (
                 <Link
                   key={item.href}
@@ -862,7 +928,7 @@ export function AppHeader({
                   data-header-nav-guarded={onBeforeNavigate ? "true" : undefined}
                   onClick={(e) => handleNavLinkClick(e, item.href)}
                   onTouchStart={() => handlePrefetchHref(item.href)}
-                  className={`flex min-h-[36px] shrink-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  className={`flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition min-[430px]:px-2.5 ${
                     active
                       ? "bg-slate-900 text-white"
                       : pending
@@ -873,20 +939,21 @@ export function AppHeader({
                   {pending && showPendingSpinner ? (
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600" />
                   ) : (
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        compactFiveTab ? "hidden min-[430px]:block" : ""
+                      }`}
+                    />
                   )}
-                  {item.label}
+                  <span className="min-[430px]:hidden">{item.mobileLabel}</span>
+                  <span className="hidden min-[430px]:inline">
+                    {item.label}
+                  </span>
                 </Link>
               );
             })}
           </div>
-          {navItems.length >= 5 && (
-            <div
-              aria-hidden="true"
-              className="soisan-mobile-nav-fade pointer-events-none absolute inset-y-0 right-0 w-7 sm:hidden"
-            />
-          )}
-        </div>
+        </nav>
 
         {/* 24h Pre-Expiry Warning Strip & Popup (lazy-loaded only for paid expiring plans!) */}
         {profile?.planExpiresAt && <PlanExpiryModal profile={profile} />}

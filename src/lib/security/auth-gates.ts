@@ -41,6 +41,8 @@ export interface HeaderSnapshotPayload {
   r: UserRole;
   /** Only short HTTPS avatar URLs (e.g. Google); data URLs stay client-hydrated */
   a?: string | null;
+  /** True when user has a non-HTTPS (e.g. data:image) custom avatar to prevent initials flash during hydration */
+  ha?: boolean;
 }
 
 export interface PasswordResetGatePayload {
@@ -223,6 +225,14 @@ export function compactHttpsAvatarForHeader(
     return trimmed;
   }
   return null;
+}
+
+export function hasDeferredHeaderAvatar(
+  avatarUrl: string | null | undefined
+): boolean {
+  if (!avatarUrl) return false;
+  const trimmed = avatarUrl.trim();
+  return Boolean(trimmed) && compactHttpsAvatarForHeader(trimmed) === null;
 }
 
 export function isAuthBannedError(

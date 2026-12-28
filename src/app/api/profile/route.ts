@@ -14,6 +14,7 @@ import {
   buildGateCookieOptions,
   compactHttpsAvatarForHeader,
   getAuthGateSecret,
+  hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
@@ -44,13 +45,20 @@ export async function GET() {
   const admin = getSupabaseAdminClient();
   const db = admin ?? supabase;
 
-  const [{ data: profileRow, error: profErr }, authAdminLookup] =
-    await Promise.all([
-      db.from("profiles").select("*").eq("id", user.id).single(),
-      admin
-        ? admin.auth.admin.getUserById(user.id)
-        : Promise.resolve({ data: { user } }),
-    ]);
+  const [
+    { data: profileRow, error: profErr },
+    authAdminLookup,
+    reportsCountLookup,
+  ] = await Promise.all([
+    db.from("profiles").select("*").eq("id", user.id).single(),
+    admin
+      ? admin.auth.admin.getUserById(user.id)
+      : Promise.resolve({ data: { user } }),
+    db
+      .from("support_reports")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id),
+  ]);
 
   if (profErr || !profileRow) {
     return NextResponse.json(
@@ -118,6 +126,10 @@ export async function GET() {
       providers,
       hasPassword: providers.includes("email"),
     },
+    reportsCount:
+      typeof reportsCountLookup.count === "number"
+        ? reportsCountLookup.count
+        : 0,
   });
 }
 
@@ -355,6 +367,7 @@ export async function PATCH(request: Request) {
       t: evalCloud.effectiveTier,
       r: resolvedRole,
       a: compactHttpsAvatarForHeader(resolvedAvatarUrl),
+      ha: hasDeferredHeaderAvatar(resolvedAvatarUrl),
     };
     const signedHdr = await signGateToken({
       scope: HEADER_SNAPSHOT_COOKIE,
