@@ -946,7 +946,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords((v) => !v)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                   aria-label={showPasswords ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
                 >
                   {showPasswords ? (
@@ -976,7 +976,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords((v) => !v)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                   aria-label={
                     showPasswords
                       ? "Ẩn mật khẩu xác nhận"
