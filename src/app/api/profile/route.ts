@@ -12,12 +12,12 @@ import {
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import {
   buildGateCookieOptions,
-  compactHttpsAvatarForHeader,
   getAuthGateSecret,
   hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
+  resolveHeaderAvatarSrc,
   signGateToken,
 } from "@/lib/security/auth-gates";
 import type { UserRole } from "@/lib/db/types";
@@ -315,10 +315,19 @@ export async function PATCH(request: Request) {
     planExpiresAt: updated.plan_expires_at ?? null,
   });
 
+  const fallbackOauthAvatar =
+    !("avatarUrl" in body)
+      ? ((user.user_metadata?.avatar_url as string | undefined) ??
+        (user.user_metadata?.picture as string | undefined) ??
+        null)
+      : null;
+
   const resolvedAvatarUrl = resolveEffectiveAvatarUrl({
     profileAvatarUrl: updated.avatar_url as string | null | undefined,
-    oauthAvatarUrl: null,
-    avatarRemovedFlag: isExplicitAvatarRemoval,
+    oauthAvatarUrl: fallbackOauthAvatar,
+    avatarRemovedFlag:
+      isExplicitAvatarRemoval ||
+      (!("avatarUrl" in body) && Boolean(user.user_metadata?.avatar_removed)),
   });
 
   const resolvedFullName = updated.full_name ?? updated.email.split("@")[0];
@@ -366,8 +375,8 @@ export async function PATCH(request: Request) {
       e: String(updated.email).slice(0, 120),
       t: evalCloud.effectiveTier,
       r: resolvedRole,
-      a: compactHttpsAvatarForHeader(resolvedAvatarUrl),
-      ha: hasDeferredHeaderAvatar(resolvedAvatarUrl),
+      a: resolveHeaderAvatarSrc(updated.id, resolvedAvatarUrl),
+      ha: hasDeferredHeaderAvatar(resolvedAvatarUrl, updated.id),
     };
     const signedHdr = await signGateToken({
       scope: HEADER_SNAPSHOT_COOKIE,

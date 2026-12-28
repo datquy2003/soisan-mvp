@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import React, { Suspense } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
 import { InitialHeaderProvider } from "@/components/InitialHeaderProvider";
 import { NavigationProgress } from "@/components/NavigationProgress";
@@ -16,6 +16,7 @@ import { hasSupabaseAuthSessionCookie } from "@/lib/auth/session-lifecycle";
 import {
   getAuthGateSecret,
   HEADER_SNAPSHOT_COOKIE,
+  HEADER_SNAPSHOT_INTERNAL_HEADER,
   type HeaderSnapshotPayload,
   verifyGateToken,
 } from "@/lib/security/auth-gates";
@@ -30,7 +31,7 @@ export const metadata: Metadata = buildRootMetadata(SITE_URL);
 
 async function readInitialHeaderSnapshot(): Promise<HeaderSnapshotPayload | null> {
   try {
-    const cookieStore = await cookies();
+    const [cookieStore, headerList] = await Promise.all([cookies(), headers()]);
     const rawCookieStr = cookieStore
       .getAll()
       .map((c) => `${c.name}=${c.value}`)
@@ -38,7 +39,11 @@ async function readInitialHeaderSnapshot(): Promise<HeaderSnapshotPayload | null
     if (!hasSupabaseAuthSessionCookie(rawCookieStr)) {
       return null;
     }
-    const rawHdr = cookieStore.get(HEADER_SNAPSHOT_COOKIE)?.value;
+    // Prefer the fresh HMAC-signed snapshot forwarded by middleware on THIS request
+    // before falling back to the incoming request cookie.
+    const rawHdr =
+      headerList.get(HEADER_SNAPSHOT_INTERNAL_HEADER) ??
+      cookieStore.get(HEADER_SNAPSHOT_COOKIE)?.value;
     if (!rawHdr) return null;
     const verified = await verifyGateToken<HeaderSnapshotPayload>({
       scope: HEADER_SNAPSHOT_COOKIE,

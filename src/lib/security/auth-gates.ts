@@ -14,6 +14,7 @@ import type { PlanTier, UserRole } from "@/lib/db/types";
  */
 
 export const HEADER_SNAPSHOT_COOKIE = "soisan_hdr_v1";
+export const HEADER_SNAPSHOT_INTERNAL_HEADER = "x-soisan-hdr-v1";
 export const PW_RESET_GATE_COOKIE = "soisan_pw_reset_gate";
 export const LINK_EXPIRED_GATE_COOKIE = "soisan_link_expired_gate";
 export const AUTH_NOTICE_GATE_COOKIE = "soisan_auth_notice_gate";
@@ -227,12 +228,57 @@ export function compactHttpsAvatarForHeader(
   return null;
 }
 
-export function hasDeferredHeaderAvatar(
+/**
+ * Deterministic 32-bit FNV-1a hex fingerprint (Edge & browser safe, 0 dependencies)
+ * scoped to `userId` + `avatarDataUrl` so each user/image pair gets a unique, immutable cache key.
+ */
+export function computeAvatarVersionHash(
+  userId: string,
+  avatarDataUrl: string
+): string {
+  const input = `${userId}:${avatarDataUrl}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Resolves a tiny, SSR-cookie-safe avatar `src` for `<AppHeader>`:
+ * - `https://...` (e.g. Google OAuth avatar, <=300 chars) -> returned verbatim.
+ * - `data:image/(webp|jpeg|png);base64,...` -> `/api/profile/avatar?v=<8hex>` (~29 bytes!),
+ *   allowing byte-0 SSR rendering + immutable browser HTTP caching with zero flash on F5.
+ * - Empty / null -> `null` (renders crisp user initials immediately).
+ */
+export function resolveHeaderAvatarSrc(
+  userId: string | null | undefined,
   avatarUrl: string | null | undefined
+): string | null {
+  if (!avatarUrl) return null;
+  const trimmed = avatarUrl.trim();
+  if (!trimmed) return null;
+
+  const compactHttps = compactHttpsAvatarForHeader(trimmed);
+  if (compactHttps) return compactHttps;
+
+  if (userId && /^data:image\/(?:webp|jpeg|jpg|png);base64,/i.test(trimmed)) {
+    const v = computeAvatarVersionHash(userId, trimmed);
+    return `/api/profile/avatar?v=${v}`;
+  }
+
+  return null;
+}
+
+export function hasDeferredHeaderAvatar(
+  avatarUrl: string | null | undefined,
+  userId?: string | null
 ): boolean {
   if (!avatarUrl) return false;
   const trimmed = avatarUrl.trim();
-  return Boolean(trimmed) && compactHttpsAvatarForHeader(trimmed) === null;
+  if (!trimmed) return false;
+  return resolveHeaderAvatarSrc(userId ?? null, trimmed) === null;
 }
 
 export function isAuthBannedError(

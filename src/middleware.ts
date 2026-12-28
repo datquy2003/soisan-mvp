@@ -11,17 +11,18 @@ import {
   BANNED_GATE_COOKIE,
   BANNED_GATE_TTL_MS,
   buildGateCookieOptions,
-  compactHttpsAvatarForHeader,
   getAuthGateSecret,
   GOOGLE_OIDC_GATE_COOKIE,
   hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
+  HEADER_SNAPSHOT_INTERNAL_HEADER,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
   isAuthBannedError,
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
   PW_RESET_GATE_COOKIE,
+  resolveHeaderAvatarSrc,
   signGateToken,
   verifyGateToken,
 } from "@/lib/security/auth-gates";
@@ -163,7 +164,9 @@ export async function middleware(request: NextRequest) {
       return res;
     }
 
-    const nextRes = NextResponse.next();
+    const cleanHeaders = new Headers(request.headers);
+    cleanHeaders.delete(HEADER_SNAPSHOT_INTERNAL_HEADER);
+    const nextRes = NextResponse.next({ request: { headers: cleanHeaders } });
     if (request.cookies.has(HEADER_SNAPSHOT_COOKIE)) {
       nextRes.cookies.set(
         HEADER_SNAPSHOT_COOKIE,
@@ -174,7 +177,11 @@ export async function middleware(request: NextRequest) {
     return nextRes;
   }
 
-  let supabaseResponse = NextResponse.next({ request });
+  const sanitizedReqHeaders = new Headers(request.headers);
+  sanitizedReqHeaders.delete(HEADER_SNAPSHOT_INTERNAL_HEADER);
+  let supabaseResponse = NextResponse.next({
+    request: { headers: sanitizedReqHeaders },
+  });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -188,7 +195,11 @@ export async function middleware(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
-          supabaseResponse = NextResponse.next({ request });
+          const refreshedHeaders = new Headers(request.headers);
+          refreshedHeaders.delete(HEADER_SNAPSHOT_INTERNAL_HEADER);
+          supabaseResponse = NextResponse.next({
+            request: { headers: refreshedHeaders },
+          });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(
               name,
@@ -259,8 +270,8 @@ export async function middleware(request: NextRequest) {
         e: String(profile.email ?? user.email ?? "").slice(0, 120),
         t: evalPlan.effectiveTier,
         r: role,
-        a: compactHttpsAvatarForHeader(effectiveAvatar),
-        ha: hasDeferredHeaderAvatar(effectiveAvatar),
+        a: resolveHeaderAvatarSrc(user.id, effectiveAvatar),
+        ha: hasDeferredHeaderAvatar(effectiveAvatar, user.id),
       };
     }
   }
@@ -334,6 +345,17 @@ export async function middleware(request: NextRequest) {
       secret,
       nowMs,
     });
+    // Forward the freshly signed header snapshot straight into the CURRENT SSR render
+    // (preserving any refreshed Supabase auth cookies) so RootLayout NEVER renders a stale avatar/plan!
+    const forwardHeaders = new Headers(request.headers);
+    forwardHeaders.set(HEADER_SNAPSHOT_INTERNAL_HEADER, signedHdr);
+    const existingCookies = supabaseResponse.cookies.getAll();
+    supabaseResponse = NextResponse.next({
+      request: { headers: forwardHeaders },
+    });
+    for (const c of existingCookies) {
+      supabaseResponse.cookies.set(c);
+    }
     supabaseResponse.cookies.set(
       HEADER_SNAPSHOT_COOKIE,
       signedHdr,

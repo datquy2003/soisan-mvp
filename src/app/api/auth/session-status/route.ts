@@ -7,13 +7,13 @@ import {
   BANNED_GATE_COOKIE,
   BANNED_GATE_TTL_MS,
   buildGateCookieOptions,
-  compactHttpsAvatarForHeader,
   getAuthGateSecret,
   hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
   isAuthBannedError,
+  resolveHeaderAvatarSrc,
   signGateToken,
 } from "@/lib/security/auth-gates";
 import { evaluatePlanExpiry } from "@/lib/payments/vietqr";
@@ -176,8 +176,8 @@ export async function GET(request: NextRequest) {
     e: String(profile.email ?? user.email ?? "").slice(0, 120),
     t: evalPlan.effectiveTier,
     r: role,
-    a: compactHttpsAvatarForHeader(effectiveAvatar),
-    ha: hasDeferredHeaderAvatar(effectiveAvatar),
+    a: resolveHeaderAvatarSrc(user.id, effectiveAvatar),
+    ha: hasDeferredHeaderAvatar(effectiveAvatar, user.id),
   };
 
   const res = NextResponse.json({

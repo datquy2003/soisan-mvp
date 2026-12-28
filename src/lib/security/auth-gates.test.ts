@@ -4,6 +4,7 @@ import {
   AUTH_NOTICE_GATE_COOKIE,
   BANNED_GATE_COOKIE,
   compactHttpsAvatarForHeader,
+  computeAvatarVersionHash,
   GOOGLE_OIDC_GATE_COOKIE,
   hasDeferredHeaderAvatar,
   HEADER_SNAPSHOT_COOKIE,
@@ -11,6 +12,7 @@ import {
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
   PW_RESET_GATE_COOKIE,
+  resolveHeaderAvatarSrc,
   signGateToken,
   verifyGateToken,
 } from "@/lib/security/auth-gates";
@@ -128,15 +130,45 @@ describe("auth-gates HMAC tokens", () => {
     ).toBeNull();
     expect(compactHttpsAvatarForHeader(null)).toBeNull();
 
-    // QA3-15: detect custom base64/oversized avatars so SSR renders skeleton instead of initials flash
+    // Zero-flash header avatar URL resolution:
+    // - HTTPS Google/OAuth URLs stay verbatim
+    // - Custom uploaded base64 data URLs map to deterministic versioned `/api/profile/avatar?v=<8hex>`
+    // - Different users or different images ALWAYS produce distinct cache-busted URLs
+    const dataImgA = "data:image/webp;base64,UklGRh4AAABXRUJQ";
+    const dataImgB = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE=";
+    const urlA1 = resolveHeaderAvatarSrc("user-1", dataImgA);
+    const urlA2 = resolveHeaderAvatarSrc("user-2", dataImgA);
+    const urlB1 = resolveHeaderAvatarSrc("user-1", dataImgB);
+
+    expect(urlA1).toMatch(/^\/api\/profile\/avatar\?v=[0-9a-f]{8}$/);
+    expect(urlA1).toBe(
+      `/api/profile/avatar?v=${computeAvatarVersionHash("user-1", dataImgA)}`
+    );
+    expect(urlA1).not.toBe(urlA2); // User isolation
+    expect(urlA1).not.toBe(urlB1); // Cache-bust on avatar update
     expect(
-      hasDeferredHeaderAvatar("data:image/webp;base64,UklGRh4AAABXRUJQ")
-    ).toBe(true);
+      resolveHeaderAvatarSrc(
+        "user-1",
+        "https://lh3.googleusercontent.com/a/abc=s96-c"
+      )
+    ).toBe("https://lh3.googleusercontent.com/a/abc=s96-c");
+    expect(resolveHeaderAvatarSrc("user-1", null)).toBeNull();
+    expect(resolveHeaderAvatarSrc("user-1", "")).toBeNull();
     expect(
-      hasDeferredHeaderAvatar("https://lh3.googleusercontent.com/a/abc=s96-c")
+      resolveHeaderAvatarSrc("user-1", "data:image/svg+xml;base64,PHN2Zz4=")
+    ).toBeNull();
+
+    // Deferred flag is false once a custom avatar resolves to `/api/profile/avatar?v=...`
+    expect(hasDeferredHeaderAvatar(dataImgA, "user-1")).toBe(false);
+    expect(hasDeferredHeaderAvatar(dataImgA)).toBe(true);
+    expect(
+      hasDeferredHeaderAvatar(
+        "https://lh3.googleusercontent.com/a/abc=s96-c",
+        "user-1"
+      )
     ).toBe(false);
-    expect(hasDeferredHeaderAvatar(null)).toBe(false);
-    expect(hasDeferredHeaderAvatar("")).toBe(false);
+    expect(hasDeferredHeaderAvatar(null, "user-1")).toBe(false);
+    expect(hasDeferredHeaderAvatar("", "user-1")).toBe(false);
   });
 });
 

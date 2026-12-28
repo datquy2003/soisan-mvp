@@ -53,6 +53,7 @@ import {
   SUPPORT_CATEGORY_META,
   SUPPORT_STATUS_META,
 } from "@/lib/profile/validation";
+import { resolveHeaderAvatarSrc } from "@/lib/security/auth-gates";
 import {
   evaluatePlanExpiry,
   FIRST_TIME_ONE_MONTH_DISCOUNT_PCT,
@@ -359,6 +360,17 @@ export default function ProfilePage() {
       };
       if (!res.ok || !data.ok || !data.profile) {
         throw new Error(data.error ?? "Không thể lưu thông tin hồ sơ.");
+      }
+      // Pre-warm the versioned immutable /api/profile/avatar?v=<hash> cache BEFORE finishing Save
+      // so even an immediate F5 on any tab renders the new avatar in 0ms from disk cache (0 flash!).
+      const nextHeaderAvatar = resolveHeaderAvatarSrc(
+        data.profile.id,
+        data.profile.avatarUrl
+      );
+      if (nextHeaderAvatar && nextHeaderAvatar.startsWith("/api/profile/avatar")) {
+        await fetch(nextHeaderAvatar, { credentials: "same-origin" }).catch(
+          () => undefined
+        );
       }
       hydrateFormFromProfile(data.profile);
       setCachedProfile(data.profile);

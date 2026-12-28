@@ -253,6 +253,16 @@ export function setCachedProfile(nextProfile: UserProfile | null): void {
     window.dispatchEvent(
       new CustomEvent("soisan-profile-updated", { detail: nextProfile })
     );
+    if (nextProfile) {
+      try {
+        window.localStorage.setItem(
+          "soisan_profile_sync_v1",
+          JSON.stringify({ uid: nextProfile.id, ts: Date.now() })
+        );
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
   }
 }
 

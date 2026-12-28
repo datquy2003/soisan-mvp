@@ -49,6 +49,7 @@ import {
   type SupportBadgeEventDetail,
 } from "@/lib/support/inbox-helpers";
 import { FIRST_TIME_ONE_MONTH_DISCOUNT_PCT } from "@/lib/payments/vietqr";
+import { resolveHeaderAvatarSrc } from "@/lib/security/auth-gates";
 import { ThemeToggleButton } from "@/components/ThemeToggleButton";
 import { useInitialHeaderSnapshot } from "@/components/InitialHeaderProvider";
 import {
@@ -88,6 +89,7 @@ interface HeaderDisplayProfile {
   fullName: string;
   email: string;
   avatarUrl: string | null;
+  fallbackAvatarUrl?: string | null;
   hasDeferredAvatar?: boolean;
   planTier: PlanTier;
   role: UserRole;
@@ -98,24 +100,29 @@ interface HeaderDisplayProfile {
 
 function ProfileAvatar({
   avatarUrl,
+  fallbackAvatarUrl = null,
   fullName,
   email,
   sizeClass = "h-7 w-7 text-[11px]",
   loadingAvatar = false,
 }: {
   avatarUrl: string | null;
+  fallbackAvatarUrl?: string | null;
   fullName: string;
   email: string;
   sizeClass?: string;
   loadingAvatar?: boolean;
 }) {
-  const [imgBroken, setImgBroken] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  useEffect(() => {
-    setImgBroken(false);
-  }, [avatarUrl]);
+  const activeSrc =
+    avatarUrl && failedSrc !== avatarUrl
+      ? avatarUrl
+      : fallbackAvatarUrl && failedSrc !== fallbackAvatarUrl
+        ? fallbackAvatarUrl
+        : null;
 
-  if (loadingAvatar && !avatarUrl) {
+  if (loadingAvatar && !activeSrc) {
     return (
       <span
         aria-hidden="true"
@@ -124,13 +131,13 @@ function ProfileAvatar({
     );
   }
 
-  if (avatarUrl && !imgBroken) {
+  if (activeSrc) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={avatarUrl}
+        src={activeSrc}
         alt={fullName}
-        onError={() => setImgBroken(true)}
+        onError={() => setFailedSrc(activeSrc)}
         className={`${sizeClass} shrink-0 rounded-full border border-slate-200 object-cover`}
       />
     );
@@ -187,13 +194,24 @@ export function AppHeader({
 
   // Zero-flicker display profile:
   // - Before client fetch completes, render SSR-signed `initialHeader` snapshot on byte 0!
-  // - Once `getCurrentProfile()` resolves, render authoritative live `profile`.
+  // - Once `getCurrentProfile()` resolves, resolve the EXACT SAME deterministic `/api/profile/avatar?v=<hash>`
+  //   URL (in Supabase mode) so `<img src>` stays byte-for-byte identical between SSR and client hydration (0 flash!).
+  const resolvedClientHeaderAvatar =
+    profile && mode === "supabase"
+      ? (resolveHeaderAvatarSrc(profile.id, profile.avatarUrl) ??
+        profile.avatarUrl)
+      : (profile?.avatarUrl ?? null);
+
   const displayProfile: HeaderDisplayProfile | null = profile
     ? {
         id: profile.id,
         fullName: profile.fullName,
         email: profile.email,
-        avatarUrl: profile.avatarUrl,
+        avatarUrl: resolvedClientHeaderAvatar,
+        fallbackAvatarUrl:
+          profile.avatarUrl && profile.avatarUrl !== resolvedClientHeaderAvatar
+            ? profile.avatarUrl
+            : null,
         hasDeferredAvatar: false,
         planTier: profile.planTier,
         role: profile.role,
@@ -207,6 +225,7 @@ export function AppHeader({
           fullName: initialHeader.n,
           email: initialHeader.e,
           avatarUrl: initialHeader.a ?? null,
+          fallbackAvatarUrl: null,
           hasDeferredAvatar: Boolean(initialHeader.ha) && !initialHeader.a,
           planTier: initialHeader.t,
           role: initialHeader.r,
@@ -231,16 +250,28 @@ export function AppHeader({
     };
   }, [pathname]);
 
-  // Listen to immediate profile updates from /profile so avatar & name refresh in 0ms
+  // Listen to immediate profile updates from /profile (same tab + other open browser tabs)
+  // so avatar & name refresh in 0ms everywhere!
   useEffect(() => {
     const onUpdated = (event: Event) => {
       const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
       setProfileResolved(true);
       setProfile(next);
     };
+    const onStorageSync = (event: StorageEvent) => {
+      if (event.key !== "soisan_profile_sync_v1" || !event.newValue) return;
+      void getCurrentProfile({ forceRefresh: true }).then((fresh) => {
+        if (!fresh) return;
+        setProfileResolved(true);
+        setProfile(fresh);
+      });
+    };
     window.addEventListener("soisan-profile-updated", onUpdated);
-    return () =>
+    window.addEventListener("storage", onStorageSync);
+    return () => {
       window.removeEventListener("soisan-profile-updated", onUpdated);
+      window.removeEventListener("storage", onStorageSync);
+    };
   }, []);
 
   // Close profile dropdown on outside click, Escape, route change, or header lock
@@ -631,6 +662,7 @@ export function AppHeader({
                 >
                   <ProfileAvatar
                     avatarUrl={displayProfile.avatarUrl}
+                    fallbackAvatarUrl={displayProfile.fallbackAvatarUrl}
                     fullName={displayProfile.fullName}
                     email={displayProfile.email}
                     sizeClass="h-7 w-7 text-[11px]"
@@ -668,6 +700,7 @@ export function AppHeader({
                       <div className="flex items-center gap-3">
                         <ProfileAvatar
                           avatarUrl={displayProfile.avatarUrl}
+                          fallbackAvatarUrl={displayProfile.fallbackAvatarUrl}
                           fullName={displayProfile.fullName}
                           email={displayProfile.email}
                           sizeClass="h-10 w-10 text-xs"
