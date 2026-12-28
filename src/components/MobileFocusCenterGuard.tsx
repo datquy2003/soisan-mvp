@@ -86,7 +86,11 @@ export function MobileFocusCenterGuard() {
 
     const applyBottomRunway = () => {
       if (!activeEl || !isMobileOrTouchViewport()) return;
-      // Don't pad <body> when scrolling inside an isolated fixed modal container.
+      // Don't pad <body> when scrolling inside an isolated fixed modal/drawer container.
+      if (activeEl.closest('[role="dialog"], [aria-modal="true"], .fixed')) {
+        setBodyKeyboardInset(0);
+        return;
+      }
       const modalContainer = findVerticalScrollContainer(activeEl);
       if (modalContainer) return;
       const vv = window.visualViewport;
