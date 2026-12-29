@@ -716,7 +716,7 @@ export default function ProfilePage() {
                     <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
-                    <Store className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <Store className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
                       required
@@ -751,7 +751,7 @@ export default function ProfilePage() {
                     </div>
                   </div>
                   <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="email"
                       readOnly
@@ -772,7 +772,7 @@ export default function ProfilePage() {
                     </span>
                   </div>
                   <div className="relative">
-                    <Phone className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="tel"
                       value={phone}
@@ -794,7 +794,7 @@ export default function ProfilePage() {
                     </span>
                   </div>
                   <div className="relative">
-                    <Link2 className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-orange-500" />
+                    <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-orange-500" />
                     <input
                       type="text"
                       value={shopeeUrl}
@@ -827,7 +827,7 @@ export default function ProfilePage() {
                     </span>
                   </div>
                   <div className="relative">
-                    <Link2 className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-800" />
+                    <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-800" />
                     <input
                       type="text"
                       value={tiktokUrl}
@@ -915,7 +915,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setShowPasswords((v) => !v)}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                     aria-label="Hiện/ẩn mật khẩu"
                   >
                     {showPasswords ? (
@@ -946,7 +946,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords((v) => !v)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                   aria-label={showPasswords ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
                 >
                   {showPasswords ? (
@@ -976,7 +976,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords((v) => !v)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
                   aria-label={
                     showPasswords
                       ? "Ẩn mật khẩu xác nhận"

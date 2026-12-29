@@ -1006,7 +1006,7 @@ export function RedFlagsTab({
                                   e.target.value as TicketStatus
                                 )
                               }
-                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none ${TICKET_STATUS_META[status].badgeClass}`}
+                              className={`min-w-[150px] rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none md:min-w-0 ${TICKET_STATUS_META[status].badgeClass}`}
                             >
                               {(
                                 Object.keys(

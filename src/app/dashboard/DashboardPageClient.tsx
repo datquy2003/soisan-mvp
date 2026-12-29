@@ -38,6 +38,11 @@ import { PaginationBar } from "@/components/PaginationBar";
 import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import {
+  clearPreFocusBottomInset,
+  focusVisibleInputWithoutJump,
+  preScrollForMobileInlineEdit,
+} from "@/lib/ui/mobile-inline-edit";
+import {
   createShop,
   ShopActionError,
   type ShopErrorCode,
@@ -276,6 +281,16 @@ export function DashboardPageClient({
     return () =>
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, []);
+
+  // Clear any temporary bottom scroll runway added for bottom-of-page mobile inline edits
+  useEffect(() => {
+    if (!editingSessionId && !editingShopId) {
+      clearPreFocusBottomInset();
+    }
+    return () => {
+      clearPreFocusBottomInset();
+    };
+  }, [editingSessionId, editingShopId]);
 
   // Smooth scroll to Shop Management & apply subtle crisp highlight (auto-fades cleanly)
   useEffect(() => {
@@ -1478,10 +1493,10 @@ export function DashboardPageClient({
                           </div>
 
                           <input
+                            ref={focusVisibleInputWithoutJump}
                             type="text"
                             value={editShopName}
                             maxLength={MAX_SHOP_NAME_LENGTH}
-                            autoFocus
                             disabled={savingShopEdit}
                             onChange={(e) => setEditShopName(e.target.value)}
                             onKeyDown={(e) => {
@@ -1602,7 +1617,10 @@ export function DashboardPageClient({
                         <div className="flex shrink-0 items-center gap-0.5">
                           <button
                             type="button"
-                            onClick={() => handleStartEditShop(shop)}
+                            onClick={(e) => {
+                              preScrollForMobileInlineEdit(e.currentTarget);
+                              handleStartEditShop(shop);
+                            }}
                             title="Sửa tên hoặc đổi sàn (Shopee / TikTok)"
                             aria-label={`Sửa gian hàng ${shop.name}`}
                             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-900"
@@ -1687,7 +1705,7 @@ export function DashboardPageClient({
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 sm:w-64 sm:flex-none">
-                  <Search className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 text-slate-400 sm:top-2.5" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     aria-label="Tìm kiếm lịch sử đối soát"
@@ -1701,7 +1719,7 @@ export function DashboardPageClient({
                       type="button"
                       onClick={() => setHistoryQuery("")}
                       aria-label="Xóa từ khóa tìm kiếm"
-                      className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1883,7 +1901,7 @@ export function DashboardPageClient({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
+                  <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
                     <span className="shrink-0 rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-extrabold text-slate-900">
                       Kỳ A
                     </span>
@@ -1891,7 +1909,7 @@ export function DashboardPageClient({
                       aria-label="Chọn Kỳ A (gốc)"
                       value={compareSessionAId}
                       onChange={(e) => setCompareSessionAId(e.target.value)}
-                      className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
+                      className="min-w-0 max-w-[185px] flex-1 truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none sm:flex-none"
                     >
                       {filteredSessions.map((s) => (
                         <option key={`cmp-a-${s.id}`} value={s.id}>
@@ -1914,7 +1932,7 @@ export function DashboardPageClient({
                     <ArrowLeftRight className="h-3.5 w-3.5" />
                   </button>
 
-                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
+                  <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1 pl-1.5 pr-2">
                     <span className="shrink-0 rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-extrabold text-white">
                       Kỳ B
                     </span>
@@ -1922,7 +1940,7 @@ export function DashboardPageClient({
                       aria-label="Chọn Kỳ B (so sánh)"
                       value={compareSessionBId}
                       onChange={(e) => setCompareSessionBId(e.target.value)}
-                      className="max-w-[185px] truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none"
+                      className="min-w-0 max-w-[185px] flex-1 truncate bg-transparent py-0.5 text-xs font-bold text-slate-900 focus:outline-none sm:flex-none"
                     >
                       {filteredSessions.map((s) => (
                         <option key={`cmp-b-${s.id}`} value={s.id}>
@@ -2124,8 +2142,8 @@ export function DashboardPageClient({
                             {isRenaming ? (
                               <div className="flex items-center gap-1.5">
                                 <input
+                                  ref={focusVisibleInputWithoutJump}
                                   type="text"
-                                  autoFocus
                                   aria-label="Tên phiên đối soát mới"
                                   value={editSessionName}
                                   maxLength={120}
@@ -2195,7 +2213,10 @@ export function DashboardPageClient({
                         {!isRenaming && (
                           <button
                             type="button"
-                            onClick={() => startRenameSession(s)}
+                            onClick={(e) => {
+                              preScrollForMobileInlineEdit(e.currentTarget);
+                              startRenameSession(s);
+                            }}
                             aria-label={`Đổi tên phiên ${s.fileName}`}
                             title="Đổi tên phiên đối soát"
                             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800"
@@ -2324,8 +2345,8 @@ export function DashboardPageClient({
                             {isRenaming ? (
                               <div className="flex items-center gap-1.5">
                                 <input
+                                  ref={focusVisibleInputWithoutJump}
                                   type="text"
-                                  autoFocus
                                   value={editSessionName}
                                   maxLength={120}
                                   onChange={(e) => setEditSessionName(e.target.value)}

@@ -147,7 +147,7 @@ export function DateFilterBar({
             onChange={(e) =>
               onChange({ ...filter, fromDate: e.target.value })
             }
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
+            className="min-w-0 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
           />
           <span className="text-slate-400">→</span>
           <input
@@ -155,7 +155,7 @@ export function DateFilterBar({
             aria-label="Đến ngày"
             value={filter.toDate}
             onChange={(e) => onChange({ ...filter, toDate: e.target.value })}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
+            className="min-w-0 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
           />
           {(filter.fromDate || filter.toDate) && (
             <button
