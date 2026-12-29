@@ -828,7 +828,9 @@ export function RedFlagsTab({
           <div className="overflow-x-auto [contain:layout_style]">
             <table
               className={`w-full table-fixed text-left text-xs ${
-                hasTicketTracking ? "min-w-[1060px]" : "min-w-[920px]"
+                hasTicketTracking
+                  ? "min-w-[1320px] md:min-w-[1260px] pointer-coarse:min-w-[1320px]"
+                  : "min-w-[1090px]"
               }`}
             >
               <colgroup>
@@ -840,7 +842,9 @@ export function RedFlagsTab({
                 <col className="w-[98px]" />
                 <col className="w-[106px]" />
                 <col />
-                {hasTicketTracking && <col className="w-[146px]" />}
+                {hasTicketTracking && (
+                  <col className="w-[232px] md:w-[176px] pointer-coarse:w-[232px]" />
+                )}
               </colgroup>
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                 <tr>
@@ -867,7 +871,7 @@ export function RedFlagsTab({
                     Chi tiết Cờ Đỏ / Diễn giải
                   </th>
                   {hasTicketTracking && (
-                    <th className="whitespace-nowrap px-4 py-3">
+                    <th className="whitespace-nowrap px-3 py-3">
                       Tiến độ Ticket
                     </th>
                   )}
@@ -978,9 +982,9 @@ export function RedFlagsTab({
                                     className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${SEVERITY_BADGE[flag.severity]}`}
                                   >
                                     {flag.severity === "critical" ? (
-                                      <ShieldAlert className="h-3 w-3" />
+                                      <ShieldAlert className="h-3 w-3 shrink-0" />
                                     ) : (
-                                      <AlertTriangle className="h-3 w-3" />
+                                      <AlertTriangle className="h-3 w-3 shrink-0" />
                                     )}
                                     {flag.title}
                                   </span>
@@ -994,7 +998,7 @@ export function RedFlagsTab({
                       </td>
                       {hasTicketTracking && (
                         <td
-                          className="px-4 py-3"
+                          className="px-3 py-3"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {canTrackTicketStatus && onUpdateTicketStatus ? (
@@ -1006,7 +1010,7 @@ export function RedFlagsTab({
                                   e.target.value as TicketStatus
                                 )
                               }
-                              className={`min-w-[150px] rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none md:min-w-0 ${TICKET_STATUS_META[status].badgeClass}`}
+                              className={`w-full max-w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-bold focus:outline-none ${TICKET_STATUS_META[status].badgeClass}`}
                             >
                               {(
                                 Object.keys(

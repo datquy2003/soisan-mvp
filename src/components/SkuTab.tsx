@@ -711,7 +711,7 @@ export function SkuTab({
               <tr>
                 <th className="px-4 py-3">Mã SKU / Tên sản phẩm</th>
                 <th
-                  className="px-4 py-3 text-right"
+                  className="min-w-[135px] px-4 py-3 text-right"
                   title="Số lượng SP giao thành công (chỉ tính giá vốn cho đơn thành công; đơn hoàn = 0₫ giá vốn) / Số đơn hoàn"
                 >
                   SL Thành công / Hoàn
@@ -748,16 +748,16 @@ export function SkuTab({
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                     {hasReturnedOnPage ? (
-                      <div className="inline-grid grid-cols-[minmax(2ch,auto)_58px] items-baseline justify-end gap-1">
-                        <span className="text-right font-semibold text-slate-900">
+                      <div className="inline-flex items-baseline justify-end gap-1.5 whitespace-nowrap">
+                        <span className="shrink-0 text-right font-semibold text-slate-900">
                           {sku.unitsSold}
                         </span>
                         {sku.returnedOrders > 0 ? (
-                          <span className="text-left text-rose-600">
+                          <span className="min-w-[70px] shrink-0 text-left text-rose-600">
                             / {sku.returnedOrders} hoàn
                           </span>
                         ) : (
-                          <span aria-hidden="true" />
+                          <span className="min-w-[70px] shrink-0" aria-hidden="true" />
                         )}
                       </div>
                     ) : (
@@ -810,7 +810,7 @@ export function SkuTab({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-center">
-                    <div className="inline-grid grid-cols-[112px_84px] items-center gap-2">
+                    <div className="inline-grid min-w-max grid-cols-[112px_84px] items-center gap-2">
                       {sku.missingCogs ? (
                         <span className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                           Thiếu giá vốn
