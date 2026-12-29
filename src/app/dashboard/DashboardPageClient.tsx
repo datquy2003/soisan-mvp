@@ -2118,8 +2118,12 @@ export function DashboardPageClient({
                   return (
                     <div
                       key={s.id}
-                      className={`space-y-3 p-4 text-xs ${
-                        isChecked ? "bg-slate-50/90" : "bg-white"
+                      className={`space-y-3 p-4 text-xs transition-colors ${
+                        isRenaming
+                          ? "bg-indigo-50/40 ring-1 ring-inset ring-slate-900/15"
+                          : isChecked
+                            ? "bg-slate-50/90"
+                            : "bg-white"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">

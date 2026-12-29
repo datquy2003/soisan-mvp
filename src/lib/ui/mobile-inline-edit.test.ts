@@ -5,10 +5,10 @@ import {
 } from "./mobile-inline-edit";
 
 describe("computePreFocusScrollPlan", () => {
-  it("does not scroll when the clicked card is already in the upper safe band above the keyboard", () => {
-    // iPhone 844px, header 114px => safeTop=130, estKb=388, safeBottom=424
+  it("skips scrolling only when already dead-center within ±16px", () => {
+    // iPhone 844px, header 114px => safeTop=130, estKb=422, safeBottom=382, targetTop=225
     const plan = computePreFocusScrollPlan({
-      elementTop: 210,
+      elementTop: 225,
       elementHeight: 40,
       headerBottom: 114,
       viewportHeight: 844,
@@ -16,6 +16,22 @@ describe("computePreFocusScrollPlan", () => {
       naturalScrollHeight: 4000,
     });
     expect(plan.shouldScroll).toBe(false);
+    expect(plan.neededBodyPaddingBottom).toBe(0);
+  });
+
+  it("glides a high-up card smoothly DOWN into center when scrollY has room above", () => {
+    const plan = computePreFocusScrollPlan({
+      elementTop: 140,
+      elementHeight: 40,
+      headerBottom: 114,
+      viewportHeight: 844,
+      currentScrollY: 1200,
+      naturalScrollHeight: 4000,
+    });
+    expect(plan.shouldScroll).toBe(true);
+    // Moves element down from 140 -> ~225 (scrollY decreases by ~85px)
+    expect(plan.targetScrollY).toBeLessThan(1150);
+    expect(plan.targetScrollY).toBeGreaterThan(1050);
     expect(plan.neededBodyPaddingBottom).toBe(0);
   });
 

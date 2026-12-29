@@ -63,10 +63,12 @@ export function computePreFocusScrollPlan(
     safeTop + 72,
     viewportHeight - estKeyboardHeight - 40
   );
-  const elBottom = elementTop + Math.max(36, elementHeight);
 
-  // Already comfortably inside the upper safe band -> do NOT move the page
-  if (elementTop >= safeTop && elBottom <= safeBottom) {
+  const available = Math.max(0, safeBottom - safeTop - Math.max(40, elementHeight));
+  const targetTop = Math.round(safeTop + available * 0.45);
+
+  // Already dead-center within ±16px -> avoid tiny micro-jitter
+  if (Math.abs(elementTop - targetTop) < 16) {
     return {
       shouldScroll: false,
       targetScrollY: Math.max(0, Math.round(currentScrollY)),
@@ -74,8 +76,6 @@ export function computePreFocusScrollPlan(
     };
   }
 
-  const available = Math.max(0, safeBottom - safeTop - Math.max(40, elementHeight));
-  const targetTop = Math.round(safeTop + available * 0.45);
   const targetScrollY = Math.max(
     0,
     Math.round(currentScrollY + (elementTop - targetTop))
@@ -147,7 +147,14 @@ export function preScrollForMobileInlineEdit(
     document.body.style.paddingBottom = `${appliedBodyBottomPadPx}px`;
   }
 
-  window.scrollTo(0, plan.targetScrollY);
+  const prefersReducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  window.scrollTo({
+    top: plan.targetScrollY,
+    behavior: prefersReducedMotion ? "auto" : "smooth",
+  });
 }
 
 /**

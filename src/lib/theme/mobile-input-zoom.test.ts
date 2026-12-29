@@ -32,8 +32,8 @@ describe("Mobile iOS Safari anti-auto-zoom safeguard", () => {
       "@media (max-width: 767px), (hover: none) and (pointer: coarse)"
     );
     expect(globalsCss).toContain("font-size: max(16px, 1rem);");
-    expect(globalsCss).toContain("scroll-margin-top: 132px;");
-    expect(globalsCss).toContain("scroll-margin-bottom: 100px;");
+    expect(globalsCss).toContain("scroll-margin-top: 180px;");
+    expect(globalsCss).toContain("scroll-margin-bottom: 160px;");
 
     for (const excludedType of [
       "checkbox",

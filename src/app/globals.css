@@ -43,15 +43,27 @@
   select {
     font-size: max(16px, 1rem);
     line-height: 1.375;
-    scroll-margin-top: 132px;
-    scroll-margin-bottom: 100px;
+    scroll-margin-top: 180px;
+    scroll-margin-bottom: 160px;
   }
 
   textarea {
     font-size: max(16px, 1rem);
     line-height: 1.45;
-    scroll-margin-top: 132px;
-    scroll-margin-bottom: 100px;
+    scroll-margin-top: 180px;
+    scroll-margin-bottom: 160px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):focus,
+  select:focus,
+  textarea:focus {
+    box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.12);
+  }
+
+  html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):focus,
+  html.dark select:focus,
+  html.dark textarea:focus {
+    box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.25);
   }
 
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"])::placeholder,
