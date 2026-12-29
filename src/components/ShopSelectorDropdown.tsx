@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search, Store } from "lucide-react";
+import { Check, ChevronDown, Lock, Search, Store } from "lucide-react";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 
@@ -13,6 +13,8 @@ interface ShopSelectorDropdownProps {
   emptyOptionLabel?: string;
   emptyCount?: number;
   shopCounts?: ReadonlyMap<string, number>;
+  lockedShopIds?: ReadonlySet<string>;
+  lockedFooterHint?: string;
   ariaLabel?: string;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -49,6 +51,8 @@ export function ShopSelectorDropdown({
   emptyOptionLabel,
   emptyCount,
   shopCounts,
+  lockedShopIds,
+  lockedFooterHint,
   ariaLabel = "Chọn gian hàng đối soát",
   disabled = false,
   fullWidth = false,
@@ -60,10 +64,10 @@ export function ShopSelectorDropdown({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const selectedShop = useMemo(
-    () => shops.find((s) => s.id === selectedShopId) ?? null,
-    [shops, selectedShopId]
-  );
+  const selectedShop = useMemo(() => {
+    if (!selectedShopId || lockedShopIds?.has(selectedShopId)) return null;
+    return shops.find((s) => s.id === selectedShopId) ?? null;
+  }, [shops, selectedShopId, lockedShopIds]);
 
   const shopeeCount = useMemo(
     () => shops.filter((s) => s.platform === "shopee").length,
@@ -287,47 +291,72 @@ export function ShopSelectorDropdown({
               </div>
             ) : (
               filteredShops.map((shop) => {
-                const active = selectedShopId === shop.id;
+                const isLocked = Boolean(lockedShopIds?.has(shop.id));
+                const active = !isLocked && selectedShopId === shop.id;
                 const isShopee = shop.platform === "shopee";
                 return (
                   <button
                     key={shop.id}
                     type="button"
                     role="option"
+                    disabled={isLocked}
+                    aria-disabled={isLocked}
                     aria-selected={active}
-                    onClick={() => handleChoose(shop.id)}
+                    title={
+                      isLocked
+                        ? "Gian hàng cũ đang tạm khóa do vượt giới hạn gói hiện tại — nâng cấp để mở khóa"
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (!isLocked) handleChoose(shop.id);
+                    }}
                     className={`mt-0.5 flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                      active
-                        ? isShopee
-                          ? "bg-orange-50/90 font-extrabold text-orange-800"
-                          : "bg-slate-100 font-extrabold text-slate-900"
-                        : isShopee
-                          ? "font-semibold text-slate-800 hover:bg-orange-50/60"
-                          : "font-semibold text-slate-800 hover:bg-slate-50"
+                      isLocked
+                        ? "cursor-not-allowed bg-slate-50/70 font-medium text-slate-400 opacity-65"
+                        : active
+                          ? isShopee
+                            ? "bg-orange-50/90 font-extrabold text-orange-800"
+                            : "bg-slate-100 font-extrabold text-slate-900"
+                          : isShopee
+                            ? "font-semibold text-slate-800 hover:bg-orange-50/60"
+                            : "font-semibold text-slate-800 hover:bg-slate-50"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <PlatformPillBadge platform={shop.platform} />
                       <span
                         className={`truncate ${
-                          isShopee ? "text-orange-700" : "text-slate-900"
+                          isLocked
+                            ? "text-slate-500"
+                            : isShopee
+                              ? "text-orange-700"
+                              : "text-slate-900"
                         }`}
                       >
                         {shop.name}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
-                      {shopCounts && (
-                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-600">
-                          {shopCounts.get(shop.id) ?? 0}
+                      {isLocked ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Lock className="h-2.5 w-2.5 shrink-0" />
+                          Tạm khóa
                         </span>
-                      )}
-                      {active && (
-                        <Check
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            isShopee ? "text-orange-600" : "text-emerald-600"
-                          }`}
-                        />
+                      ) : (
+                        <>
+                          {shopCounts && (
+                            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-600">
+                              {shopCounts.get(shop.id) ?? 0}
+                            </span>
+                          )}
+                          {active && (
+                            <Check
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                isShopee ? "text-orange-600" : "text-emerald-600"
+                              }`}
+                            />
+                          )}
+                        </>
                       )}
                     </span>
                   </button>
@@ -335,6 +364,11 @@ export function ShopSelectorDropdown({
               })
             )}
           </div>
+          {lockedFooterHint && lockedShopIds && lockedShopIds.size > 0 && (
+            <div className="border-t border-amber-100 bg-amber-50/90 px-3 py-2 text-[11px] font-medium text-amber-900">
+              {lockedFooterHint}
+            </div>
+          )}
         </div>
       )}
     </div>

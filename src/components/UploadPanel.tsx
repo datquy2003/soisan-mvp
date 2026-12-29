@@ -18,6 +18,7 @@ import {
   BookOpen,
   ChevronDown,
   Info,
+  Lock,
 } from "lucide-react";
 import { SPREADSHEET_FILE_ACCEPT } from "@/lib/files/mobile-file-io";
 import { PLANS } from "@/lib/payments/vietqr";
@@ -56,6 +57,8 @@ interface UploadPanelProps {
   selectedPlatform: Platform;
   onSelectPlatform: (p: Platform) => void;
   shops?: ShopRecord[];
+  lockedShopIds?: ReadonlySet<string>;
+  canAutoLoadSkuCogs?: boolean;
   selectedShopId?: string;
   onSelectShopId?: (shopId: string) => void;
   isLoggedIn?: boolean;
@@ -75,6 +78,8 @@ export function UploadPanel({
   selectedPlatform,
   onSelectPlatform,
   shops = [],
+  lockedShopIds,
+  canAutoLoadSkuCogs = false,
   selectedShopId = "",
   onSelectShopId,
   isLoggedIn = false,
@@ -234,34 +239,50 @@ export function UploadPanel({
                     Dùng chung
                   </button>
                   {shops.map((s) => {
-                    const active = selectedShopId === s.id;
+                    const isLocked = Boolean(lockedShopIds?.has(s.id));
+                    const active = !isLocked && selectedShopId === s.id;
                     const isShopee = s.platform === "shopee";
                     return (
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => onSelectShopId(s.id)}
+                        disabled={isLocked}
+                        aria-disabled={isLocked}
+                        title={
+                          isLocked
+                            ? "Gian hàng cũ đang tạm khóa do vượt giới hạn gói hiện tại — nâng cấp để mở khóa"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (!isLocked) onSelectShopId(s.id);
+                        }}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                          active
-                            ? isShopee
-                              ? "border-orange-600 bg-orange-600 text-white"
-                              : "border-slate-900 bg-slate-900 text-white"
-                            : isShopee
-                              ? "border-orange-200 bg-orange-50/70 text-orange-800 hover:border-orange-300 hover:bg-orange-100/70"
-                              : "border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50"
+                          isLocked
+                            ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-65"
+                            : active
+                              ? isShopee
+                                ? "border-orange-600 bg-orange-600 text-white"
+                                : "border-slate-900 bg-slate-900 text-white"
+                              : isShopee
+                                ? "border-orange-200 bg-orange-50/70 text-orange-800 hover:border-orange-300 hover:bg-orange-100/70"
+                                : "border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50"
                         }`}
                       >
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            isShopee
-                              ? active
-                                ? "bg-white"
-                                : "bg-orange-500"
-                              : active
-                                ? "bg-white"
-                                : "bg-slate-900"
-                          }`}
-                        />
+                        {isLocked ? (
+                          <Lock className="h-3 w-3 shrink-0 text-amber-600" />
+                        ) : (
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              isShopee
+                                ? active
+                                  ? "bg-white"
+                                  : "bg-orange-500"
+                                : active
+                                  ? "bg-white"
+                                  : "bg-slate-900"
+                            }`}
+                          />
+                        )}
                         <span>{s.name}</span>
                       </button>
                     );
@@ -272,6 +293,12 @@ export function UploadPanel({
                   shops={shops}
                   selectedShopId={selectedShopId}
                   onSelect={onSelectShopId}
+                  lockedShopIds={lockedShopIds}
+                  lockedFooterHint={
+                    lockedShopIds && lockedShopIds.size > 0
+                      ? `${lockedShopIds.size} gian hàng cũ đang tạm khóa theo gói hiện tại — nâng cấp để mở khóa.`
+                      : undefined
+                  }
                   emptyLabel="Dùng chung (Chưa chọn gian hàng)"
                   ariaLabel="Chọn gian hàng đối soát"
                   compact
@@ -289,12 +316,40 @@ export function UploadPanel({
             </Link>
           </div>
 
-          {selectedShop && (
+          {lockedShopIds && lockedShopIds.size > 0 && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-amber-100 pt-2 text-[11px] font-medium text-amber-900">
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-3 w-3 shrink-0 text-amber-600" />
+                <span>
+                  <strong>{lockedShopIds.size} gian hàng cũ</strong> đang tạm
+                  khóa do vượt giới hạn gói hiện tại (dữ liệu vẫn giữ nguyên
+                  100%).
+                </span>
+              </span>
+              <Link
+                href="/pricing"
+                className="font-bold text-indigo-700 underline hover:text-indigo-900"
+              >
+                Nâng cấp mở khóa →
+              </Link>
+            </div>
+          )}
+
+          {selectedShop && !lockedShopIds?.has(selectedShop.id) && (
             <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-emerald-700">
               <CheckCircle2 className="mr-1 inline h-3 w-3" />
-              Tự động nạp giá vốn SKU đã lưu của{" "}
-              <strong>{selectedShop.name}</strong> &amp; gắn lịch sử vào shop
-              này.
+              {canAutoLoadSkuCogs ? (
+                <>
+                  Tự động nạp giá vốn SKU đã lưu của{" "}
+                  <strong>{selectedShop.name}</strong> &amp; gắn lịch sử vào
+                  shop này.
+                </>
+              ) : (
+                <>
+                  Gắn kỳ đối soát vào <strong>{selectedShop.name}</strong>{" "}
+                  (Nâng cấp Pro để tự động nạp &amp; lưu Giá vốn SKU Cloud).
+                </>
+              )}
             </p>
           )}
         </div>

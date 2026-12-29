@@ -43,6 +43,12 @@ import {
   getShopQuotaExceededMessage,
   validateShopInput,
 } from "@/lib/db/shop-helpers";
+import {
+  computeSessionLockState,
+  computeShopLockState,
+  getLockedSessionActionMessage,
+  getLockedShopActionMessage,
+} from "@/lib/db/plan-entitlements";
 import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
 import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
@@ -860,8 +866,13 @@ export async function getCurrentProfile(opts?: {
       planExpiresAt: data.plan_expires_at ?? null,
     });
 
-    // Auto-sync DB if subscription expired to the second!
+    // Auto-sync DB if subscription expired to the second & wipe stale paid-tier caches!
     if (evalCloud.isExpired && typeof window !== "undefined") {
+      recoveredStatsCache = null;
+      dashboardClaimAlertsCache = null;
+      sessionDetailCache.clear();
+      shopSkuRowsCache.clear();
+      shopSkuMapCache.clear();
       void fetch("/api/subscriptions/sync-expiry", { method: "POST" }).catch(
         () => undefined
       );
@@ -1047,7 +1058,8 @@ export async function listShops(opts?: {
     const { data, error } = await supabase
       .from("shops")
       .select("*")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
 
     if (error || !data) return shopsCache?.value ?? [];
     const mapped: ShopRecord[] = data.map((row) => ({
@@ -1185,6 +1197,38 @@ function syncRenamedShopAcrossSessionCaches(
   }
 }
 
+async function assertShopUnlockedForMutation(shopId: string): Promise<void> {
+  const [profile, shops] = await Promise.all([
+    getCurrentProfile(),
+    listShops(),
+  ]);
+  const shopLock = computeShopLockState(shops, profile?.planTier, profile?.role);
+  if (shopLock.lockedShopIds.has(shopId)) {
+    throw new Error(getLockedShopActionMessage(profile?.planTier));
+  }
+}
+
+async function assertSessionUnlockedForMutation(
+  sessionId: string
+): Promise<void> {
+  const [profile, shops, sessions] = await Promise.all([
+    getCurrentProfile(),
+    listShops(),
+    listAuditSessions(),
+  ]);
+  const sessionLock = computeSessionLockState(
+    sessions,
+    shops,
+    profile?.planTier,
+    profile?.role
+  );
+  if (sessionLock.lockedSessionIds.has(sessionId)) {
+    const reason =
+      sessionLock.lockReasonBySessionId.get(sessionId) ?? "session_limit";
+    throw new Error(getLockedSessionActionMessage(reason, profile?.planTier));
+  }
+}
+
 export async function updateShop(
   shopId: string,
   payload: { name: string; platform: Platform },
@@ -1194,6 +1238,7 @@ export async function updateShop(
   if (!validated.ok) {
     throw new Error(validated.error);
   }
+  await assertShopUnlockedForMutation(shopId);
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
@@ -1307,12 +1352,16 @@ export async function deleteShop(shopId: string): Promise<void> {
   shopSkuRowsCache.delete(shopId);
   shopSkuMapCache.delete(shopId);
   sessionsCache = null;
+  recoveredStatsCache = null;
+  dashboardClaimAlertsCache = null;
+  sessionDetailCache.clear();
 }
 
 export async function updateShopCustomColumnMap(
   shopId: string,
   customMap: Partial<ColumnMapping>
 ): Promise<void> {
+  await assertShopUnlockedForMutation(shopId);
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const shops = readLocalShops();
@@ -1445,6 +1494,7 @@ export async function deleteShopSkuCost(
       "Quản lý Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
     );
   }
+  await assertShopUnlockedForMutation(shopId);
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
@@ -1524,6 +1574,7 @@ export async function upsertShopSkuCosts(
       "Lưu Bảng giá vốn SKU riêng cho từng gian hàng là tính năng của gói Pro / Agency."
     );
   }
+  await assertShopUnlockedForMutation(shopId);
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
@@ -1586,11 +1637,22 @@ export async function saveAuditSession(params: {
   const { shopId, shopName, fileName, result } = params;
   const { summary, orders } = result;
 
-  // Enforce maxSavedSessions quota (Free: 2, Pro/Agency: unlimited)
-  const [profile, existingSessions] = await Promise.all([
+  // Enforce maxSavedSessions quota (Free: 2, Pro/Agency: unlimited) + unlocked target shop
+  const [profile, existingSessions, existingShops] = await Promise.all([
     getCurrentProfile(),
     listAuditSessions({ forceRefresh: true }),
+    shopId ? listShops() : Promise.resolve([] as ShopRecord[]),
   ]);
+  if (shopId) {
+    const shopLock = computeShopLockState(
+      existingShops,
+      profile?.planTier,
+      profile?.role
+    );
+    if (shopLock.lockedShopIds.has(shopId)) {
+      throw new Error(getLockedShopActionMessage(profile?.planTier));
+    }
+  }
   const tier = profile?.planTier ?? "free";
   const maxSaved =
     profile?.role === "superadmin" ? 999999 : PLANS[tier].maxSavedSessions;
@@ -1852,6 +1914,7 @@ export async function listAuditSessions(opts?: {
       .from("audit_sessions")
       .select("*, shops(name)")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(limit);
 
     if (error || !data) return sessionsCache?.value ?? [];
@@ -1890,6 +1953,7 @@ export async function listAuditSessionsByShop(
       .select("*, shops(name)")
       .eq("shop_id", shopId)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(200);
 
     if (error || !data) return cached?.value ?? [];
@@ -1997,6 +2061,7 @@ export async function renameAuditSession(
   if (!validated.ok) {
     throw new Error(validated.error);
   }
+  await assertSessionUnlockedForMutation(sessionId);
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
@@ -2371,6 +2436,7 @@ export async function updateOrderTicketStatus(
       "Theo dõi tiến độ Ticket hoàn tiền là tính năng của gói Pro / Agency."
     );
   }
+  await assertSessionUnlockedForMutation(sessionId);
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {

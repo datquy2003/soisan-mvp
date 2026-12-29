@@ -16,6 +16,8 @@ import {
   Package,
   FileSpreadsheet,
   TableProperties,
+  Lock,
+  Crown,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { RedFlagsTab } from "@/components/RedFlagsTab";
@@ -27,13 +29,23 @@ import {
   getAuditSessionDetail,
   getCurrentProfile,
   getShopSkuCosts,
+  listAuditSessions,
+  listShops,
   peekCachedProfile,
   peekCachedSessionDetail,
+  peekCachedSessions,
+  peekCachedShops,
   updateOrderTicketStatus,
 } from "@/lib/db/audit-service";
+import {
+  computeSessionLockState,
+  computeShopLockState,
+  getLockedSessionActionMessage,
+} from "@/lib/db/plan-entitlements";
 import type {
   AuditSessionRecord,
   SavedOrderRecord,
+  ShopRecord,
   TicketStatus,
   UserProfile,
 } from "@/lib/db/types";
@@ -130,13 +142,24 @@ export default function SavedAuditDetailPage() {
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
+  const [allShops, setAllShops] = useState<ShopRecord[]>(
+    () => peekCachedShops() ?? []
+  );
+  const [allSessions, setAllSessions] = useState<AuditSessionRecord[]>(
+    () => peekCachedSessions() ?? []
+  );
   const [session, setSession] = useState<AuditSessionRecord | null>(
     () => initialDetail?.session ?? null
   );
   const [savedOrders, setSavedOrders] = useState<SavedOrderRecord[]>(
     () => initialDetail?.orders ?? []
   );
-  const [loading, setLoading] = useState(() => !initialDetail);
+  const [loading, setLoading] = useState(
+    () =>
+      !initialDetail ||
+      peekCachedProfile() === null ||
+      peekCachedSessions() === null
+  );
   useDataLoadingIndicator(loading);
   const [activeTab, setActiveTab] = useState<ActiveTab>("cashflow");
   const [initialDeadlineFilter, setInitialDeadlineFilter] = useState(false);
@@ -186,15 +209,42 @@ export default function SavedAuditDetailPage() {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      getAuditSessionDetail(sessionId),
       getCurrentProfile(),
-    ]).then(async ([detail, p]) => {
+      listShops(),
+      listAuditSessions(),
+    ]).then(async ([p, shopsList, sessionsList]) => {
       if (!active) return;
       setProfile(p);
+      setAllShops(shopsList);
+      setAllSessions(sessionsList);
+
+      const shopLock = computeShopLockState(shopsList, p?.planTier, p?.role);
+      const sessLock = computeSessionLockState(
+        sessionsList,
+        shopsList,
+        p?.planTier,
+        p?.role,
+        shopLock
+      );
+      if (sessLock.lockedSessionIds.has(sessionId)) {
+        const metaOnly =
+          sessionsList.find((s) => s.id === sessionId) ?? null;
+        setSession(metaOnly);
+        setSavedOrders([]);
+        setLoading(false);
+        return;
+      }
+
+      const detail = await getAuditSessionDetail(sessionId);
+      if (!active) return;
       if (detail) {
         const derivedCosts = deriveSkuCostsFromSaved(detail.orders);
         let mergedCosts = derivedCosts;
-        if (detail.session.shopId) {
+        const canLoadShopSkus =
+          Boolean(detail.session.shopId) &&
+          canAccessPlanFeature(p?.planTier, p?.role, "canSaveShopSkuCogs") &&
+          !shopLock.lockedShopIds.has(detail.session.shopId!);
+        if (canLoadShopSkus && detail.session.shopId) {
           const shopCosts = await getShopSkuCosts(detail.session.shopId).catch(
             () => ({})
           );
@@ -212,6 +262,21 @@ export default function SavedAuditDetailPage() {
       active = false;
     };
   }, [sessionId]);
+
+  const sessionLock = useMemo(
+    () =>
+      computeSessionLockState(
+        allSessions,
+        allShops,
+        profile?.planTier,
+        profile?.role
+      ),
+    [allSessions, allShops, profile?.planTier, profile?.role]
+  );
+
+  const isSessionLocked = sessionLock.lockedSessionIds.has(sessionId);
+  const sessionLockReason =
+    sessionLock.lockReasonBySessionId.get(sessionId) ?? "session_limit";
 
   // Sync profile live when paid plan expires or upgrades mid-session
   useEffect(() => {
@@ -430,6 +495,62 @@ export default function SavedAuditDetailPage() {
             <div className="h-12 rounded-xl bg-slate-200/70" />
             <div className="h-10 rounded-xl bg-slate-200/70" />
             <div className="h-80 rounded-2xl bg-slate-200/70" />
+          </div>
+        ) : isSessionLocked ? (
+          <div className="mx-auto mt-4 max-w-2xl rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-xs sm:p-10">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Lock className="h-6 w-6" />
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {session && (
+                <span
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-bold text-white ${
+                    session.platform === "shopee"
+                      ? "bg-orange-600"
+                      : "bg-slate-900"
+                  }`}
+                >
+                  {session.platform === "shopee"
+                    ? "Shopee VN"
+                    : "TikTok Shop VN"}
+                </span>
+              )}
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                Đang tạm khóa theo gói hiện tại
+              </span>
+            </div>
+            <h1 className="mt-3 text-xl font-extrabold text-slate-900">
+              {session
+                ? `Kỳ đối soát "${session.fileName}" đang tạm khóa`
+                : "Kỳ đối soát này đang tạm khóa"}
+            </h1>
+            {session?.shopName && (
+              <p className="mt-1 text-xs font-semibold text-slate-500">
+                Gian hàng: {session.shopName}
+              </p>
+            )}
+            <p className="mx-auto mt-2.5 max-w-lg text-xs leading-relaxed text-slate-600 sm:text-sm">
+              {getLockedSessionActionMessage(
+                sessionLockReason,
+                profile?.planTier
+              )}
+            </p>
+            <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
+              >
+                <Crown className="h-4 w-4" />
+                Nâng cấp để mở khóa ngay
+              </Link>
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại Lịch sử
+              </Link>
+            </div>
           </div>
         ) : !session || !result ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-10 text-center">
@@ -733,7 +854,7 @@ export default function SavedAuditDetailPage() {
         )}
       </main>
 
-      {session && selectedOrder && (
+      {session && selectedOrder && !isSessionLocked && (
         <OrderDetailDrawer
           order={selectedOrder}
           platform={session.platform}

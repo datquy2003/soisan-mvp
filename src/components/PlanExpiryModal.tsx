@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { Clock, AlertTriangle, X, ArrowRight, ShieldAlert } from "lucide-react";
 import type { UserProfile } from "@/lib/db/types";
 import {
-  invalidateBillingAndProfileCache,
+  invalidateAllClientCaches,
   setCachedProfile,
 } from "@/lib/db/audit-service";
 import {
@@ -134,7 +134,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       planStartedAt: null,
       planExpiresAt: null,
     };
-    invalidateBillingAndProfileCache();
+    invalidateAllClientCaches();
     setCachedProfile(downgraded);
 
     // 2. Persist exact downgrade to PostgreSQL (profiles + subscriptions status='expired').
