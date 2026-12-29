@@ -282,15 +282,18 @@ export function DashboardPageClient({
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, []);
 
-  // Clear any temporary bottom scroll runway added for bottom-of-page mobile inline edits
+  // Clear temporary bottom scroll runway only after edit closes (or on page unmount)
   useEffect(() => {
     if (!editingSessionId && !editingShopId) {
       clearPreFocusBottomInset();
     }
+  }, [editingSessionId, editingShopId]);
+
+  useEffect(() => {
     return () => {
       clearPreFocusBottomInset();
     };
-  }, [editingSessionId, editingShopId]);
+  }, []);
 
   // Smooth scroll to Shop Management & apply subtle crisp highlight (auto-fades cleanly)
   useEffect(() => {
