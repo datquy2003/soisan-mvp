@@ -46,7 +46,6 @@ import {
   updateShopCustomColumnMap,
   upsertShopSkuCosts,
 } from "@/lib/db/audit-service";
-import { computeShopLockState } from "@/lib/db/plan-entitlements";
 import {
   applySavedShopColumnMap,
   getMapperSummary,
@@ -302,11 +301,7 @@ export function ReconciliationApp() {
       setProfileLoaded(true);
       setShops(s);
       setShopsLoaded(true);
-      const initialLock = computeShopLockState(s, p?.planTier, p?.role);
-      if (
-        initialShopId &&
-        initialLock.unlockedShopIds.has(initialShopId)
-      ) {
+      if (initialShopId && s.some((shop) => shop.id === initialShopId)) {
         setSelectedShopId(initialShopId);
       }
     });
@@ -335,38 +330,9 @@ export function ReconciliationApp() {
       window.removeEventListener("soisan-profile-updated", onUpdated);
   }, []);
 
-  const effectiveTierForUi =
-    profile?.planTier ?? (!profileLoaded ? initialHeader?.t : undefined);
-  const effectiveRoleForUi =
-    profile?.role ?? (!profileLoaded ? initialHeader?.r : undefined);
-
-  const shopLock = useMemo(
-    () => computeShopLockState(shops, effectiveTierForUi, effectiveRoleForUi),
-    [shops, effectiveTierForUi, effectiveRoleForUi]
-  );
-
-  const canAutoLoadSkuCogs = canAccessPlanFeature(
-    effectiveTierForUi,
-    effectiveRoleForUi,
-    "canSaveShopSkuCogs"
-  );
-
-  // Immediately detach selectedShopId if plan expired/downgraded and locked that shop
+  // Load shop-specific SKU costs when user switches shop
   useEffect(() => {
-    if (selectedShopId && shopLock.lockedShopIds.has(selectedShopId)) {
-      setSelectedShopId("");
-    }
-  }, [selectedShopId, shopLock]);
-
-  // Load shop-specific Cloud SKU costs only when Pro/Agency AND selected shop is unlocked
-  useEffect(() => {
-    if (
-      !selectedShopId ||
-      !canAutoLoadSkuCogs ||
-      shopLock.lockedShopIds.has(selectedShopId)
-    ) {
-      return;
-    }
+    if (!selectedShopId) return;
     let active = true;
     void getShopSkuCosts(selectedShopId).then((shopCosts) => {
       if (active && Object.keys(shopCosts).length > 0) {
@@ -376,7 +342,7 @@ export function ReconciliationApp() {
     return () => {
       active = false;
     };
-  }, [selectedShopId, canAutoLoadSkuCogs, shopLock]);
+  }, [selectedShopId]);
 
   const skuSyncTimerRef = useRef<number | null>(null);
   const pendingSkuSyncRef = useRef<{
@@ -464,10 +430,7 @@ export function ReconciliationApp() {
         return;
       }
 
-      const activeShop =
-        selectedShopId && !shopLock.lockedShopIds.has(selectedShopId)
-          ? (shops.find((s) => s.id === selectedShopId) ?? null)
-          : null;
+      const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
       const { mapping: resolvedMapping } = applySavedShopColumnMap(
         parsed.suggestedMapping,
         activeShop?.customColumnMap,
@@ -510,6 +473,11 @@ export function ReconciliationApp() {
     const buffer = await file.arrayBuffer();
     await loadWorkbookBytes(new Uint8Array(buffer), file.name, platform);
   };
+
+  const effectiveTierForUi =
+    profile?.planTier ?? (!profileLoaded ? initialHeader?.t : undefined);
+  const effectiveRoleForUi =
+    profile?.role ?? (!profileLoaded ? initialHeader?.r : undefined);
 
   const multiFileLimits = useMemo(
     () => getMultiFileLimits(effectiveTierForUi, effectiveRoleForUi),
@@ -1323,12 +1291,8 @@ export function ReconciliationApp() {
         <MultiFileWorkbench
           initialFiles={stagedMultiFiles}
           initialPlatform={selectedPlatform}
-          shops={shopLock.unlockedShops}
-          initialShopId={
-            selectedShopId && !shopLock.lockedShopIds.has(selectedShopId)
-              ? selectedShopId
-              : ""
-          }
+          shops={shops}
+          initialShopId={selectedShopId}
           limits={multiFileLimits}
           isProTier={
             profile?.role !== "superadmin" && profile?.planTier === "pro"
@@ -1338,9 +1302,7 @@ export function ReconciliationApp() {
           onCancel={handleCancelMultiFile}
           onMergeComplete={handleMergeComplete}
           onOpenSingleFile={(file, platform, shopId) => {
-            setSelectedShopId(
-              shopId && !shopLock.lockedShopIds.has(shopId) ? shopId : ""
-            );
+            setSelectedShopId(shopId);
             setSelectedPlatform(platform);
             setStagedMultiFiles([]);
             setStagedUnsupportedNotice(null);
@@ -1352,11 +1314,8 @@ export function ReconciliationApp() {
           selectedPlatform={selectedPlatform}
           onSelectPlatform={setSelectedPlatform}
           shops={shops}
-          lockedShopIds={shopLock.lockedShopIds}
-          canAutoLoadSkuCogs={canAutoLoadSkuCogs}
           selectedShopId={selectedShopId}
           onSelectShopId={(nextId) => {
-            if (nextId && shopLock.lockedShopIds.has(nextId)) return;
             setSelectedShopId(nextId);
             const found = shops.find((s) => s.id === nextId);
             if (found) setSelectedPlatform(found.platform);
@@ -1456,16 +1415,7 @@ export function ReconciliationApp() {
                 <ShopSelectorDropdown
                   shops={shops}
                   selectedShopId={selectedShopId}
-                  onSelect={(nextId) => {
-                    if (nextId && shopLock.lockedShopIds.has(nextId)) return;
-                    setSelectedShopId(nextId);
-                  }}
-                  lockedShopIds={shopLock.lockedShopIds}
-                  lockedFooterHint={
-                    shopLock.lockedCount > 0
-                      ? `${shopLock.lockedCount} gian hàng cũ đang tạm khóa theo gói hiện tại — nâng cấp để mở khóa.`
-                      : undefined
-                  }
+                  onSelect={(nextId) => setSelectedShopId(nextId)}
                   emptyLabel="Dùng chung"
                   ariaLabel="Chọn gian hàng lưu phiên"
                   compact
