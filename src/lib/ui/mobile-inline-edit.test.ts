@@ -49,7 +49,7 @@ describe("computePreFocusScrollPlan", () => {
     });
     expect(plan.shouldScroll).toBe(true);
     expect(plan.neededBodyPaddingBottom).toBeGreaterThan(350);
-    expect(plan.neededBodyPaddingBottom).toBeLessThanOrEqual(520);
+    expect(plan.neededBodyPaddingBottom).toBeLessThanOrEqual(720);
   });
 
   it("also repositions cards partially clipped behind the sticky header downward into view", () => {

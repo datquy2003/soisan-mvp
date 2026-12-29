@@ -53,15 +53,15 @@ export function computePreFocusScrollPlan(
     };
   }
 
-  // Typical iOS/Android virtual keyboard + accessory/URL bar occupies ~46% of portrait height
+  // Typical iOS/Android virtual keyboard + accessory/Liquid Glass URL bar occupies ~50% of portrait height
   const estKeyboardHeight = Math.min(
-    420,
-    Math.max(280, Math.round(viewportHeight * 0.46))
+    460,
+    Math.max(300, Math.round(viewportHeight * 0.5))
   );
   const safeTop = Math.max(16, Math.round(headerBottom) + 16);
   const safeBottom = Math.max(
     safeTop + 72,
-    viewportHeight - estKeyboardHeight - 32
+    viewportHeight - estKeyboardHeight - 40
   );
   const elBottom = elementTop + Math.max(36, elementHeight);
 
@@ -92,7 +92,7 @@ export function computePreFocusScrollPlan(
   const naturalMaxScrollY = Math.max(0, naturalScrollHeight - viewportHeight);
   const deficit = targetScrollY - naturalMaxScrollY;
   const neededBodyPaddingBottom =
-    deficit > 0 ? Math.min(520, Math.ceil(deficit + 32)) : 0;
+    deficit > 0 ? Math.min(720, Math.ceil(deficit + 48)) : 0;
 
   return {
     shouldScroll: true,
