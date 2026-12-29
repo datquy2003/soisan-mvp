@@ -2291,10 +2291,20 @@ export function DashboardPageClient({
 
               {/* Desktop Table (>= 768px) */}
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-xs">
+                <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
+                  <colgroup>
+                    <col className="w-[44px]" />
+                    <col />
+                    <col className="w-[180px]" />
+                    <col className="w-[78px]" />
+                    <col className="w-[118px]" />
+                    <col className="w-[122px]" />
+                    <col className="w-[124px]" />
+                    <col className="w-[172px]" />
+                  </colgroup>
                   <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                     <tr>
-                      <th className="w-10 px-4 py-3 text-center">
+                      <th className="px-3 py-3 text-center">
                         <input
                           type="checkbox"
                           aria-label="Chọn tất cả phiên trong trang này"
@@ -2313,13 +2323,13 @@ export function DashboardPageClient({
                           className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-slate-900"
                         />
                       </th>
-                      <th className="px-4 py-3">Sàn / File / Shop</th>
-                      <th className="px-4 py-3">Kỳ quyết toán</th>
-                      <th className="px-4 py-3 text-right">Số đơn</th>
-                      <th className="px-4 py-3 text-right">GMV</th>
-                      <th className="px-4 py-3 text-right">Lãi ròng</th>
-                      <th className="px-4 py-3 text-right">Cờ đỏ / Lệch</th>
-                      <th className="px-4 py-3 text-right">Thao tác</th>
+                      <th className="whitespace-nowrap px-4 py-3">Sàn / File / Shop</th>
+                      <th className="whitespace-nowrap px-3 py-3">Kỳ quyết toán</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-right">Số đơn</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-right">GMV</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-right">Lãi ròng</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-right">Cờ đỏ / Lệch</th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2331,7 +2341,7 @@ export function DashboardPageClient({
                           key={s.id}
                           className={`hover:bg-slate-50 ${isChecked ? "bg-slate-50/80" : ""}`}
                         >
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-3 py-3 text-center">
                             <input
                               type="checkbox"
                               aria-label={`Chọn phiên ${s.fileName}`}
@@ -2350,7 +2360,7 @@ export function DashboardPageClient({
                           </td>
                           <td className="px-4 py-3">
                             {isRenaming ? (
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex h-7 min-w-0 items-center gap-1.5 pointer-coarse:h-8">
                                 <input
                                   ref={focusVisibleInputWithoutJump}
                                   type="text"
@@ -2365,14 +2375,14 @@ export function DashboardPageClient({
                                       setEditingSessionId(null);
                                     }
                                   }}
-                                  className="w-48 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
+                                  className="h-7 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-900 focus:border-slate-900 focus:outline-none pointer-coarse:h-8"
                                 />
                                 <button
                                   type="button"
                                   disabled={savingSessionRename}
                                   onClick={() => void handleSaveRenameSession(s.id)}
                                   title="Lưu tên mới"
-                                  className="rounded-lg bg-slate-900 p-1.5 text-white hover:bg-slate-800 disabled:opacity-50"
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 pointer-coarse:h-8 pointer-coarse:w-8"
                                 >
                                   <Check className="h-3.5 w-3.5" />
                                 </button>
@@ -2380,13 +2390,13 @@ export function DashboardPageClient({
                                   type="button"
                                   onClick={() => setEditingSessionId(null)}
                                   title="Hủy"
-                                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 pointer-coarse:h-8 pointer-coarse:w-8"
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             ) : (
-                              <div className="flex items-center gap-2">
+                              <div className="flex h-7 min-w-0 items-center gap-2 pointer-coarse:h-8">
                                 <span
                                   className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
                                     s.platform === "shopee"
@@ -2398,7 +2408,7 @@ export function DashboardPageClient({
                                 </span>
                                 <span
                                   title={s.fileName}
-                                  className="max-w-[260px] truncate font-bold text-slate-900 xl:max-w-[360px]"
+                                  className="min-w-0 truncate font-bold text-slate-900"
                                 >
                                   {s.fileName}
                                 </span>
@@ -2413,12 +2423,15 @@ export function DashboardPageClient({
                               </div>
                             )}
                             {s.shopName && (
-                              <div className="mt-0.5 text-[11px] text-slate-500">
+                              <div
+                                title={s.shopName}
+                                className="mt-0.5 truncate text-[11px] text-slate-500"
+                              >
                                 Shop: {s.shopName}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="whitespace-nowrap px-3 py-3 text-slate-600">
                             <div>
                               {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
                             </div>
@@ -2427,14 +2440,14 @@ export function DashboardPageClient({
                               {new Date(s.createdAt).toLocaleString("vi-VN")}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                          <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700">
                             {s.totalOrders}
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                          <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700">
                             {formatVnd(s.totalGmv)}
                           </td>
                           <td
-                            className={`px-4 py-3 text-right font-bold tabular-nums ${
+                            className={`whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums ${
                               s.totalNetProfit < 0
                                 ? "text-rose-600"
                                 : "text-emerald-700"
@@ -2442,7 +2455,7 @@ export function DashboardPageClient({
                           >
                             {formatVnd(s.totalNetProfit)}
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                             <div className="font-extrabold text-rose-700">
                               {formatVnd(s.potentialLeakAmount)}
                             </div>
@@ -2450,11 +2463,11 @@ export function DashboardPageClient({
                               {s.flaggedOrdersCount} đơn cờ đỏ
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-right">
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-2">
                               <Link
                                 href={`/audit/${s.id}`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
                               >
                                 Mở báo cáo
                                 <ArrowRight className="h-3 w-3" />
