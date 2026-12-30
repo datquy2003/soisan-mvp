@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const csrfDenied = rejectCrossOriginRequest(request);
   if (csrfDenied) return csrfDenied;
 
-  const supabase = await getSupabaseServerClient();
+  const supabase = await getSupabaseServerClient({ allowSessionClear: true });
   if (supabase) {
     // Strictly revoke ONLY the current device/browser session so signing out on one device
     // never disconnects the user's other active devices (e.g. iPhone Safari vs laptop).

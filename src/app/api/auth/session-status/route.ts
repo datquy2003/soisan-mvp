@@ -13,6 +13,7 @@ import {
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
   isAuthBannedError,
+  isRefreshTokenRaceError,
   isTransientAuthError,
   resolveHeaderAvatarSrc,
   signGateToken,
@@ -113,10 +114,27 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (authErr && isRefreshTokenRaceError(authErr)) {
+    // Concurrent 1-hour JWT refresh-token rotation race against Chrome's autoRefreshToken:
+    // NEVER wipe cookies on the server response (which would overwrite Chrome's new cookie);
+    // instruct client to confirm smoothly via its own single-tab browser mutex.
+    return NextResponse.json({ ok: true, status: "refresh_race" as const });
+  }
+
   if (authErr || !user) {
-    const res = NextResponse.json({ ok: true, status: "deleted" as const });
-    wipeSessionCookies(request, res, isSecure);
-    return res;
+    const code = (authErr?.code ?? "").toLowerCase();
+    const msg = (authErr?.message ?? "").toLowerCase();
+    const isAuthoritativeUserDeleted =
+      code === "user_not_found" ||
+      msg.includes("user from sub claim in jwt does not exist");
+    if (isAuthoritativeUserDeleted) {
+      const res = NextResponse.json({ ok: true, status: "deleted" as const });
+      wipeSessionCookies(request, res, isSecure);
+      return res;
+    }
+    // Session ended or token stale without confirming user deletion: do NOT wipe cookies
+    // blindly from a background status probe; let the browser client verify via its mutex.
+    return NextResponse.json({ ok: true, status: "unauthenticated" as const });
   }
 
   const db = admin ?? supabase;

@@ -394,6 +394,35 @@ export function isTransientAuthError(
   );
 }
 
+/**
+ * Detects concurrent refresh-token rotation collisions (`400 refresh_token_not_found` /
+ * `refresh_token_already_used`) when Chrome's `autoRefreshToken` and a parallel Next.js
+ * SSR/API request attempt to rotate an expiring 1-hour JWT simultaneously.
+ * Server middleware & background status probes must defer to the browser client's
+ * single-tab mutex rather than wiping cookies or falsely treating the account as deleted.
+ */
+export function isRefreshTokenRaceError(
+  error:
+    | { name?: string; status?: number; code?: string; message?: string }
+    | null
+    | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toLowerCase();
+  if (
+    code === "refresh_token_not_found" ||
+    code === "refresh_token_already_used"
+  ) {
+    return true;
+  }
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    msg.includes("refresh token not found") ||
+    msg.includes("refresh token already used") ||
+    msg.includes("invalid refresh token")
+  );
+}
+
 export function buildGateCookieOptions(params: {
   isSecure: boolean;
   maxAgeSeconds: number;

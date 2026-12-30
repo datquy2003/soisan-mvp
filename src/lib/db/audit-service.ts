@@ -50,7 +50,11 @@ import {
 import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
 import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
-import { syncClientAvatarCache } from "@/lib/security/auth-gates";
+import {
+  isRefreshTokenRaceError,
+  isTransientAuthError,
+  syncClientAvatarCache,
+} from "@/lib/security/auth-gates";
 import type { UnreadSupportSummary } from "@/lib/support/inbox-helpers";
 
 const LOCAL_SHOPS_KEY = "soisan_local_shops_v1";
@@ -847,6 +851,14 @@ export async function getCurrentProfile(opts?: {
         data: { user: liveUser },
         error: liveAuthErr,
       } = await supabase.auth.getUser();
+
+      if (
+        liveAuthErr &&
+        (isTransientAuthError(liveAuthErr) ||
+          isRefreshTokenRaceError(liveAuthErr))
+      ) {
+        return profileCache?.value ?? null;
+      }
 
       if (liveAuthErr || !liveUser) {
         await signOutUser({ broadcast: true });

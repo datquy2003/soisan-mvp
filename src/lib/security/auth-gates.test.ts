@@ -376,7 +376,7 @@ describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
     ).toEqual({ action: "allow", clearAuthCookies: true });
   });
 
-  it("allows /banned for freshly kicked guests carrying server-signed banned gate cookie and detects GoTrue ban vs transient errors", () => {
+  it("allows /banned for freshly kicked guests carrying server-signed banned gate cookie and detects GoTrue ban vs transient errors", async () => {
     expect(isAuthBannedError({ code: "user_banned", message: "User is banned" })).toBe(true);
     expect(isAuthBannedError({ message: "User is banned until 2126" })).toBe(true);
     expect(isAuthBannedError({ message: "User from sub claim in JWT does not exist" })).toBe(false);
@@ -390,6 +390,38 @@ describe("evaluateMiddlewareRoutePolicy — full route guard matrix", () => {
     expect(isTransientAuthError({ status: 401, code: "session_not_found", message: "Session from session_id claim in JWT does not exist" })).toBe(false);
     expect(isTransientAuthError({ status: 403, code: "user_not_found", message: "User from sub claim in JWT does not exist" })).toBe(false);
     expect(isTransientAuthError(null)).toBe(false);
+
+    // Concurrent 1-hour JWT refresh-token rotation collisions MUST be recognized so SSR/status probes
+    // defer to the browser client instead of wiping freshly rotated cookies!
+    const { isRefreshTokenRaceError } = await import("./auth-gates");
+    expect(
+      isRefreshTokenRaceError({
+        status: 400,
+        code: "refresh_token_not_found",
+        message: "Invalid Refresh Token: Refresh Token Not Found",
+      })
+    ).toBe(true);
+    expect(
+      isRefreshTokenRaceError({
+        status: 400,
+        code: "refresh_token_already_used",
+        message: "Invalid Refresh Token: Already Used",
+      })
+    ).toBe(true);
+    expect(
+      isRefreshTokenRaceError({
+        status: 403,
+        code: "user_not_found",
+        message: "User from sub claim in JWT does not exist",
+      })
+    ).toBe(false);
+    expect(
+      isRefreshTokenRaceError({
+        status: 403,
+        code: "session_not_found",
+        message: "Session not found",
+      })
+    ).toBe(false);
 
     expect(
       evaluateMiddlewareRoutePolicy({

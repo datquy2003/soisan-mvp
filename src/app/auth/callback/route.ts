@@ -108,7 +108,7 @@ export async function GET(request: NextRequest) {
     return redirectExpired(origin, expiredKind, secret);
   }
 
-  const supabase = await getSupabaseServerClient();
+  const supabase = await getSupabaseServerClient({ allowSessionClear: true });
   if (!supabase) {
     return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
   }

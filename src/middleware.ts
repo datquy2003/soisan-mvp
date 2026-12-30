@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   FRESH_AUTH_COOKIE_NAME,
+  isPureAuthTokenClearBatch,
   toSessionCookieOptions,
 } from "@/lib/auth/session-cookies";
 import { BAN_CHECK_COOKIE } from "@/lib/security/ban-cookie";
@@ -19,6 +20,7 @@ import {
   HEADER_SNAPSHOT_TTL_MS,
   type HeaderSnapshotPayload,
   isAuthBannedError,
+  isRefreshTokenRaceError,
   isTransientAuthError,
   LINK_EXPIRED_GATE_COOKIE,
   PENDING_RECOVERY_COOKIE,
@@ -194,6 +196,9 @@ export async function middleware(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
+          if (isPureAuthTokenClearBatch(cookiesToSet)) {
+            return;
+          }
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
@@ -214,6 +219,11 @@ export async function middleware(request: NextRequest) {
     }
   );
 
+  const isPrefetchRequest =
+    request.headers.get("purpose") === "prefetch" ||
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("x-middleware-prefetch") === "1";
+
   // Authoritative server verification: catches deleted users & revoked tokens immediately
   const {
     data: { user },
@@ -224,8 +234,15 @@ export async function middleware(request: NextRequest) {
   let headerSnapshot: HeaderSnapshotPayload | null = null;
   let bannedByAuthLayer = false;
 
-  if (authErr && isTransientAuthError(authErr)) {
-    // Transient Supabase / network error: preserve existing cookies rather than logging user out
+  if (
+    authErr &&
+    (isTransientAuthError(authErr) ||
+      isRefreshTokenRaceError(authErr) ||
+      (isPrefetchRequest && !isAuthBannedError(authErr)))
+  ) {
+    // Transient Supabase / network error, concurrent 1-hour JWT refresh-token race
+    // against Chrome's autoRefreshToken, or background RSC prefetch: preserve existing
+    // browser cookies rather than overwriting a freshly rotated token!
     return supabaseResponse;
   }
 

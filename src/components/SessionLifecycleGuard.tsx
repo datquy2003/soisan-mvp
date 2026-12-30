@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   attachTabLifecycleListeners,
   ensureActiveTabSession,
@@ -13,6 +14,10 @@ import {
   markCurrentTabAuthenticated,
   TAB_AUTH_STORAGE_KEY,
 } from "@/lib/auth/session-lifecycle";
+import {
+  isRefreshTokenRaceError,
+  isTransientAuthError,
+} from "@/lib/security/auth-gates";
 import {
   invalidateAllClientCaches,
   signOutUser,
@@ -137,7 +142,13 @@ export function SessionLifecycleGuard() {
         if (!res.ok) return;
         const data = (await res.json()) as {
           ok?: boolean;
-          status?: "active" | "banned" | "deleted" | "guest";
+          status?:
+            | "active"
+            | "banned"
+            | "deleted"
+            | "guest"
+            | "refresh_race"
+            | "unauthenticated";
         };
         if (!data.ok) return;
 
@@ -145,6 +156,42 @@ export function SessionLifecycleGuard() {
           kickInProgressRef.current = true;
           await signOutUser({ broadcast: true });
           window.location.replace("/login?reason=account_removed");
+        } else if (
+          data.status === "refresh_race" ||
+          data.status === "unauthenticated"
+        ) {
+          // Confirm through the browser client's single-tab navigator.locks mutex so an
+          // in-flight 1-hour JWT refresh-token rotation NEVER causes a false logout on PC!
+          const browserSupabase = getSupabaseBrowserClient();
+          if (!browserSupabase) return;
+          const {
+            data: { user: liveUser },
+            error: liveErr,
+          } = await browserSupabase.auth.getUser();
+          if (
+            liveUser ||
+            isTransientAuthError(liveErr) ||
+            isRefreshTokenRaceError(liveErr)
+          ) {
+            return;
+          }
+          if (kickInProgressRef.current) return;
+          kickInProgressRef.current = true;
+          const isDeleted =
+            (liveErr?.code ?? "").toLowerCase() === "user_not_found" ||
+            (liveErr?.message ?? "")
+              .toLowerCase()
+              .includes("user from sub claim in jwt does not exist");
+          await signOutUser({ broadcast: true });
+          if (isDeleted) {
+            window.location.replace("/login?reason=account_removed");
+          } else if (isProtectedRoutePath(curPath) || curPath === "/login") {
+            window.location.replace("/login?reason=session_expired");
+          } else if (curPath === "/") {
+            window.location.replace("/?sessionEnded=1");
+          } else {
+            window.location.reload();
+          }
         } else if (data.status === "banned" && !curPath.startsWith("/banned")) {
           kickInProgressRef.current = true;
           invalidateAllClientCaches();

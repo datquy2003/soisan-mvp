@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { isPureAuthTokenClearBatch } from "./session-cookies";
 import {
   attachTabLifecycleListeners,
   broadcastAuthSignedIn,
@@ -38,6 +39,51 @@ describe("toSessionCookieOptions", () => {
     });
     expect(byEmpty.maxAge).toBe(0);
     expect(byEmpty.expires).toBeInstanceOf(Date);
+  });
+
+  it("blocks pure sb-*-auth-token wipe batches from lost concurrent refresh races while allowing TOKEN_REFRESHED chunk-shrinking and PKCE cleanup", () => {
+    // Lost refresh-token race inside @supabase/ssr emits SIGNED_OUT with ONLY empty auth-token deletions
+    expect(
+      isPureAuthTokenClearBatch([
+        {
+          name: "sb-dmalyagjtsufpkdhiitl-auth-token.0",
+          value: "",
+          options: { maxAge: 0 },
+        },
+        {
+          name: "sb-dmalyagjtsufpkdhiitl-auth-token.1",
+          value: "",
+          options: { maxAge: 0 },
+        },
+      ])
+    ).toBe(true);
+
+    // Valid TOKEN_REFRESHED shrinking from 2 chunks (.0 + .1) to 1 chunk (.0) MUST be allowed
+    expect(
+      isPureAuthTokenClearBatch([
+        {
+          name: "sb-dmalyagjtsufpkdhiitl-auth-token.1",
+          value: "",
+          options: { maxAge: 0 },
+        },
+        {
+          name: "sb-dmalyagjtsufpkdhiitl-auth-token.0",
+          value: "base64-eyJhbGciOi...",
+          options: { maxAge: 34560000 },
+        },
+      ])
+    ).toBe(false);
+
+    // PKCE code verifier removal MUST be allowed
+    expect(
+      isPureAuthTokenClearBatch([
+        {
+          name: "sb-dmalyagjtsufpkdhiitl-auth-token-code-verifier",
+          value: "",
+          options: { maxAge: 0 },
+        },
+      ])
+    ).toBe(false);
   });
 });
 
@@ -149,6 +195,21 @@ describe("evaluateTabSessionState", () => {
         navigationType: "reload",
         now,
         isMobileBrowser: true,
+      })
+    ).toBe("allow");
+
+    // Desktop PC Chrome / Edge "Memory Saver" discarding a background tab for 30 minutes (`wasDiscarded: true`)
+    // MUST keep the user's PC session alive when clicking back into the tab!
+    expect(
+      evaluateTabSessionState({
+        hasSupabaseAuthCookie: true,
+        hasFreshAuthCookie: false,
+        hasTabAuthMarker: true,
+        lastUnloadAt: now - 30 * 60_000,
+        navigationType: "reload",
+        now,
+        isMobileBrowser: false,
+        wasDiscarded: true,
       })
     ).toBe("allow");
 

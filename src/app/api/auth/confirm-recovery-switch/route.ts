@@ -78,7 +78,9 @@ export async function POST(request: NextRequest) {
   }
 
   // 1. Sign out current Account A cleanly on this browser only
-  const sessionClient = await getSupabaseServerClient();
+  const sessionClient = await getSupabaseServerClient({
+    allowSessionClear: true,
+  });
   if (sessionClient) {
     await sessionClient.auth.signOut({ scope: "local" }).catch(() => undefined);
   }

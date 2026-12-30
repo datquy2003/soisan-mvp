@@ -24,8 +24,8 @@ export const TAB_UNLOAD_AT_STORAGE_KEY = "soisan_tab_unload_at_v1";
 export const AUTH_BROADCAST_CHANNEL = "soisan_session_lifecycle_v1";
 
 // Thresholds for distinguishing a fast F5 / in-app navigation from a closed-tab/browser restore
-export const MAX_RELOAD_UNLOAD_GAP_MS = 12_000;
-export const MAX_NAVIGATE_UNLOAD_GAP_MS = 5_000;
+export const MAX_RELOAD_UNLOAD_GAP_MS = 30_000;
+export const MAX_NAVIGATE_UNLOAD_GAP_MS = 15_000;
 export const OTHER_TAB_PROBE_TIMEOUT_MS = 140;
 
 export type NavigationKind =
@@ -113,6 +113,7 @@ export function evaluateTabSessionState(params: {
   navigationType: NavigationKind;
   now: number;
   isMobileBrowser?: boolean;
+  wasDiscarded?: boolean;
 }): TabSessionDecision {
   const {
     hasSupabaseAuthCookie,
@@ -122,6 +123,7 @@ export function evaluateTabSessionState(params: {
     navigationType,
     now,
     isMobileBrowser = false,
+    wasDiscarded = false,
   } = params;
 
   if (!hasSupabaseAuthCookie) {
@@ -133,11 +135,14 @@ export function evaluateTabSessionState(params: {
   }
 
   if (hasTabAuthMarker) {
-    // On mobile browsers (e.g. iPhone Safari), switching apps for 3-15 minutes triggers
-    // background suspension & OS tab reload while keeping sessionStorage alive for that open tab.
-    // Closing the tab wipes sessionStorage (`hasTabAuthMarker = false`) and still expires properly below.
+    // 1) On mobile browsers (e.g. iPhone Safari), switching apps triggers background suspension
+    //    & OS tab reload while keeping sessionStorage alive for that open tab.
+    // 2) On Desktop PC browsers (Chrome 110+, Edge, Brave, Cốc Cốc), built-in "Memory Saver /
+    //    Tab Sleeping" discards inactive background tabs to free RAM (`document.wasDiscarded === true`)
+    //    even though the user NEVER closed the tab or browser!
     if (
       !isMobileBrowser &&
+      !wasDiscarded &&
       lastUnloadAt !== null &&
       Number.isFinite(lastUnloadAt)
     ) {
@@ -365,6 +370,9 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
     const isMobileBrowser =
       typeof navigator !== "undefined" &&
       isMobileBrowserUserAgent(navigator.userAgent ?? "");
+    const wasDiscarded = Boolean(
+      (document as Document & { wasDiscarded?: boolean }).wasDiscarded
+    );
 
     const decision = evaluateTabSessionState({
       hasSupabaseAuthCookie: hasAuthCookie,
@@ -374,6 +382,7 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
       navigationType: readNavigationKind(),
       now: Date.now(),
       isMobileBrowser,
+      wasDiscarded,
     });
 
     if (decision === "guest") {
@@ -394,14 +403,9 @@ export function ensureActiveTabSession(): Promise<TabSessionResolution> {
       return "active";
     }
 
-    if (decision === "expired_restore") {
-      clearTabSessionMarkers();
-      lastResolvedState = "expired";
-      sessionGatePromise = Promise.resolve("expired");
-      return "expired";
-    }
-
-    // decision === "probe_other_tabs"
+    // Both `probe_other_tabs` AND `expired_restore` probe live sibling tabs first:
+    // if ANY other SoiSàn tab is currently open on this browser, the browser was NOT
+    // closed — keep the session active instead of broadcasting FORCE_SIGNOUT to open tabs!
     const anotherTabIsOpen = await probeForAnotherLiveTab();
     if (anotherTabIsOpen) {
       markCurrentTabAuthenticated();
