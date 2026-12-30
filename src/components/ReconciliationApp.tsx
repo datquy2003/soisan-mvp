@@ -46,6 +46,7 @@ import {
   updateShopCustomColumnMap,
   upsertShopSkuCosts,
 } from "@/lib/db/audit-service";
+import { resolveEntitlementLockState } from "@/lib/db/entitlement-locks";
 import {
   applySavedShopColumnMap,
   getMapperSummary,
@@ -301,7 +302,16 @@ export function ReconciliationApp() {
       setProfileLoaded(true);
       setShops(s);
       setShopsLoaded(true);
-      if (initialShopId && s.some((shop) => shop.id === initialShopId)) {
+      const initLock = resolveEntitlementLockState({
+        profile: p,
+        shops: s,
+        sessions: [],
+      });
+      if (
+        initialShopId &&
+        s.some((shop) => shop.id === initialShopId) &&
+        !initLock.lockedShopIds.has(initialShopId)
+      ) {
         setSelectedShopId(initialShopId);
       }
     });
@@ -319,20 +329,58 @@ export function ReconciliationApp() {
     };
   }, []);
 
-  // Sync profile live if plan expires to the second or profile is edited in /profile
+  // Sync profile & shop locks live if plan expires to the second or profile is edited
   useEffect(() => {
     const onUpdated = (event: Event) => {
       const next = (event as CustomEvent<UserProfile | null>).detail ?? null;
       setProfile(next);
     };
+    const onEntitlementsSynced = () => {
+      void Promise.all([
+        getCurrentProfile({ forceRefresh: true }),
+        listShops({ forceRefresh: true }),
+      ]).then(([p, s]) => {
+        setProfile(p);
+        setShops(s);
+      });
+    };
     window.addEventListener("soisan-profile-updated", onUpdated);
-    return () =>
+    window.addEventListener("soisan-entitlements-synced", onEntitlementsSynced);
+    return () => {
       window.removeEventListener("soisan-profile-updated", onUpdated);
+      window.removeEventListener(
+        "soisan-entitlements-synced",
+        onEntitlementsSynced
+      );
+    };
   }, []);
 
-  // Load shop-specific SKU costs when user switches shop
+  const shopLockState = useMemo(
+    () =>
+      resolveEntitlementLockState({
+        profile,
+        shops,
+        sessions: [],
+      }),
+    [profile, shops]
+  );
+
+  // Auto-detach selectedShopId if the currently selected shop becomes locked on downgrade/expiry
   useEffect(() => {
-    if (!selectedShopId) return;
+    if (selectedShopId && shopLockState.lockedShopIds.has(selectedShopId)) {
+      setSelectedShopId("");
+    }
+  }, [selectedShopId, shopLockState.lockedShopIds]);
+
+  // Load shop-specific SKU costs when user switches shop (Pro / Agency active & unlocked shop only — Gap #4)
+  useEffect(() => {
+    if (
+      !selectedShopId ||
+      !shopLockState.limits.canReadShopSkuCloud ||
+      shopLockState.lockedShopIds.has(selectedShopId)
+    ) {
+      return;
+    }
     let active = true;
     void getShopSkuCosts(selectedShopId).then((shopCosts) => {
       if (active && Object.keys(shopCosts).length > 0) {
@@ -342,7 +390,11 @@ export function ReconciliationApp() {
     return () => {
       active = false;
     };
-  }, [selectedShopId]);
+  }, [
+    selectedShopId,
+    shopLockState.limits.canReadShopSkuCloud,
+    shopLockState.lockedShopIds,
+  ]);
 
   const skuSyncTimerRef = useRef<number | null>(null);
   const pendingSkuSyncRef = useRef<{
@@ -430,10 +482,16 @@ export function ReconciliationApp() {
         return;
       }
 
-      const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
+      const activeShop =
+        selectedShopId && !shopLockState.lockedShopIds.has(selectedShopId)
+          ? (shops.find((s) => s.id === selectedShopId) ?? null)
+          : null;
+      const savedColMap = shopLockState.limits.canPersistShopColumnMap
+        ? activeShop?.customColumnMap
+        : undefined;
       const { mapping: resolvedMapping } = applySavedShopColumnMap(
         parsed.suggestedMapping,
-        activeShop?.customColumnMap,
+        savedColMap,
         parsed.headers
       );
 
@@ -679,10 +737,16 @@ export function ReconciliationApp() {
       selectedPlatform,
       sheetName
     );
-    const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
+    const activeShop =
+      selectedShopId && !shopLockState.lockedShopIds.has(selectedShopId)
+        ? (shops.find((s) => s.id === selectedShopId) ?? null)
+        : null;
+    const savedColMap = shopLockState.limits.canPersistShopColumnMap
+      ? activeShop?.customColumnMap
+      : undefined;
     const { mapping: resolvedMapping } = applySavedShopColumnMap(
       reparsed.suggestedMapping,
-      activeShop?.customColumnMap,
+      savedColMap,
       reparsed.headers
     );
     setPreview(reparsed);
@@ -1292,6 +1356,7 @@ export function ReconciliationApp() {
           initialFiles={stagedMultiFiles}
           initialPlatform={selectedPlatform}
           shops={shops}
+          lockedShopIds={shopLockState.lockedShopIds}
           initialShopId={selectedShopId}
           limits={multiFileLimits}
           isProTier={
@@ -1315,7 +1380,10 @@ export function ReconciliationApp() {
           onSelectPlatform={setSelectedPlatform}
           shops={shops}
           selectedShopId={selectedShopId}
+          lockedShopIds={shopLockState.lockedShopIds}
+          canLoadShopSkuCloud={shopLockState.limits.canReadShopSkuCloud}
           onSelectShopId={(nextId) => {
+            if (nextId && shopLockState.lockedShopIds.has(nextId)) return;
             setSelectedShopId(nextId);
             const found = shops.find((s) => s.id === nextId);
             if (found) setSelectedPlatform(found.platform);
@@ -1415,7 +1483,12 @@ export function ReconciliationApp() {
                 <ShopSelectorDropdown
                   shops={shops}
                   selectedShopId={selectedShopId}
-                  onSelect={(nextId) => setSelectedShopId(nextId)}
+                  lockedShopIds={shopLockState.lockedShopIds}
+                  disableLockedShops
+                  onSelect={(nextId) => {
+                    if (nextId && shopLockState.lockedShopIds.has(nextId)) return;
+                    setSelectedShopId(nextId);
+                  }}
                   emptyLabel="Dùng chung"
                   ariaLabel="Chọn gian hàng lưu phiên"
                   compact
@@ -1784,10 +1857,14 @@ export function ReconciliationApp() {
               : undefined
           }
           selectedShopName={
-            shops.find((s) => s.id === selectedShopId)?.name ?? null
+            selectedShopId && !shopLockState.lockedShopIds.has(selectedShopId)
+              ? (shops.find((s) => s.id === selectedShopId)?.name ?? null)
+              : null
           }
           onSaveShopTemplate={
-            selectedShopId
+            selectedShopId &&
+            !shopLockState.lockedShopIds.has(selectedShopId) &&
+            shopLockState.limits.canPersistShopColumnMap
               ? async (nextMapping) => {
                   const serialized = serializeShopColumnMap(nextMapping);
                   await updateShopCustomColumnMap(selectedShopId, serialized);

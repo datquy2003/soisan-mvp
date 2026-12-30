@@ -60,6 +60,7 @@ interface MultiFileWorkbenchProps {
   initialFiles: File[];
   initialPlatform: Platform;
   shops: ShopRecord[];
+  lockedShopIds?: ReadonlySet<string>;
   initialShopId: string;
   limits: MultiFileLimits;
   isProTier?: boolean;
@@ -108,6 +109,7 @@ export function MultiFileWorkbench({
   initialFiles,
   initialPlatform,
   shops,
+  lockedShopIds,
   initialShopId,
   limits,
   isProTier = false,
@@ -117,10 +119,26 @@ export function MultiFileWorkbench({
   onOpenSingleFile,
   onGuardStateChange,
 }: MultiFileWorkbenchProps) {
+  const unlockedShops = useMemo(
+    () =>
+      shops.filter(
+        (s) => !s.lockedAt && !Boolean(lockedShopIds?.has(s.id))
+      ),
+    [shops, lockedShopIds]
+  );
+  const safeInitialShopId = useMemo(
+    () =>
+      initialShopId && unlockedShops.some((s) => s.id === initialShopId)
+        ? initialShopId
+        : "",
+    [initialShopId, unlockedShops]
+  );
   const canUseBatch = limits.maxBatchFiles > 1;
-  // Smart default: if user already picked 1 shop -> Merge; if user has >=2 shops & didn't pick 1 shop -> Batch
+  // Smart default: if user already picked 1 shop -> Merge; if user has >=2 unlocked shops & didn't pick 1 shop -> Batch
   const [mode, setMode] = useState<MultiFileMode>(() =>
-    canUseBatch && !initialShopId && shops.length >= 2 ? "batch" : "merge"
+    canUseBatch && !safeInitialShopId && unlockedShops.length >= 2
+      ? "batch"
+      : "merge"
   );
 
   // Shared file list (kept in sync across both modes until batch completes)
@@ -131,7 +149,7 @@ export function MultiFileWorkbench({
 
   // ---- Mode 1: Merge Same-Shop state ----
   const [selectedShopId, setSelectedShopId] = useState<string>(
-    () => initialShopId
+    () => safeInitialShopId
   );
   const [platform, setPlatform] = useState<Platform>(() => initialPlatform);
   const [mergeError, setMergeError] = useState<string | null>(null);
@@ -145,7 +163,7 @@ export function MultiFileWorkbench({
       buildBatchQueueItem(
         file,
         `${makeFileKey(file)}::${idx}`,
-        shops,
+        unlockedShops,
         initialPlatform
       )
     )
@@ -158,8 +176,8 @@ export function MultiFileWorkbench({
   onGuardStateChangeRef.current = onGuardStateChange;
   const batchItemsRef = useRef<BatchQueueItem[]>(batchItems);
   batchItemsRef.current = batchItems;
-  const shopsRef = useRef<readonly ShopRecord[]>(shops);
-  shopsRef.current = shops;
+  const shopsRef = useRef<readonly ShopRecord[]>(unlockedShops);
+  shopsRef.current = unlockedShops;
   const modeRef = useRef<MultiFileMode>(mode);
   modeRef.current = mode;
 
@@ -204,9 +222,9 @@ export function MultiFileWorkbench({
     };
   }, []);
 
-  // Re-apply filename auto-match when shops finish loading asynchronously after mount
+  // Re-apply filename auto-match when unlockedShops finish loading asynchronously after mount
   useEffect(() => {
-    if (shops.length === 0) return;
+    if (unlockedShops.length === 0) return;
     setBatchItems((prev) => {
       let changed = false;
       const next = prev.map((row) => {
@@ -220,7 +238,7 @@ export function MultiFileWorkbench({
         const suggested = suggestShopForFileName(
           row.file.name,
           row.detectedPlatform,
-          shops
+          unlockedShops
         );
         if (!suggested) return row;
         changed = true;
@@ -233,7 +251,7 @@ export function MultiFileWorkbench({
       });
       return changed ? next : prev;
     });
-  }, [shops]);
+  }, [unlockedShops]);
 
   const uninspectedPendingCount = batchItems.filter(
     (item) => item.status === "pending" && !inspectedKeysRef.current.has(item.id)
@@ -347,7 +365,7 @@ export function MultiFileWorkbench({
         buildBatchQueueItem(
           file,
           `${makeFileKey(file)}::${Date.now()}_${idx}`,
-          shops,
+          unlockedShops,
           initialPlatform
         )
       ),
@@ -887,6 +905,8 @@ export function MultiFileWorkbench({
                 <ShopSelectorDropdown
                   shops={shops}
                   selectedShopId={selectedShopId}
+                  lockedShopIds={lockedShopIds}
+                  disableLockedShops
                   disabled={processing}
                   onSelect={(nextId) => {
                     setSelectedShopId(nextId);
@@ -1260,11 +1280,18 @@ export function MultiFileWorkbench({
                           className="min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:opacity-70 sm:max-w-[200px]"
                         >
                           <option value="">Chưa gắn gian hàng</option>
-                          {shops.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              [{s.platform === "shopee" ? "SP" : "TT"}] {s.name}
-                            </option>
-                          ))}
+                          {shops.map((s) => {
+                            const isLocked =
+                              Boolean(s.lockedAt) ||
+                              Boolean(lockedShopIds?.has(s.id));
+                            return (
+                              <option key={s.id} value={s.id} disabled={isLocked}>
+                                {isLocked ? "🔒 " : ""}[
+                                {s.platform === "shopee" ? "SP" : "TT"}] {s.name}
+                                {isLocked ? " (Đang khóa)" : ""}
+                              </option>
+                            );
+                          })}
                         </select>
 
                         {item.status !== "saved" && (

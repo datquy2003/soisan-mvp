@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { syncUserPlanLocksInDb } from "@/lib/db/server-plan-locks";
 import {
   type ActiveProProrationContext,
   calculateCyclePrice,
@@ -347,6 +348,9 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+
+  // Paid upgrade or renewal succeeded: unlock eligible preserved shops & audit sessions up to `nextTier` quota!
+  await syncUserPlanLocksInDb(admin, sub.user_id, true);
 
   // AFTER profile upgrade succeeds: if upgrading to Agency, mark ALL prior active Pro subscriptions
   // as superseded ('expired') AND cancel any stale pending Pro invoices so they cannot interfere later!

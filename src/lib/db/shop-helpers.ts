@@ -51,13 +51,25 @@ export function validateShopInput(
  */
 export function getShopQuotaExceededMessage(
   tier: PlanTier,
-  maxShops: number
+  maxShops: number,
+  totalExistingShops?: number
 ): string {
+  const lockedExcess =
+    typeof totalExistingShops === "number" && totalExistingShops > maxShops
+      ? totalExistingShops - maxShops
+      : 0;
+
   if (tier === "agency") {
     return `Gói ${PLANS.agency.name} đã đạt tối đa ${maxShops} gian hàng. Bạn có thể xóa bớt gian hàng không còn sử dụng hoặc bấm nút Sửa trên gian hàng hiện có.`;
   }
   if (tier === "pro") {
+    if (lockedExcess > 0) {
+      return `Tài khoản đang có ${totalExistingShops} gian hàng (vượt hạn mức ${maxShops} gian hàng của gói ${PLANS.pro.name}). Vui lòng nâng cấp lên gói Kế toán / Agency (${PLANS.agency.maxShops} shop) để mở khóa toàn bộ hoặc xóa bớt gian hàng đang khóa trước khi thêm mới.`;
+    }
     return `Gói ${PLANS.pro.name} chỉ hỗ trợ tối đa ${maxShops} gian hàng. Vui lòng nâng cấp lên gói Kế toán / Agency (${PLANS.agency.maxShops} shop) để quản lý thêm gian hàng.`;
+  }
+  if (lockedExcess > 0) {
+    return `Tài khoản đang lưu ${totalExistingShops} gian hàng (gói ${PLANS.free.name} chỉ mở tối đa ${maxShops} gian hàng). Vui lòng nâng cấp gói Pro (${PLANS.pro.maxShops} shop) / Agency (${PLANS.agency.maxShops} shop) để mở khóa, hoặc xóa bớt gian hàng đang khóa nếu muốn tạo mới.`;
   }
   return `Gói ${PLANS.free.name} chỉ hỗ trợ tối đa ${maxShops} gian hàng. Vui lòng nâng cấp lên gói Pro (${PLANS.pro.maxShops} shop) hoặc Agency (${PLANS.agency.maxShops} shop) để thêm gian hàng mới.`;
 }

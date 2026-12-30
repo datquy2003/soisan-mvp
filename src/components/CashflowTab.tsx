@@ -70,6 +70,8 @@ interface CashflowTabProps {
   onSelectOrder?: (order: ReconciledOrder) => void;
   adSpend: number;
   onChangeAdSpend: (val: number) => void;
+  adSpendDisabled?: boolean;
+  adSpendLockedReason?: string | null;
   highFeeThresholdPct: number;
   onChangeHighFeeThresholdPct: (val: number) => void;
   onJumpToFlags: () => void;
@@ -92,6 +94,8 @@ export function CashflowTab({
   onSelectOrder,
   adSpend,
   onChangeAdSpend,
+  adSpendDisabled = false,
+  adSpendLockedReason = null,
   highFeeThresholdPct,
   onChangeHighFeeThresholdPct,
   onJumpToFlags,
@@ -590,11 +594,13 @@ export function CashflowTab({
               inputMode="numeric"
               min={0}
               step={50000}
+              disabled={adSpendDisabled}
               value={adSpend}
-              onChange={(e) =>
-                onChangeAdSpend(Math.max(0, Number(e.target.value) || 0))
-              }
-              className="w-36 max-w-full shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none"
+              onChange={(e) => {
+                if (adSpendDisabled) return;
+                onChangeAdSpend(Math.max(0, Number(e.target.value) || 0));
+              }}
+              className="w-36 max-w-full shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-right text-xs font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
           <div className="flex items-center justify-between gap-3 sm:border-l sm:border-slate-100 sm:pl-4">
@@ -630,7 +636,12 @@ export function CashflowTab({
               </span>
             </div>
           </div>
-          {isDateFiltered && adSpend > 0 && (
+          {adSpendLockedReason && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900 sm:col-span-2">
+              {adSpendLockedReason}
+            </div>
+          )}
+          {isDateFiltered && adSpend > 0 && !adSpendDisabled && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900 sm:col-span-2">
               Lưu ý: Đang trừ toàn bộ chi phí Ads cả kỳ ({formatVnd(adSpend)}) vào khoảng ngày đang lọc — bạn có thể điều chỉnh lại số Ads cho khớp khoảng ngày này.
             </div>

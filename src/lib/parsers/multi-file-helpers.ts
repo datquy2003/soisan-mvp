@@ -190,6 +190,7 @@ export function suggestShopForFileName(
   let bestScore = 0;
 
   for (const shop of shops) {
+    if (shop.lockedAt) continue;
     const normShop = normalizeMatchText(shop.name);
     if (!normShop) continue;
     const compactShop = normShop.replace(/\s+/g, "");

@@ -496,22 +496,41 @@ export function ColumnMapperModal({
             )}
           </div>
 
-          {/* Optional: Save custom mapping template for selected shop */}
-          {selectedShopName && onSaveShopTemplate && summary.isValid && (
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 hover:bg-slate-100/70">
-              <input
-                type="checkbox"
-                checked={saveAsShopTemplate}
-                onChange={(e) => setSaveAsShopTemplate(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 accent-slate-900"
-              />
-              <Bookmark className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-              <span>
-                Nhớ mẫu ghép cột này cho gian hàng{" "}
-                <strong className="text-slate-900">{selectedShopName}</strong>{" "}
-                (lần sau tải file sẽ tự động khớp sẵn)
-              </span>
-            </label>
+          {/* Optional: Save custom mapping template for selected shop (Pro / Agency) */}
+          {selectedShopName && summary.isValid && (
+            onSaveShopTemplate ? (
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 hover:bg-slate-100/70">
+                <input
+                  type="checkbox"
+                  checked={saveAsShopTemplate}
+                  onChange={(e) => setSaveAsShopTemplate(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <Bookmark className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                <span>
+                  Nhớ mẫu ghép cột này cho gian hàng{" "}
+                  <strong className="text-slate-900">{selectedShopName}</strong>{" "}
+                  (lần sau tải file sẽ tự động khớp sẵn)
+                </span>
+              </label>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                <span className="flex items-center gap-2">
+                  <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    Lưu cố định mẫu ghép cột riêng cho shop{" "}
+                    <strong>{selectedShopName}</strong> là tính năng gói{" "}
+                    <strong>Pro / Agency</strong> (hiện áp dụng cho phiên này).
+                  </span>
+                </span>
+                <a
+                  href="/pricing"
+                  className="shrink-0 font-bold text-slate-900 underline"
+                >
+                  Xem gói Pro →
+                </a>
+              </div>
+            )
           )}
 
           {saveError && (

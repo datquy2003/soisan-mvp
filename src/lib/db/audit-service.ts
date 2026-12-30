@@ -43,6 +43,10 @@ import {
   getShopQuotaExceededMessage,
   validateShopInput,
 } from "@/lib/db/shop-helpers";
+import {
+  summarizeCappedOrderSlice,
+  type FreeCappedSessionSliceSummary,
+} from "@/lib/db/entitlement-locks";
 import { chunkArray, fetchAllSupabasePages } from "@/lib/db/pagination-helpers";
 import { validateSessionRename } from "@/lib/reconcile/report-summary";
 import { resolveEffectiveAvatarUrl } from "@/lib/profile/validation";
@@ -164,6 +168,10 @@ const sessionDetailCache = new Map<
   string,
   CacheEntry<{ session: AuditSessionRecord; orders: SavedOrderRecord[] }>
 >();
+const freeCappedSliceCache = new Map<
+  string,
+  CacheEntry<FreeCappedSessionSliceSummary>
+>();
 
 const inFlightMap = new Map<string, Promise<unknown>>();
 let authListenerBound = false;
@@ -185,6 +193,18 @@ function dedupeRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
+export function invalidateEntitlementDataCaches(): void {
+  shopsCache = null;
+  sessionsCache = null;
+  recoveredStatsCache = null;
+  dashboardClaimAlertsCache = null;
+  shopSessionsCache.clear();
+  shopSkuRowsCache.clear();
+  shopSkuMapCache.clear();
+  sessionDetailCache.clear();
+  freeCappedSliceCache.clear();
+}
+
 export function invalidateAllClientCaches(): void {
   profileCache = null;
   profileDetailsCache = null;
@@ -201,6 +221,7 @@ export function invalidateAllClientCaches(): void {
   shopSkuRowsCache.clear();
   shopSkuMapCache.clear();
   sessionDetailCache.clear();
+  freeCappedSliceCache.clear();
   syncClientAvatarCache(null, null);
 }
 
@@ -246,6 +267,14 @@ function seedGuestCaches(): void {
 }
 
 export function setCachedProfile(nextProfile: UserProfile | null): void {
+  const prev = profileCache?.value;
+  if (
+    prev &&
+    nextProfile &&
+    (prev.planTier !== nextProfile.planTier || prev.role !== nextProfile.role)
+  ) {
+    invalidateEntitlementDataCaches();
+  }
   profileCache = { value: nextProfile, fetchedAt: Date.now() };
   syncClientAvatarCache(nextProfile?.id ?? null, nextProfile?.avatarUrl ?? null);
   if (nextProfile && profileDetailsCache?.value) {
@@ -717,6 +746,7 @@ function mapAuditSessionRow(row: Record<string, unknown>): AuditSessionRecord {
     flaggedOrdersCount: Number(row.flagged_orders_count ?? 0),
     potentialLeakAmount: Number(row.potential_leak_amount ?? 0),
     createdAt: String(row.created_at),
+    lockedAt: (row.locked_at as string | null) ?? null,
   };
 }
 
@@ -862,9 +892,15 @@ export async function getCurrentProfile(opts?: {
 
     // Auto-sync DB if subscription expired to the second!
     if (evalCloud.isExpired && typeof window !== "undefined") {
-      void fetch("/api/subscriptions/sync-expiry", { method: "POST" }).catch(
-        () => undefined
-      );
+      void fetch("/api/subscriptions/sync-expiry", { method: "POST" })
+        .then((r) => r.json())
+        .then((res: { synced?: boolean }) => {
+          if (res?.synced) {
+            invalidateEntitlementDataCaches();
+            window.dispatchEvent(new CustomEvent("soisan-entitlements-synced"));
+          }
+        })
+        .catch(() => undefined);
     }
 
     const resolved: UserProfile = {
@@ -906,6 +942,13 @@ export async function getCurrentProfile(opts?: {
       createdAt: data.created_at,
     };
 
+    if (
+      profileCache?.value &&
+      (profileCache.value.planTier !== resolved.planTier ||
+        profileCache.value.role !== resolved.role)
+    ) {
+      invalidateEntitlementDataCaches();
+    }
     profileCache = { value: resolved, fetchedAt: Date.now() };
     syncClientAvatarCache(resolved.id, resolved.avatarUrl);
     return resolved;
@@ -1047,7 +1090,8 @@ export async function listShops(opts?: {
     const { data, error } = await supabase
       .from("shops")
       .select("*")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
 
     if (error || !data) return shopsCache?.value ?? [];
     const mapped: ShopRecord[] = data.map((row) => ({
@@ -1057,6 +1101,7 @@ export async function listShops(opts?: {
       platform: row.platform,
       customColumnMap: (row.custom_column_map ?? {}) as Partial<ColumnMapping>,
       createdAt: row.created_at,
+      lockedAt: (row.locked_at as string | null) ?? null,
     }));
     shopsCache = { value: mapped, fetchedAt: Date.now() };
     return mapped;
@@ -1099,7 +1144,7 @@ export async function createShop(
   if (existingShops.length >= maxShops) {
     throw new ShopActionError(
       "PLAN_LIMIT_REACHED",
-      getShopQuotaExceededMessage(tier, maxShops)
+      getShopQuotaExceededMessage(tier, maxShops, existingShops.length)
     );
   }
 
@@ -1141,6 +1186,7 @@ export async function createShop(
     platform: data.platform,
     customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
     createdAt: data.created_at,
+    lockedAt: (data.locked_at as string | null) ?? null,
   };
 
   shopsCache = {
@@ -1269,6 +1315,7 @@ export async function updateShop(
     platform: data.platform,
     customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
     createdAt: data.created_at,
+    lockedAt: (data.locked_at as string | null) ?? null,
   };
 
   if (shopsCache?.value) {
@@ -1313,6 +1360,19 @@ export async function updateShopCustomColumnMap(
   shopId: string,
   customMap: Partial<ColumnMapping>
 ): Promise<void> {
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canSaveShopColumnMap"
+    )
+  ) {
+    throw new Error(
+      "Lưu mẫu ánh xạ cột Excel riêng cho từng gian hàng là tính năng của gói Pro / Agency."
+    );
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const shops = readLocalShops();
@@ -1368,6 +1428,7 @@ export async function getShopById(shopId: string): Promise<ShopRecord | null> {
       platform: data.platform,
       customColumnMap: (data.custom_column_map ?? {}) as Partial<ColumnMapping>,
       createdAt: data.created_at,
+      lockedAt: (data.locked_at as string | null) ?? null,
     };
   });
 }
@@ -1376,6 +1437,17 @@ export async function listShopSkuCostRows(
   shopId: string,
   opts?: { forceRefresh?: boolean }
 ): Promise<ShopSkuCostRow[]> {
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canSaveShopSkuCogs"
+    )
+  ) {
+    return [];
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     const map = safeReadJson<Record<string, number>>(
@@ -1473,6 +1545,17 @@ export async function deleteShopSkuCost(
 export async function getShopSkuCosts(
   shopId: string
 ): Promise<Record<string, number>> {
+  const profile = await getCurrentProfile();
+  if (
+    !canAccessPlanFeature(
+      profile?.planTier,
+      profile?.role,
+      "canSaveShopSkuCogs"
+    )
+  ) {
+    return {};
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     return safeReadJson<Record<string, number>>(
@@ -1595,6 +1678,11 @@ export async function saveAuditSession(params: {
   const maxSaved =
     profile?.role === "superadmin" ? 999999 : PLANS[tier].maxSavedSessions;
   if (existingSessions.length >= maxSaved) {
+    if (existingSessions.length > maxSaved) {
+      throw new Error(
+        `Tài khoản đang lưu ${existingSessions.length} kỳ đối soát (vượt giới hạn ${maxSaved} kỳ của gói ${PLANS[tier].name}). Vui lòng nâng cấp gói Pro / Agency để mở khóa không giới hạn hoặc xóa bớt kỳ cũ trong Lịch sử.`
+      );
+    }
     throw new Error(
       `Gói ${PLANS[tier].name} chỉ lưu tối đa ${maxSaved} kỳ lịch sử đối soát. Vui lòng xóa kỳ cũ hoặc nâng cấp gói Pro để lưu không giới hạn.`
     );
@@ -1809,6 +1897,7 @@ export async function saveAuditSession(params: {
     flaggedOrdersCount: sessionRow.flagged_orders_count,
     potentialLeakAmount: Number(sessionRow.potential_leak_amount),
     createdAt: sessionRow.created_at,
+    lockedAt: (sessionRow.locked_at as string | null) ?? null,
   };
 
   if (sessionsCache?.value) {
@@ -1852,6 +1941,7 @@ export async function listAuditSessions(opts?: {
       .from("audit_sessions")
       .select("*, shops(name)")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(limit);
 
     if (error || !data) return sessionsCache?.value ?? [];
@@ -1890,6 +1980,7 @@ export async function listAuditSessionsByShop(
       .select("*, shops(name)")
       .eq("shop_id", shopId)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(200);
 
     if (error || !data) return cached?.value ?? [];
@@ -1951,9 +2042,141 @@ export async function deleteAuditSessions(
   }
   for (const id of uniqueIds) {
     sessionDetailCache.delete(id);
+    freeCappedSliceCache.delete(id);
   }
   recoveredStatsCache = null;
   dashboardClaimAlertsCache = null;
+}
+
+export function peekCachedFreeCappedSummaries(
+  sessions: readonly AuditSessionRecord[]
+): Record<string, FreeCappedSessionSliceSummary> {
+  const out: Record<string, FreeCappedSessionSliceSummary> = {};
+  for (const s of sessions) {
+    const entry = freeCappedSliceCache.get(s.id);
+    if (entry && isFresh(entry)) {
+      out[s.id] = entry.value;
+    }
+  }
+  return out;
+}
+
+/**
+ * Loads exact 50-order Free slice summaries (`ORDER BY id ASC LIMIT 50`, enforced by Postgres RLS)
+ * for unlocked Free sessions whose original `totalOrders > 50` (at most 2 unlocked sessions on Free, <= 100 rows total).
+ */
+export async function fetchFreeCappedSessionSummaries(
+  unlockedSessions: readonly AuditSessionRecord[],
+  opts?: { forceRefresh?: boolean }
+): Promise<Record<string, FreeCappedSessionSliceSummary>> {
+  const cap = PLANS.free.monthlyOrderLimit;
+  const targets = unlockedSessions.filter((s) => s.totalOrders > cap);
+  if (targets.length === 0) return {};
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    const out: Record<string, FreeCappedSessionSliceSummary> = {};
+    for (const s of targets) {
+      const orders = safeReadJson<SavedOrderRecord[]>(
+        `${LOCAL_ORDERS_PREFIX}${s.id}`,
+        []
+      );
+      const slice = summarizeCappedOrderSlice({
+        session: s,
+        orders,
+        maxOrders: cap,
+      });
+      freeCappedSliceCache.set(s.id, { value: slice, fetchedAt: Date.now() });
+      out[s.id] = slice;
+    }
+    return out;
+  }
+
+  const out: Record<string, FreeCappedSessionSliceSummary> = {};
+  const missing: AuditSessionRecord[] = [];
+  for (const s of targets) {
+    const cached = freeCappedSliceCache.get(s.id);
+    if (!opts?.forceRefresh && cached && isFresh(cached)) {
+      out[s.id] = cached.value;
+    } else {
+      missing.push(s);
+    }
+  }
+
+  if (missing.length === 0) return out;
+
+  const key = `fetchFreeCappedSessionSummaries:${missing.map((s) => s.id).sort().join(",")}`;
+  const fetched = await dedupeRequest(key, async () => {
+    const missingIds = missing.map((s) => s.id);
+    const { data, error } = await fetchAllSupabasePages((from, to) =>
+      supabase
+        .from("reconciled_orders")
+        .select(
+          "id, session_id, order_status, gmv, net_payout, cogs, flags, estimated_leak_amount"
+        )
+        .in("session_id", missingIds)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+
+    if (error) {
+      return {} as Record<string, FreeCappedSessionSliceSummary>;
+    }
+
+    const grouped = new Map<string, SavedOrderRecord[]>();
+    for (const r of data) {
+      const sid = String(r.session_id ?? "");
+      if (!sid) continue;
+      let arr = grouped.get(sid);
+      if (!arr) {
+        arr = [];
+        grouped.set(sid, arr);
+      }
+      arr.push({
+        id: String(r.id),
+        sessionId: sid,
+        orderId: "",
+        skuCode: "",
+        productName: "",
+        quantity: 1,
+        orderStatus: r.order_status,
+        rawStatus: "",
+        orderDate: "",
+        settlementDate: "",
+        gmv: Number(r.gmv ?? 0),
+        sellerVoucher: 0,
+        platformFeeFixed: 0,
+        platformFeePayment: 0,
+        platformFeeService: 0,
+        platformFeeInfra: 0,
+        totalPlatformFees: 0,
+        affiliateFee: 0,
+        shippingDiff: 0,
+        taxWithheld: 0,
+        netPayout: Number(r.net_payout ?? 0),
+        cogs: Number(r.cogs ?? 0),
+        netProfit: 0,
+        flags: Array.isArray(r.flags) ? r.flags : [],
+        estimatedLeakAmount: Number(r.estimated_leak_amount ?? 0),
+        ticketStatus: "open",
+      });
+    }
+
+    const computed: Record<string, FreeCappedSessionSliceSummary> = {};
+    const now = Date.now();
+    for (const s of missing) {
+      const slice = summarizeCappedOrderSlice({
+        session: s,
+        orders: grouped.get(s.id) ?? [],
+        maxOrders: cap,
+      });
+      freeCappedSliceCache.set(s.id, { value: slice, fetchedAt: now });
+      computed[s.id] = slice;
+    }
+    return computed;
+  });
+
+  return { ...out, ...fetched };
 }
 
 function syncRenamedSessionAcrossCaches(

@@ -68,6 +68,8 @@ export interface ShopRecord {
   platform: Platform;
   customColumnMap: Partial<ColumnMapping>;
   createdAt: string;
+  /** Persistent soft-lock timestamp stamped on plan downgrade/expiry; null/undefined when unlocked */
+  lockedAt?: string | null;
 }
 
 export interface AuditSessionRecord {
@@ -95,6 +97,8 @@ export interface AuditSessionRecord {
   flaggedOrdersCount: number;
   potentialLeakAmount: number;
   createdAt: string;
+  /** Persistent soft-lock timestamp stamped on plan downgrade/expiry; null/undefined when unlocked */
+  lockedAt?: string | null;
 }
 
 export interface SavedOrderRecord {

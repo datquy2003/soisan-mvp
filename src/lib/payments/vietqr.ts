@@ -32,6 +32,8 @@ export interface PlanDefinition {
   /** Số file tối đa trong 1 lượt chạy hàng loạt nhiều shop (Batch) */
   maxBatchFiles: number;
   canSaveShopSkuCogs: boolean;
+  canSaveShopColumnMap: boolean;
+  canComparePeriods: boolean;
   canTrackTicketStatus: boolean;
   canUseExtendedClaimWindow: boolean;
   canExportAccountantExcel: boolean;
@@ -54,6 +56,8 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     maxMergeFiles: 1,
     maxBatchFiles: 1,
     canSaveShopSkuCogs: false,
+    canSaveShopColumnMap: false,
+    canComparePeriods: false,
     canTrackTicketStatus: false,
     canUseExtendedClaimWindow: false,
     canExportAccountantExcel: false,
@@ -80,6 +84,8 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     maxMergeFiles: 12,
     maxBatchFiles: 5,
     canSaveShopSkuCogs: true,
+    canSaveShopColumnMap: true,
+    canComparePeriods: true,
     canTrackTicketStatus: true,
     canUseExtendedClaimWindow: true,
     canExportAccountantExcel: true,
@@ -110,6 +116,8 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     maxMergeFiles: 12,
     maxBatchFiles: 15,
     canSaveShopSkuCogs: true,
+    canSaveShopColumnMap: true,
+    canComparePeriods: true,
     canTrackTicketStatus: true,
     canUseExtendedClaimWindow: true,
     canExportAccountantExcel: true,
@@ -760,6 +768,8 @@ export function canAccessPlanFeature(
   role: "user" | "superadmin" | undefined | null,
   feature:
     | "canSaveShopSkuCogs"
+    | "canSaveShopColumnMap"
+    | "canComparePeriods"
     | "canTrackTicketStatus"
     | "canUseExtendedClaimWindow"
     | "canExportAccountantExcel"

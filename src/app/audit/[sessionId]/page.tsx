@@ -13,6 +13,9 @@ import {
   ArrowLeft,
   BarChart3,
   AlertOctagon,
+  AlertTriangle,
+  Crown,
+  Lock,
   Package,
   FileSpreadsheet,
   TableProperties,
@@ -27,25 +30,32 @@ import {
   getAuditSessionDetail,
   getCurrentProfile,
   getShopSkuCosts,
+  listAuditSessions,
+  listShops,
   peekCachedProfile,
   peekCachedSessionDetail,
+  peekCachedSessions,
+  peekCachedShops,
   updateOrderTicketStatus,
 } from "@/lib/db/audit-service";
+import { resolveEntitlementLockState } from "@/lib/db/entitlement-locks";
 import type {
   AuditSessionRecord,
   SavedOrderRecord,
+  ShopRecord,
   TicketStatus,
   UserProfile,
 } from "@/lib/db/types";
 import {
   filterOrdersByDateRange,
+  formatVnd,
   reconcileOrders,
 } from "@/lib/reconcile/engine";
 import {
   DEFAULT_CLAIM_WINDOW_DAYS,
   type ClaimWindowDays,
 } from "@/lib/reconcile/claim-deadline";
-import { canAccessPlanFeature } from "@/lib/payments/vietqr";
+import { canAccessPlanFeature, PLANS } from "@/lib/payments/vietqr";
 import type {
   DateFilterConfig,
   NormalizedOrder,
@@ -130,6 +140,12 @@ export default function SavedAuditDetailPage() {
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
+  const [allShops, setAllShops] = useState<ShopRecord[]>(
+    () => peekCachedShops() ?? []
+  );
+  const [allSessions, setAllSessions] = useState<AuditSessionRecord[]>(
+    () => peekCachedSessions() ?? []
+  );
   const [session, setSession] = useState<AuditSessionRecord | null>(
     () => initialDetail?.session ?? null
   );
@@ -185,16 +201,26 @@ export default function SavedAuditDetailPage() {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      getAuditSessionDetail(sessionId),
-      getCurrentProfile(),
-    ]).then(async ([detail, p]) => {
+    const loadSessionAndLocks = async (force = false) => {
+      const [detail, p, shopsList, sessionsList] = await Promise.all([
+        getAuditSessionDetail(sessionId, { forceRefresh: force }),
+        getCurrentProfile({ forceRefresh: force }),
+        listShops({ forceRefresh: force }),
+        listAuditSessions({ forceRefresh: force }),
+      ]);
       if (!active) return;
       setProfile(p);
+      setAllShops(shopsList);
+      setAllSessions(sessionsList);
       if (detail) {
         const derivedCosts = deriveSkuCostsFromSaved(detail.orders);
         let mergedCosts = derivedCosts;
-        if (detail.session.shopId) {
+        const canReadSkuCloud = canAccessPlanFeature(
+          p?.planTier,
+          p?.role,
+          "canSaveShopSkuCogs"
+        );
+        if (detail.session.shopId && canReadSkuCloud) {
           const shopCosts = await getShopSkuCosts(detail.session.shopId).catch(
             () => ({})
           );
@@ -207,9 +233,19 @@ export default function SavedAuditDetailPage() {
         setSkuCosts(mergedCosts);
       }
       setLoading(false);
-    });
+    };
+    void loadSessionAndLocks();
+
+    const onEntitlementsSynced = () => {
+      void loadSessionAndLocks(true);
+    };
+    window.addEventListener("soisan-entitlements-synced", onEntitlementsSynced);
     return () => {
       active = false;
+      window.removeEventListener(
+        "soisan-entitlements-synced",
+        onEntitlementsSynced
+      );
     };
   }, [sessionId]);
 
@@ -288,6 +324,36 @@ export default function SavedAuditDetailPage() {
   const deferredHighFeeThresholdPct = useDeferredValue(highFeeThresholdPct);
   const deferredSkuCosts = useDeferredValue(skuCosts);
 
+  const lockState = useMemo(() => {
+    const sessionsForEval =
+      session && !allSessions.some((s) => s.id === session.id)
+        ? [session, ...allSessions]
+        : allSessions;
+    return resolveEntitlementLockState({
+      profile,
+      shops: allShops,
+      sessions: sessionsForEval,
+    });
+  }, [profile, allShops, allSessions, session]);
+
+  const isSessionLocked = useMemo(() => {
+    if (!session) return false;
+    if (session.lockedAt) return true;
+    if (lockState.lockedSessionIds.has(session.id)) return true;
+    if (session.totalOrders > 0 && savedOrders.length === 0) return true;
+    return false;
+  }, [session, lockState.lockedSessionIds, savedOrders.length]);
+
+  const isFreeOrderCapped = useMemo(() => {
+    if (!session || isSessionLocked) return false;
+    return (
+      lockState.limits.maxOrdersPerSession !== null &&
+      session.totalOrders > lockState.limits.maxOrdersPerSession
+    );
+  }, [session, isSessionLocked, lockState.limits.maxOrdersPerSession]);
+
+  const effectiveAdSpendForCalc = isFreeOrderCapped ? 0 : deferredAdSpend;
+
   const filteredNormalized = useMemo(() => {
     if (
       dateFilter.preset === "all" ||
@@ -304,7 +370,7 @@ export default function SavedAuditDetailPage() {
     if (!session) return null;
     return reconcileOrders(filteredNormalized, {
       platform: session.platform,
-      adSpend: deferredAdSpend,
+      adSpend: effectiveAdSpendForCalc,
       highFeeRatioThreshold: deferredHighFeeThresholdPct / 100,
       skuCosts: deferredSkuCosts,
       guestRowLimit: null,
@@ -314,7 +380,7 @@ export default function SavedAuditDetailPage() {
     session,
     filteredNormalized,
     dateFilter.field,
-    deferredAdSpend,
+    effectiveAdSpendForCalc,
     deferredHighFeeThresholdPct,
     deferredSkuCosts,
   ]);
@@ -443,6 +509,48 @@ export default function SavedAuditDetailPage() {
               Về bảng điều khiển
             </Link>
           </div>
+        ) : isSessionLocked ? (
+          <div className="mx-auto max-w-2xl rounded-3xl border border-amber-200 bg-white p-6 text-center shadow-xs sm:p-10">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Lock className="h-7 w-7" />
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-800">
+              <Lock className="h-3 w-3" />
+              Kỳ đối soát đang tạm khóa theo hạn mức gói{" "}
+              {lockState.limits.effectiveTier.toUpperCase()}
+            </span>
+            <h1 className="mt-3 text-xl font-extrabold text-slate-900 sm:text-2xl">
+              {session.fileName}
+            </h1>
+            <p className="mt-1.5 text-xs font-medium text-slate-500">
+              {session.shopName ? `Gian hàng: ${session.shopName} • ` : ""}
+              Kỳ {session.periodStart || "N/A"} → {session.periodEnd || "N/A"} •{" "}
+              <strong>{session.totalOrders.toLocaleString("vi-VN")} đơn</strong>
+            </p>
+            <p className="mx-auto mt-3 max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+              {lockState.limits.effectiveTier === "pro"
+                ? `Gói Chủ Shop (Pro) hiện mở tối đa ${PLANS.pro.maxShops} gian hàng mới nhất. Kỳ đối soát này thuộc gian hàng cũ đang tạm khóa — toàn bộ ${session.totalOrders.toLocaleString("vi-VN")} đơn hàng & tiến độ Ticket vẫn được bảo toàn nguyên vẹn 100% trên Cloud.`
+                : `Gói Miễn phí (Free) chỉ mở 1 gian hàng mới nhất và tối đa 2 kỳ đối soát mới nhất của gian hàng đó. Toàn bộ ${session.totalOrders.toLocaleString("vi-VN")} đơn hàng gốc & tiến độ Ticket của kỳ này vẫn được bảo toàn 100% trên Cloud — không mất bất kỳ dữ liệu nào.`}
+            </p>
+            <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 sm:text-sm"
+              >
+                <Crown className="h-4 w-4 text-amber-400" />
+                {lockState.limits.effectiveTier === "pro"
+                  ? `Nâng cấp gói Agency (${formatVnd(PLANS.agency.priceVnd)}/tháng)`
+                  : `Gia hạn / Mở khóa gói Pro (${formatVnd(PLANS.pro.priceVnd)}/tháng)`}
+              </Link>
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:text-sm"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại Lịch sử &amp; Gian hàng
+              </Link>
+            </div>
+          </div>
         ) : (
           <>
             {/* Unified Single-Row Session Toolbar */}
@@ -500,6 +608,49 @@ export default function SavedAuditDetailPage() {
                 Lưu lúc {new Date(session.createdAt).toLocaleString("vi-VN")}
               </span>
             </div>
+
+            {isFreeOrderCapped && (
+              <div
+                role="alert"
+                className="mb-3 flex flex-col justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-2xs sm:flex-row sm:items-center"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div className="space-y-0.5">
+                    <p className="font-extrabold text-slate-900">
+                      Đang hiển thị {savedOrders.length.toLocaleString("vi-VN")} /{" "}
+                      {session.totalOrders.toLocaleString("vi-VN")} đơn đầu tiên
+                      theo hạn mức gói Miễn phí (Free)
+                    </p>
+                    <p className="leading-relaxed text-amber-900">
+                      Còn{" "}
+                      <strong>
+                        {Math.max(
+                          0,
+                          session.totalOrders - savedOrders.length
+                        ).toLocaleString("vi-VN")}{" "}
+                        đơn
+                      </strong>{" "}
+                      trong kỳ này đang tạm khóa (dữ liệu gốc vẫn được bảo toàn
+                      100% trên Cloud).
+                      {session.adSpend > 0
+                        ? ` Hệ thống tạm chưa trừ chi phí Ads toàn kỳ (${formatVnd(session.adSpend)}) vào 50 đơn này để tránh báo lỗ ảo.`
+                        : ""}{" "}
+                      Gia hạn gói Pro / Agency để mở khóa đủ{" "}
+                      {session.totalOrders.toLocaleString("vi-VN")} đơn, tính đủ
+                      Ads &amp; xuất Excel 4 Sheet.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/pricing"
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:min-h-0"
+                >
+                  <Crown className="h-3.5 w-3.5 text-amber-400" />
+                  Mở khóa đủ {session.totalOrders.toLocaleString("vi-VN")} đơn
+                </Link>
+              </div>
+            )}
 
             <DateFilterBar
               filter={dateFilter}
@@ -624,8 +775,16 @@ export default function SavedAuditDetailPage() {
                   onDismissOrderReportError={() => setOrderReportError(null)}
                   onAttachOrderReport={(f) => void handleAttachOrderReport(f)}
                   onSelectOrder={setSelectedOrder}
-                  adSpend={adSpend}
+                  adSpend={isFreeOrderCapped ? 0 : adSpend}
                   onChangeAdSpend={setAdSpend}
+                  adSpendDisabled={isFreeOrderCapped}
+                  adSpendLockedReason={
+                    isFreeOrderCapped
+                      ? session.adSpend > 0
+                        ? `Tạm khóa trừ chi phí Ads toàn kỳ (${formatVnd(session.adSpend)}) khi chỉ hiển thị ${savedOrders.length}/${session.totalOrders.toLocaleString("vi-VN")} đơn đầu của gói Free để tránh âm lợi nhuận ảo. Nâng cấp Pro/Agency để tính đủ Ads trên toàn kỳ.`
+                        : `Gói Free đang hiển thị ${savedOrders.length}/${session.totalOrders.toLocaleString("vi-VN")} đơn đầu tiên — nâng cấp Pro/Agency để phân bổ chi phí Ads trên toàn kỳ.`
+                      : null
+                  }
                   highFeeThresholdPct={highFeeThresholdPct}
                   onChangeHighFeeThresholdPct={setHighFeeThresholdPct}
                   onJumpToFlags={() => setActiveTab("flags")}

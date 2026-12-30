@@ -8,6 +8,7 @@ import { Clock, AlertTriangle, X, ArrowRight, ShieldAlert } from "lucide-react";
 import type { UserProfile } from "@/lib/db/types";
 import {
   invalidateBillingAndProfileCache,
+  invalidateEntitlementDataCaches,
   setCachedProfile,
 } from "@/lib/db/audit-service";
 import {
@@ -147,6 +148,11 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { synced?: boolean; msRemaining?: number | null } | null) => {
+          if (data?.synced) {
+            invalidateEntitlementDataCaches();
+            window.dispatchEvent(new CustomEvent("soisan-entitlements-synced"));
+            return;
+          }
           if (
             allowRetry &&
             data &&
@@ -205,8 +211,8 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
             <span>
-              Gói <strong>{justExpiredPlanName}</strong> của bạn đã hết hạn — tài khoản đã tự động chuyển về gói{" "}
-              <strong>Miễn phí (Free)</strong>.
+              Gói <strong>{justExpiredPlanName}</strong> của bạn đã hết hạn — tài khoản đã chuyển về gói{" "}
+              <strong>Miễn phí (Free)</strong> (các gian hàng &amp; kỳ vượt hạn mức được tạm khóa an toàn trên Cloud).
             </span>
           </div>
           <div className="flex items-center gap-2">

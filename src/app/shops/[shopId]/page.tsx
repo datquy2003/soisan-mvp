@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -16,30 +16,43 @@ import {
   Check,
   X,
   AlertOctagon,
+  AlertTriangle,
   TrendingUp,
   CheckCircle2,
   Lock,
   Crown,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { HelpTooltip } from "@/components/HelpTooltip";
 import { PaginationBar } from "@/components/PaginationBar";
 import { useDataLoadingIndicator } from "@/lib/ui/use-data-loading-indicator";
 import { focusVisibleInputWithoutJump } from "@/lib/ui/mobile-inline-edit";
 import {
   deleteAuditSession,
   deleteShopSkuCost,
+  fetchFreeCappedSessionSummaries,
   getCurrentProfile,
   getShopById,
+  listAuditSessions,
   listAuditSessionsByShop,
+  listShops,
   listShopSkuCostRows,
+  peekCachedFreeCappedSummaries,
   peekCachedProfile,
+  peekCachedSessions,
   peekCachedShopById,
+  peekCachedShops,
   peekCachedShopSessions,
   peekCachedShopSkuRows,
   updateShop,
   upsertShopSkuCosts,
   type ShopSkuCostRow,
 } from "@/lib/db/audit-service";
+import {
+  computeDashboardUnlockedKpis,
+  resolveEntitlementLockState,
+  type FreeCappedSessionSliceSummary,
+} from "@/lib/db/entitlement-locks";
 import { MAX_SHOP_NAME_LENGTH } from "@/lib/db/shop-helpers";
 import type {
   AuditSessionRecord,
@@ -66,6 +79,12 @@ export default function ShopDetailPage() {
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     peekCachedProfile()
   );
+  const [allShops, setAllShops] = useState<ShopRecord[]>(
+    () => peekCachedShops() ?? []
+  );
+  const [allSessions, setAllSessions] = useState<AuditSessionRecord[]>(
+    () => peekCachedSessions() ?? []
+  );
   const [shop, setShop] = useState<ShopRecord | null>(() => cachedShop);
   const [skuRows, setSkuRows] = useState<ShopSkuCostRow[]>(
     () => cachedSkus ?? []
@@ -73,6 +92,9 @@ export default function ShopDetailPage() {
   const [sessions, setSessions] = useState<AuditSessionRecord[]>(
     () => cachedSessions ?? []
   );
+  const [cappedSlicesById, setCappedSlicesById] = useState<
+    Record<string, FreeCappedSessionSliceSummary>
+  >(() => peekCachedFreeCappedSummaries(cachedSessions ?? []));
   const [loading, setLoading] = useState(() => !cachedShop);
   useDataLoadingIndicator(loading);
   const [activeTab, setActiveTab] = useState<ShopTab>("skus");
@@ -98,16 +120,39 @@ export default function ShopDetailPage() {
     async (force = false) => {
       if (!peekCachedShopById(shopId)) setLoading(true);
       try {
-        const [p, foundShop, costs, shopSessions] = await Promise.all([
-          getCurrentProfile({ forceRefresh: force }),
-          getShopById(shopId),
-          listShopSkuCostRows(shopId, { forceRefresh: force }),
-          listAuditSessionsByShop(shopId, { forceRefresh: force }),
-        ]);
+        const [p, foundShop, costs, shopSessions, shopsList, sessionsList] =
+          await Promise.all([
+            getCurrentProfile({ forceRefresh: force }),
+            getShopById(shopId),
+            listShopSkuCostRows(shopId, { forceRefresh: force }),
+            listAuditSessionsByShop(shopId, { forceRefresh: force }),
+            listShops({ forceRefresh: force }),
+            listAuditSessions({ forceRefresh: force }),
+          ]);
         setProfile(p);
         setShop(foundShop);
         setSkuRows(costs);
         setSessions(shopSessions);
+        setAllShops(shopsList);
+        setAllSessions(sessionsList);
+
+        const resolvedLocks = resolveEntitlementLockState({
+          profile: p,
+          shops: shopsList,
+          sessions: sessionsList,
+        });
+        if (resolvedLocks.limits.maxOrdersPerSession !== null) {
+          const unlockedForShop = shopSessions.filter((s) =>
+            resolvedLocks.unlockedSessionIds.has(s.id)
+          );
+          const slices = await fetchFreeCappedSessionSummaries(
+            unlockedForShop,
+            { forceRefresh: force }
+          );
+          setCappedSlicesById(slices);
+        } else {
+          setCappedSlicesById({});
+        }
       } finally {
         setLoading(false);
       }
@@ -123,6 +168,15 @@ export default function ShopDetailPage() {
 
   useEffect(() => {
     void loadData();
+    const onEntitlementsSynced = () => {
+      void loadData(true);
+    };
+    window.addEventListener("soisan-entitlements-synced", onEntitlementsSynced);
+    return () =>
+      window.removeEventListener(
+        "soisan-entitlements-synced",
+        onEntitlementsSynced
+      );
   }, [loadData]);
 
   // Sync profile live when paid plan expires or upgrades mid-session
@@ -315,9 +369,43 @@ export default function ShopDetailPage() {
     }
   };
 
-  const totalGmv = sessions.reduce((s, r) => s + r.totalGmv, 0);
-  const totalProfit = sessions.reduce((s, r) => s + r.totalNetProfit, 0);
-  const totalLeak = sessions.reduce((s, r) => s + r.potentialLeakAmount, 0);
+  const lockState = useMemo(() => {
+    const shopsForEval =
+      shop && !allShops.some((s) => s.id === shop.id)
+        ? [shop, ...allShops]
+        : allShops;
+    const mergedSessionsMap = new Map<string, AuditSessionRecord>();
+    for (const s of allSessions) mergedSessionsMap.set(s.id, s);
+    for (const s of sessions) mergedSessionsMap.set(s.id, s);
+    return resolveEntitlementLockState({
+      profile,
+      shops: shopsForEval,
+      sessions: Array.from(mergedSessionsMap.values()),
+    });
+  }, [profile, allShops, allSessions, shop, sessions]);
+
+  const isShopLocked = Boolean(
+    shop && (shop.lockedAt || lockState.lockedShopIds.has(shop.id))
+  );
+
+  const shopKpis = useMemo(
+    () =>
+      computeDashboardUnlockedKpis({
+        scopedSessions: sessions,
+        unlockedSessionIds: lockState.unlockedSessionIds,
+        unlockedShopCount: isShopLocked ? 0 : 1,
+        lockedShopCount: isShopLocked ? 1 : 0,
+        maxOrdersPerSession: lockState.limits.maxOrdersPerSession,
+        cappedSlicesById,
+      }),
+    [
+      sessions,
+      lockState.unlockedSessionIds,
+      lockState.limits.maxOrdersPerSession,
+      isShopLocked,
+      cappedSlicesById,
+    ]
+  );
 
   return (
     <div
@@ -364,6 +452,48 @@ export default function ShopDetailPage() {
             >
               Về danh sách gian hàng
             </Link>
+          </div>
+        ) : isShopLocked ? (
+          <div className="mx-auto max-w-2xl rounded-3xl border border-amber-200 bg-white p-6 text-center shadow-xs sm:p-10">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Lock className="h-7 w-7" />
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-800">
+              <Lock className="h-3 w-3" />
+              Gian hàng đang tạm khóa theo hạn mức gói{" "}
+              {lockState.limits.effectiveTier.toUpperCase()}
+            </span>
+            <h1 className="mt-3 text-xl font-extrabold text-slate-900 sm:text-2xl">
+              {shop.name} (
+              {shop.platform === "shopee" ? "Shopee VN" : "TikTok Shop VN"})
+            </h1>
+            <p className="mt-1.5 text-xs font-medium text-slate-500">
+              {sessions.length} kỳ đối soát đã lưu • Tạo ngày{" "}
+              {new Date(shop.createdAt).toLocaleDateString("vi-VN")}
+            </p>
+            <p className="mx-auto mt-3 max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+              {lockState.limits.effectiveTier === "pro"
+                ? `Gói Chủ Shop (Pro) hỗ trợ mở tối đa ${PLANS.pro.maxShops} gian hàng mới nhất. Toàn bộ bảng giá vốn SKU & ${sessions.length} kỳ lịch sử của gian hàng này vẫn đang được bảo toàn nguyên vẹn 100% trên Cloud — nâng cấp gói Agency (${PLANS.agency.maxShops} shop) để mở khóa tức thì.`
+                : `Gói Miễn phí (Free) chỉ mở 1 gian hàng mới nhất. Toàn bộ bảng giá vốn SKU & ${sessions.length} kỳ lịch sử của gian hàng "${shop.name}" vẫn đang được bảo toàn nguyên vẹn 100% trên Cloud — gia hạn gói Pro / Agency để mở khóa lại ngay.`}
+            </p>
+            <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 sm:text-sm"
+              >
+                <Crown className="h-4 w-4 text-amber-400" />
+                {lockState.limits.effectiveTier === "pro"
+                  ? `Nâng cấp gói Agency (${formatVnd(PLANS.agency.priceVnd)}/tháng)`
+                  : `Gia hạn / Mở khóa gói Pro (${formatVnd(PLANS.pro.priceVnd)}/tháng)`}
+              </Link>
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 sm:text-sm"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại Danh sách Gian hàng
+              </Link>
+            </div>
           </div>
         ) : (
           <>
@@ -478,8 +608,18 @@ export default function ShopDetailPage() {
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    Không gian quản lý riêng: <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
-                    <strong>{sessions.length}</strong> kỳ đã đối soát
+                    Không gian quản lý riêng:{" "}
+                    {canSaveShopSkus ? (
+                      <>
+                        <strong>{skuRows.length}</strong> mã SKU đã cài giá vốn •{" "}
+                      </>
+                    ) : (
+                      <span>Bảng giá vốn SKU Cloud (🔒 Pro) • </span>
+                    )}
+                    <strong>{shopKpis.unlockedSessionCount}</strong> kỳ mở
+                    {shopKpis.lockedSessionCount > 0
+                      ? ` (${shopKpis.lockedSessionCount} kỳ đang khóa)`
+                      : ""}
                   </p>
                 </div>
               )}
@@ -516,33 +656,68 @@ export default function ShopDetailPage() {
               </div>
             )}
 
-            {/* 3 Shop KPIs */}
+            {/* 3 Shop KPIs (Strictly unlocked sessions + 50-order Free slice) */}
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="text-xs font-semibold text-slate-500">
-                  DOANH THU ĐÃ ĐỐI SOÁT
+                <div className="flex items-center justify-between gap-1.5 text-xs font-semibold text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    DOANH THU ĐÃ ĐỐI SOÁT
+                    {shopKpis.hasHiddenOrCappedData && (
+                      <HelpTooltip
+                        ariaLabel="Giải thích phạm vi thống kê theo gói"
+                        title="Phạm vi thống kê theo gói hiện tại"
+                        description="Gói hiện tại chỉ tổng hợp số liệu trên các kỳ đang mở khóa và tối đa 50 đơn đầu/kỳ ở gói Free (tạm chưa trừ chi phí Ads toàn kỳ để tránh âm ảo). Gia hạn gói Pro/Agency để mở đủ 100% đơn & toàn bộ các kỳ."
+                      />
+                    )}
+                  </span>
                 </div>
-                <div className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
-                  {formatVnd(totalGmv)}
-                </div>
+                {shopKpis.awaitingCappedSlices ? (
+                  <div className="mt-2 h-8 w-36 animate-pulse rounded-lg bg-slate-200/80" />
+                ) : (
+                  <div className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
+                    {formatVnd(shopKpis.totalGmv)}
+                  </div>
+                )}
                 <div className="mt-1 text-xs text-slate-500">
-                  Tổng hợp từ {sessions.length} kỳ quyết toán
+                  Qua {shopKpis.unlockedSessionCount} kỳ mở khóa
+                  {shopKpis.lockedSessionCount > 0
+                    ? ` (ẩn ${shopKpis.lockedSessionCount} kỳ khóa)`
+                    : ""}
+                  {shopKpis.cappedSessionCount > 0 ? " • 50 đơn đầu/kỳ" : ""}
                 </div>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                  <span>LỢI NHUẬN RÒNG THỰC TẾ</span>
+                  <span className="inline-flex items-center gap-1">
+                    LỢI NHUẬN RÒNG THỰC TẾ
+                    {shopKpis.cappedSessionCount > 0 && (
+                      <HelpTooltip
+                        ariaLabel="Giải thích lợi nhuận ròng trên 50 đơn đầu"
+                        title="Tạm chưa trừ chi phí Ads toàn kỳ"
+                        description="Vì gói Free chỉ mở 50 đơn đầu tiên của mỗi kỳ, hệ thống tạm chưa trừ chi phí Ads của cả kỳ (1.000+ đơn) vào 50 đơn này để tránh báo lỗ ảo."
+                      />
+                    )}
+                  </span>
                   <TrendingUp className="h-4 w-4 text-emerald-600" />
                 </div>
-                <div
-                  className={`mt-1.5 text-2xl font-extrabold tabular-nums ${
-                    totalProfit >= 0 ? "text-emerald-600" : "text-rose-600"
-                  }`}
-                >
-                  {formatVnd(totalProfit)}
-                </div>
+                {shopKpis.awaitingCappedSlices ? (
+                  <div className="mt-2 h-8 w-36 animate-pulse rounded-lg bg-emerald-200/60" />
+                ) : (
+                  <div
+                    className={`mt-1.5 text-2xl font-extrabold tabular-nums ${
+                      shopKpis.totalNetProfit >= 0
+                        ? "text-emerald-600"
+                        : "text-rose-600"
+                    }`}
+                  >
+                    {formatVnd(shopKpis.totalNetProfit)}
+                  </div>
+                )}
                 <div className="mt-1 text-xs text-slate-500">
-                  Đã trừ toàn bộ phí sàn, thuế &amp; giá vốn
+                  {shopKpis.cappedSessionCount > 0 &&
+                  shopKpis.excludedAdSpendTotal > 0
+                    ? `50 đơn đầu/kỳ (tạm chưa trừ ${formatVnd(shopKpis.excludedAdSpendTotal)} Ads toàn kỳ)`
+                    : "Đã trừ toàn bộ phí sàn, thuế & giá vốn"}
                 </div>
               </div>
               <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs">
@@ -550,11 +725,17 @@ export default function ShopDetailPage() {
                   <span>THẤT THOÁT / CỜ ĐỎ</span>
                   <AlertOctagon className="h-4 w-4 text-rose-600" />
                 </div>
-                <div className="mt-1.5 text-2xl font-extrabold text-rose-700 tabular-nums">
-                  {formatVnd(totalLeak)}
-                </div>
+                {shopKpis.awaitingCappedSlices ? (
+                  <div className="mt-2 h-8 w-32 animate-pulse rounded-lg bg-rose-200/70" />
+                ) : (
+                  <div className="mt-1.5 text-2xl font-extrabold text-rose-700 tabular-nums">
+                    {formatVnd(shopKpis.totalLeak)}
+                  </div>
+                )}
                 <div className="mt-1 text-xs text-rose-600">
-                  Mở từng kỳ ở tab Lịch sử để theo dõi hoàn tiền
+                  {shopKpis.cappedSessionCount > 0
+                    ? "Thống kê trên 50 đơn đầu/kỳ đang mở khóa"
+                    : "Mở từng kỳ ở tab Lịch sử để theo dõi hoàn tiền"}
                 </div>
               </div>
             </div>
@@ -594,22 +775,25 @@ export default function ShopDetailPage() {
                   <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center">
                     <Lock className="mx-auto mb-2 h-8 w-8 text-amber-600" />
                     <h2 className="text-sm font-extrabold text-slate-900">
-                      Lưu riêng Bảng giá vốn SKU theo từng gian hàng (Tính năng gói Pro)
+                      Bảng giá vốn SKU Cloud theo gian hàng đang tạm khóa (Gói Pro / Agency)
                     </h2>
-                    <p className="mx-auto mt-1 max-w-xl text-xs text-slate-600">
-                      Ở gói Miễn phí, bạn vẫn nhập giá vốn tạm trên màn hình soi file. Nâng cấp lên{" "}
-                      <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> để lưu cố định bảng giá vốn Cloud &amp; import file Excel giá vốn riêng cho từng gian hàng.
+                    <p className="mx-auto mt-1.5 max-w-xl text-xs leading-relaxed text-slate-600">
+                      Ở gói Miễn phí, bạn vẫn nhập giá vốn trực tiếp trên màn hình soi file. Nếu gian hàng{" "}
+                      <strong>{shop.name}</strong> đã lưu sẵn bảng giá vốn SKU từ gói trả phí trước đó, toàn bộ dữ liệu vẫn được{" "}
+                      <strong>bảo toàn nguyên vẹn 100% trên Cloud</strong> và sẽ tự động khôi phục ngay khi bạn gia hạn gói{" "}
+                      <strong>Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)</strong> hoặc <strong>Agency</strong>.
                     </p>
                     <Link
                       href="/pricing"
                       className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
                     >
                       <Crown className="h-3.5 w-3.5 text-amber-400" />
-                      Mở khóa gói Pro ({formatVnd(PLANS.pro.priceVnd)}/tháng)
+                      Mở khóa Bảng giá vốn SKU Cloud ({formatVnd(PLANS.pro.priceVnd)}/tháng)
                     </Link>
                   </div>
                 ) : (
-                  /* Add SKU + Import Excel Bar */
+                  <>
+                  {/* Add SKU + Import Excel Bar */}
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                   <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
@@ -693,7 +877,6 @@ export default function ShopDetailPage() {
                     </button>
                   </form>
                 </div>
-                )}
 
                 {/* SKU List */}
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -775,6 +958,8 @@ export default function ShopDetailPage() {
                     </div>
                   )}
                 </div>
+                  </>
+                )}
               </div>
             ) : (
               /* History Tab for this shop */
@@ -812,52 +997,138 @@ export default function ShopDetailPage() {
                             (historyPage - 1) * SHOP_HISTORY_PAGE_SIZE,
                             historyPage * SHOP_HISTORY_PAGE_SIZE
                           )
-                          .map((s) => (
-                          <tr key={s.id} className="hover:bg-slate-50">
-                            <td className="px-4 py-3 font-bold text-slate-900">
-                              {s.fileName}
-                            </td>
-                            <td className="px-4 py-3 text-slate-600">
-                              {s.periodStart || "N/A"} → {s.periodEnd || "N/A"}
-                            </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
-                              {s.totalOrders}
-                            </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
-                              {formatVnd(s.totalGmv)}
-                            </td>
-                            <td
-                              className={`px-4 py-3 text-right font-bold tabular-nums ${
-                                s.totalNetProfit < 0
-                                  ? "text-rose-600"
-                                  : "text-emerald-700"
-                              }`}
-                            >
-                              {formatVnd(s.totalNetProfit)}
-                            </td>
-                            <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
-                              {formatVnd(s.potentialLeakAmount)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <Link
-                                  href={`/audit/${s.id}`}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                          .map((s) => {
+                            const rowLocked =
+                              Boolean(s.lockedAt) ||
+                              lockState.lockedSessionIds.has(s.id);
+                            const rowCapped =
+                              !rowLocked &&
+                              lockState.limits.maxOrdersPerSession !== null &&
+                              s.totalOrders >
+                                lockState.limits.maxOrdersPerSession;
+                            const slice = rowCapped
+                              ? cappedSlicesById[s.id]
+                              : undefined;
+                            const displayGmv = rowCapped
+                              ? (slice?.totalGmv ?? 0)
+                              : s.totalGmv;
+                            const displayProfit = rowCapped
+                              ? (slice?.totalNetProfit ?? 0)
+                              : s.totalNetProfit;
+                            const displayLeak = rowCapped
+                              ? (slice?.potentialLeakAmount ?? 0)
+                              : s.potentialLeakAmount;
+
+                            return (
+                              <tr
+                                key={s.id}
+                                className={`hover:bg-slate-50 ${
+                                  rowLocked ? "bg-slate-50/60 opacity-85" : ""
+                                }`}
+                              >
+                                <td className="px-4 py-3 font-bold text-slate-900">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span>{s.fileName}</span>
+                                    {rowLocked && (
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                        <Lock className="h-2.5 w-2.5" />
+                                        Đang khóa
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-slate-600">
+                                  {s.periodStart || "N/A"} →{" "}
+                                  {s.periodEnd || "N/A"}
+                                </td>
+                                <td className="px-4 py-3 text-right tabular-nums">
+                                  {rowLocked ? (
+                                    <span className="text-slate-400">
+                                      {s.totalOrders.toLocaleString("vi-VN")}
+                                    </span>
+                                  ) : rowCapped ? (
+                                    <span
+                                      title={`Gói Free chỉ mở 50 / ${s.totalOrders.toLocaleString("vi-VN")} đơn đầu tiên`}
+                                      className="inline-flex items-center justify-end gap-1 font-bold text-amber-800"
+                                    >
+                                      <span>
+                                        {slice?.visibleOrders ?? 50} /{" "}
+                                        {s.totalOrders.toLocaleString("vi-VN")}
+                                      </span>
+                                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                                    </span>
+                                  ) : (
+                                    s.totalOrders.toLocaleString("vi-VN")
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right tabular-nums">
+                                  {rowLocked ? (
+                                    <span className="font-bold text-slate-400">
+                                      •••
+                                    </span>
+                                  ) : rowCapped && !slice ? (
+                                    <span className="text-slate-400">...</span>
+                                  ) : (
+                                    formatVnd(displayGmv)
+                                  )}
+                                </td>
+                                <td
+                                  className={`px-4 py-3 text-right font-bold tabular-nums ${
+                                    rowLocked
+                                      ? "text-slate-400"
+                                      : displayProfit < 0
+                                        ? "text-rose-600"
+                                        : "text-emerald-700"
+                                  }`}
                                 >
-                                  Mở báo cáo
-                                  <ArrowRight className="h-3 w-3" />
-                                </Link>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteSession(s.id)}
-                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                  {rowLocked
+                                    ? "•••"
+                                    : rowCapped && !slice
+                                      ? "..."
+                                      : formatVnd(displayProfit)}
+                                </td>
+                                <td className="px-4 py-3 text-right font-extrabold tabular-nums text-rose-700">
+                                  {rowLocked ? (
+                                    <span className="text-slate-400">•••</span>
+                                  ) : rowCapped && !slice ? (
+                                    <span className="text-slate-400">...</span>
+                                  ) : (
+                                    formatVnd(displayLeak)
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="inline-flex items-center gap-2">
+                                    {rowLocked ? (
+                                      <Link
+                                        href="/pricing"
+                                        className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700"
+                                      >
+                                        <Lock className="h-3 w-3" />
+                                        Mở khóa
+                                      </Link>
+                                    ) : (
+                                      <Link
+                                        href={`/audit/${s.id}`}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                                      >
+                                        Mở báo cáo
+                                        <ArrowRight className="h-3 w-3" />
+                                      </Link>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleDeleteSession(s.id)
+                                      }
+                                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                       </tbody>
                     </table>
                     <PaginationBar

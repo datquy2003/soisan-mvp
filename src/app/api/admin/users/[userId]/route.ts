@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireSuperadmin } from "@/lib/supabase/require-superadmin";
-import { addExactMonths, BILLING_CYCLES, PLANS } from "@/lib/payments/vietqr";
+import {
+  addExactMonths,
+  BILLING_CYCLES,
+  evaluatePlanExpiry,
+  PLANS,
+} from "@/lib/payments/vietqr";
+import { syncUserPlanLocksInDb } from "@/lib/db/server-plan-locks";
 import { isValidUuid } from "@/lib/security/url-safety";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
@@ -149,6 +155,31 @@ export async function PATCH(
     );
   }
 
+  // Snapshot previous tier/role before updating so we know whether this Admin edit is an upgrade/grant vs downgrade
+  const needsLockReconcile =
+    body.planTier !== undefined ||
+    body.role !== undefined ||
+    body.isBanned !== undefined;
+
+  let prevEffectiveTier: PlanTier = "free";
+  let prevRole: UserRole = "user";
+  if (needsLockReconcile) {
+    const { data: prevProf } = await admin
+      .from("profiles")
+      .select("plan_tier, role, plan_expires_at")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (prevProf) {
+      prevRole = (prevProf.role as UserRole | undefined) ?? "user";
+      prevEffectiveTier = evaluatePlanExpiry({
+        planTier: (prevProf.plan_tier as PlanTier | undefined) ?? "free",
+        role: prevRole,
+        planExpiresAt: prevProf.plan_expires_at,
+      }).effectiveTier;
+    }
+  }
+
   const { data, error } = await admin
     .from("profiles")
     .update(updateFields)
@@ -187,6 +218,27 @@ export async function PATCH(
         .eq("user_id", userId)
         .eq("status", "active"),
     ]);
+  }
+
+  if (needsLockReconcile) {
+    const nextRole = (data.role as UserRole | undefined) ?? "user";
+    const nextTier = (data.plan_tier as PlanTier | undefined) ?? "free";
+    const nextEffective = evaluatePlanExpiry({
+      planTier: nextTier,
+      role: nextRole,
+      planExpiresAt: data.plan_expires_at,
+    }).effectiveTier;
+
+    // Allow unlocking preserved data ONLY when granting Superadmin or granting/extending an active paid tier
+    // whose rank is >= the user's previous effective tier (never promote on downgrade/ban/free!).
+    const allowUnlock =
+      !data.is_banned &&
+      (nextRole === "superadmin" ||
+        (prevRole !== "superadmin" &&
+          (nextEffective === "pro" || nextEffective === "agency") &&
+          PLANS[nextEffective].rank >= PLANS[prevEffectiveTier].rank));
+
+    await syncUserPlanLocksInDb(admin, userId, allowUnlock);
   }
 
   return NextResponse.json({ ok: true, profile: data, grantedMonths });

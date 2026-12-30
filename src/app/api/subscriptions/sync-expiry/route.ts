@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { evaluatePlanExpiry, PLANS } from "@/lib/payments/vietqr";
+import { syncUserPlanLocksInDb } from "@/lib/db/server-plan-locks";
 import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import type { PlanTier } from "@/lib/db/types";
 
@@ -70,6 +71,9 @@ export async function POST(request: Request) {
       })
       .eq("id", user.id),
   ]);
+
+  // Stamp persistent soft-locks on excess shops (>1) & excess/locked-shop sessions (>2) with Zero Promotion
+  await syncUserPlanLocksInDb(admin, user.id, false);
 
   return NextResponse.json({ ok: true, synced: true, downgradedTo: "free" });
 }
