@@ -256,6 +256,12 @@ describe("Rule 3: Exact Registration-to-Expiry Timestamps, Stacking & 24h Warnin
     );
     expect(qa1m.label).toBe("1 phút (QA)");
 
+    const qa10s = inferPlanCycleInfo(
+      start.toISOString(),
+      new Date(start.getTime() + 10_000).toISOString()
+    );
+    expect(qa10s.label).toBe("10 giây (QA)");
+
     // Unlimited (no expiry date)
     expect(inferPlanCycleInfo(null, null).label).toBe("Không thời hạn");
   });

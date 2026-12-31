@@ -570,6 +570,9 @@ export function formatExactDateTimeVn(iso: string | null | undefined): string {
 
 export function formatRemainingDurationVn(ms: number): string {
   if (ms <= 0) return "Đã hết hạn";
+  if (ms < 60_000) {
+    return `${Math.max(1, Math.ceil(ms / 1_000))} giây`;
+  }
   const totalMinutes = Math.floor(ms / 60_000);
   const days = Math.floor(totalMinutes / (60 * 24));
   const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
@@ -613,7 +616,13 @@ export function inferPlanCycleInfo(
     return { months: null, label: "Đã hết hạn" };
   }
 
-  // Short QA windows (< 48 hours)
+  // Short QA windows (< 48 hours, including sub-minute 10s live countdowns)
+  if (diffMs < 60_000) {
+    return {
+      months: null,
+      label: `${Math.max(1, Math.round(diffMs / 1_000))} giây (QA)`,
+    };
+  }
   const diffMinutes = Math.round(diffMs / 60_000);
   if (diffMinutes < 90) {
     return { months: null, label: `${Math.max(1, diffMinutes)} phút (QA)` };

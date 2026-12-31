@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PLANS } from "@/lib/payments/vietqr";
+import { syncUserPlanLocksInDb } from "@/lib/db/server-plan-locks";
 import {
   aggregateAdminOverview,
   chunkArray,
@@ -188,8 +189,8 @@ export async function loadAdminOverviewServer(params: {
   if (overview.expiredUserIds.length > 0) {
     const syncExpiredTask = async () => {
       const idChunks = chunkArray(overview.expiredUserIds, 500);
-      await Promise.allSettled(
-        idChunks.flatMap((chunk) => [
+      await Promise.allSettled([
+        ...idChunks.flatMap((chunk) => [
           admin
             .from("profiles")
             .update({
@@ -205,8 +206,11 @@ export async function loadAdminOverviewServer(params: {
             .in("user_id", chunk)
             .eq("status", "active")
             .lte("ends_at", now.toISOString()),
-        ])
-      );
+        ]),
+        ...overview.expiredUserIds.map((uid) =>
+          syncUserPlanLocksInDb(admin, uid, false)
+        ),
+      ]);
     };
 
     if (scheduleBackgroundTask) {

@@ -218,6 +218,7 @@ export function AdminPageClient({
       planTier?: PlanTier;
       billingMonths?: BillingCycleMonths;
       testExpireMinutes?: number;
+      testExpireSeconds?: number;
       resetFirstMonthPromo?: boolean;
       isBanned?: boolean;
       role?: UserRole;
@@ -261,6 +262,7 @@ export function AdminPageClient({
           : row
       );
       const nextStats = recomputeStats(nextUsers, stats);
+      setReferenceNowMs(Date.now());
       setUsers(nextUsers);
       setStats(nextStats);
       invalidateBillingAndProfileCache();
@@ -304,6 +306,53 @@ export function AdminPageClient({
   useEffect(() => {
     setPage(1);
   }, [deferredQuery, filter]);
+
+  // Live 1-second countdown tick on /admin whenever any user has an active sub-2-minute QA expiry
+  // (e.g. 10s / 1m QA presets), plus automatic DB sync refresh once a non-superadmin row hits 0s!
+  useEffect(() => {
+    const now = Date.now();
+    let hasActiveShortCountdown = false;
+    let nearestNonAdminExpiryDeltaMs: number | null = null;
+
+    for (const u of users) {
+      if (u.planTier === "free" || !u.planExpiresAt) continue;
+      const expMs = new Date(u.planExpiresAt).getTime();
+      if (Number.isNaN(expMs)) continue;
+      const delta = expMs - now;
+      if (delta > 0 && delta <= 120_000) {
+        hasActiveShortCountdown = true;
+        if (
+          u.role !== "superadmin" &&
+          (nearestNonAdminExpiryDeltaMs === null ||
+            delta < nearestNonAdminExpiryDeltaMs)
+        ) {
+          nearestNonAdminExpiryDeltaMs = delta;
+        }
+      }
+    }
+
+    const tick = window.setInterval(
+      () => {
+        setReferenceNowMs(Date.now());
+      },
+      hasActiveShortCountdown ? 1_000 : 30_000
+    );
+
+    let expiryRefreshTimer: number | null = null;
+    if (nearestNonAdminExpiryDeltaMs !== null) {
+      expiryRefreshTimer = window.setTimeout(() => {
+        setReferenceNowMs(Date.now());
+        void loadAdminData(true);
+      }, nearestNonAdminExpiryDeltaMs + 450);
+    }
+
+    return () => {
+      window.clearInterval(tick);
+      if (expiryRefreshTimer !== null) {
+        window.clearTimeout(expiryRefreshTimer);
+      }
+    };
+  }, [users, loadAdminData]);
 
   const userCounts = useMemo(() => {
     let free = 0;
@@ -595,6 +644,15 @@ export function AdminPageClient({
                       { planTier: "free" },
                       `Đã chuyển ${u.email} về gói FREE.`
                     );
+                  } else if (raw === "pro:exp10s") {
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: "pro",
+                        testExpireSeconds: 10,
+                      },
+                      `Đã đặt ${u.email} đếm ngược hết hạn PRO sau 10 giây (tự hạ về Free & khóa shop vượt hạn mức khi hết giờ).`
+                    );
                   } else if (raw === "pro:warn12h") {
                     void handlePatchUser(
                       u.id,
@@ -612,6 +670,15 @@ export function AdminPageClient({
                         testExpireMinutes: 1,
                       },
                       `Đã đặt ${u.email} hết hạn PRO sau 1 phút (để test tự hạ về Free).`
+                    );
+                  } else if (raw === "agency:exp10s") {
+                    void handlePatchUser(
+                      u.id,
+                      {
+                        planTier: "agency",
+                        testExpireSeconds: 10,
+                      },
+                      `Đã đặt ${u.email} đếm ngược hết hạn AGENCY sau 10 giây (tự hạ về Free & khóa shop vượt hạn mức khi hết giờ).`
                     );
                   } else if (raw === "agency:warn12h") {
                     void handlePatchUser(
@@ -668,17 +735,23 @@ export function AdminPageClient({
                     </optgroup>
                     <optgroup label="Hạ gói & Công cụ QA Test">
                       <option value="free">Hạ về FREE (0₫ — 1 shop)</option>
-                      <option value="pro:warn12h">
-                        [QA] Đặt PRO còn 12h (Test Popup 24h)
+                      <option value="pro:exp10s">
+                        [QA] Đặt PRO còn 10s (Đếm ngược hết hạn)
+                      </option>
+                      <option value="agency:exp10s">
+                        [QA] Đặt AGENCY còn 10s (Đếm ngược hết hạn)
                       </option>
                       <option value="pro:exp1m">
                         [QA] Đặt PRO còn 1 phút (Test hết hạn)
                       </option>
-                      <option value="agency:warn12h">
-                        [QA] Đặt AGENCY còn 12h (Test Popup 24h)
-                      </option>
                       <option value="agency:exp1m">
                         [QA] Đặt AGENCY còn 1 phút (Test hết hạn)
+                      </option>
+                      <option value="pro:warn12h">
+                        [QA] Đặt PRO còn 12h (Test Popup 24h)
+                      </option>
+                      <option value="agency:warn12h">
+                        [QA] Đặt AGENCY còn 12h (Test Popup 24h)
                       </option>
                     </optgroup>
                   </>
@@ -822,7 +895,7 @@ export function AdminPageClient({
                                 </span>
                                 {displayMsRemaining !== null && (
                                   <span
-                                    className={`text-[11px] font-bold ${
+                                    className={`tabular-nums text-[11px] font-bold ${
                                       displayIsExpired
                                         ? u.role === "superadmin"
                                           ? "text-purple-700"
@@ -1112,7 +1185,7 @@ export function AdminPageClient({
                                                   ? "Tài khoản Superadmin vẫn giữ toàn quyền kể cả khi gói hết hạn"
                                                   : undefined
                                               }
-                                              className={`text-[10px] font-bold ${
+                                              className={`tabular-nums text-[10px] font-bold ${
                                                 displayIsExpired
                                                   ? u.role === "superadmin"
                                                     ? "text-purple-700"

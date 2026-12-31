@@ -92,6 +92,26 @@ describe("Complete 12h / 24h Pre-Expiry Popup & Exact-Second Expiration Audit (P
     expect(oneMinEval.shouldShow24hWarning).toBe(true);
     expect(oneMinEval.isExpired).toBe(false);
     expect(formatRemainingDurationVn(oneMinEval.msRemaining!)).toBe("1 phút");
+
+    // 10-second live QA countdown ticks second-by-second ("10 giây" -> ... -> "1 giây" -> "Đã hết hạn")
+    for (const tier of ["pro", "agency"] as const) {
+      const tenSecIso = new Date(baseNow.getTime() + 10_000).toISOString();
+      const at10s = evaluatePlanExpiry({
+        planTier: tier,
+        role: "user",
+        planExpiresAt: tenSecIso,
+        now: baseNow,
+      });
+      expect(at10s.shouldShow24hWarning).toBe(true);
+      expect(at10s.isExpired).toBe(false);
+      expect(at10s.effectiveTier).toBe(tier);
+      expect(formatRemainingDurationVn(at10s.msRemaining!)).toBe("10 giây");
+      expect(formatRemainingDurationVn(9_100)).toBe("10 giây");
+      expect(formatRemainingDurationVn(9_000)).toBe("9 giây");
+      expect(formatRemainingDurationVn(1_000)).toBe("1 giây");
+      expect(formatRemainingDurationVn(200)).toBe("1 giây");
+      expect(formatRemainingDurationVn(0)).toBe("Đã hết hạn");
+    }
   });
 
   it("STRICTLY terminates Pro & Agency to Free at exact expiry second (0ms & -1s) and re-locks ALL paid features", () => {

@@ -41,13 +41,12 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
     };
   }, []);
 
-  // Tick every 30s for smooth countdown, PLUS schedule an exact-second timeout
-  // right at planExpiresAt anywhere inside the 24h window so expiry triggers to the exact second!
+  // Tick every 1s inside the final 2 minutes (e.g. 10s / 1m QA countdowns) and every 30s otherwise,
+  // PLUS schedule an exact-millisecond timeout right at planExpiresAt so expiry triggers to the exact second!
   useEffect(() => {
-    const interval = window.setInterval(() => {
-      setNow(new Date());
-    }, 30_000);
+    setNow(new Date());
 
+    let intervalMs = 30_000;
     let exactTimer: number | null = null;
     if (
       profile &&
@@ -56,12 +55,19 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
       profile.planExpiresAt
     ) {
       const msLeft = new Date(profile.planExpiresAt).getTime() - Date.now();
+      if (msLeft > 0 && msLeft <= 120_000) {
+        intervalMs = 1_000;
+      }
       if (msLeft > 0 && msLeft <= EXPIRY_WARNING_THRESHOLD_MS) {
         exactTimer = window.setTimeout(() => {
           setNow(new Date());
-        }, msLeft + 350);
+        }, msLeft + 250);
       }
     }
+
+    const interval = window.setInterval(() => {
+      setNow(new Date());
+    }, intervalMs);
 
     return () => {
       window.clearInterval(interval);
@@ -272,7 +278,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
             <Clock className="h-4 w-4 shrink-0 text-amber-600" />
             <span>
               Gói <strong>{planName}</strong> sắp hết hạn sau{" "}
-              <strong className="text-rose-600">{remainingText}</strong> (lúc{" "}
+              <strong className="tabular-nums text-rose-600">{remainingText}</strong> (lúc{" "}
               <strong>{exactExpiryText}</strong>).
             </span>
           </div>
@@ -326,7 +332,7 @@ export function PlanExpiryModal({ profile }: PlanExpiryModalProps) {
               <div className="space-y-4 p-6 text-xs text-slate-600">
                 <p className="leading-relaxed">
                   Gói <strong className="text-slate-900">{planName}</strong> của bạn sẽ hết hạn sau{" "}
-                  <strong className="text-rose-600">{remainingText}</strong>.
+                  <strong className="tabular-nums text-rose-600">{remainingText}</strong>.
                 </p>
 
                 <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5">

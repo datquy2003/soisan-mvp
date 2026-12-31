@@ -19,7 +19,11 @@ import {
   isTransientAuthError,
 } from "@/lib/security/auth-gates";
 import {
+  getCurrentProfile,
   invalidateAllClientCaches,
+  invalidateEntitlementDataCaches,
+  peekCachedProfile,
+  setCachedProfile,
   signOutUser,
 } from "@/lib/db/audit-service";
 import { resolveSafePostLoginRedirect } from "@/lib/payments/pricing-intent";
@@ -149,6 +153,9 @@ export function SessionLifecycleGuard() {
             | "guest"
             | "refresh_race"
             | "unauthenticated";
+          role?: "user" | "superadmin";
+          planTier?: "free" | "pro" | "agency";
+          planExpiresAt?: string | null;
         };
         if (!data.ok) return;
 
@@ -196,11 +203,37 @@ export function SessionLifecycleGuard() {
           kickInProgressRef.current = true;
           invalidateAllClientCaches();
           window.location.replace("/banned");
-        } else if (data.status === "active" && curPath === "/login") {
-          const rawNext = new URLSearchParams(window.location.search).get(
-            "next"
-          );
-          window.location.replace(resolveSafePostLoginRedirect(rawNext));
+        } else if (data.status === "active") {
+          if (curPath === "/login") {
+            const rawNext = new URLSearchParams(window.location.search).get(
+              "next"
+            );
+            window.location.replace(resolveSafePostLoginRedirect(rawNext));
+            return;
+          }
+          // Live cross-window plan / QA expiry sync: if Admin or SePay just changed
+          // this user's planTier, role, or planExpiresAt (e.g. 10s QA countdown!),
+          // update cached profile & entitlements immediately on tab/window focus without F5!
+          const cached = peekCachedProfile();
+          if (
+            cached &&
+            ((data.planTier && data.planTier !== cached.planTier) ||
+              (data.role && data.role !== cached.role) ||
+              (data.planExpiresAt !== undefined &&
+                (data.planExpiresAt ?? null) !==
+                  (cached.planExpiresAt ?? null)))
+          ) {
+            invalidateEntitlementDataCaches();
+            const fresh = await getCurrentProfile({ forceRefresh: true }).catch(
+              () => null
+            );
+            if (fresh) {
+              setCachedProfile(fresh);
+              window.dispatchEvent(
+                new CustomEvent("soisan-entitlements-synced")
+              );
+            }
+          }
         }
       } catch {
         // Ignore transient offline hiccups
@@ -210,26 +243,39 @@ export function SessionLifecycleGuard() {
     void verifyLiveAccountStatus(false);
 
     let visibilityTimer: number | null = null;
-    const onVisibilityChange = () => {
+    const scheduleFocusProbe = (delayMs: number) => {
       if (visibilityTimer !== null) {
         window.clearTimeout(visibilityTimer);
         visibilityTimer = null;
       }
+      visibilityTimer = window.setTimeout(() => {
+        visibilityTimer = null;
+        void verifyLiveAccountStatus(true);
+      }, delayMs);
+    };
+
+    const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         // Brief settle window so mobile Safari/5G wakes up its network socket & any in-flight
         // token refresh before probing `/api/auth/session-status`.
-        visibilityTimer = window.setTimeout(() => {
-          visibilityTimer = null;
-          void verifyLiveAccountStatus(true);
-        }, 500);
+        scheduleFocusProbe(500);
       }
     };
+
+    const onWindowFocus = () => {
+      if (document.visibilityState === "visible") {
+        scheduleFocusProbe(250);
+      }
+    };
+
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", onWindowFocus);
     return () => {
       if (visibilityTimer !== null) {
         window.clearTimeout(visibilityTimer);
       }
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", onWindowFocus);
     };
   }, [pathname]);
 

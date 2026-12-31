@@ -220,6 +220,9 @@ export async function GET(request: NextRequest) {
     status: "active" as const,
     role,
     planTier: evalPlan.effectiveTier,
+    planExpiresAt: evalPlan.isExpired
+      ? null
+      : ((profile.plan_expires_at as string | null) ?? null),
   });
 
   if (secret) {

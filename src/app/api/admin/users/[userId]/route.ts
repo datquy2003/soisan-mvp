@@ -12,11 +12,13 @@ import { rejectCrossOriginRequest } from "@/lib/security/request-guards";
 import type { BillingCycleMonths, PlanTier, UserRole } from "@/lib/db/types";
 
 const MAX_TEST_EXPIRE_MINUTES = 10_080; // Max 7 days for QA expiry tests
+const MAX_TEST_EXPIRE_SECONDS = MAX_TEST_EXPIRE_MINUTES * 60; // Max 7 days in seconds
 
 interface AdminUpdateUserPayload {
   planTier?: PlanTier;
   billingMonths?: BillingCycleMonths | number | string;
   testExpireMinutes?: number;
+  testExpireSeconds?: number;
   resetFirstMonthPromo?: boolean;
   isBanned?: boolean;
   role?: UserRole;
@@ -76,6 +78,27 @@ export async function PATCH(
     if (body.planTier === "free") {
       updateFields.plan_started_at = null;
       updateFields.plan_expires_at = null;
+    } else if (body.testExpireSeconds !== undefined) {
+      if (
+        typeof body.testExpireSeconds !== "number" ||
+        !Number.isFinite(body.testExpireSeconds) ||
+        body.testExpireSeconds < 1 ||
+        body.testExpireSeconds > MAX_TEST_EXPIRE_SECONDS
+      ) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Thời gian test hết hạn theo giây phải nằm trong khoảng 1 đến ${MAX_TEST_EXPIRE_SECONDS} giây.`,
+          },
+          { status: 400 }
+        );
+      }
+      const now = new Date();
+      updateFields.plan_started_at = now.toISOString();
+      updateFields.plan_expires_at = new Date(
+        now.getTime() + Math.round(body.testExpireSeconds * 1_000)
+      ).toISOString();
+      updateFields.has_used_first_month_promo = true;
     } else if (body.testExpireMinutes !== undefined) {
       if (
         typeof body.testExpireMinutes !== "number" ||
