@@ -180,6 +180,17 @@ export function AppHeader({
     getCurrentNavPendingPathname()
   );
   const [showPendingSpinner, setShowPendingSpinner] = useState(false);
+  const [keepExpiryModalMounted, setKeepExpiryModalMounted] = useState<boolean>(
+    () => Boolean(peekCachedProfile()?.planExpiresAt)
+  );
+
+  useEffect(() => {
+    if (profile?.planExpiresAt) {
+      setKeepExpiryModalMounted(true);
+    } else if (!profile && profileResolved) {
+      setKeepExpiryModalMounted(false);
+    }
+  }, [profile, profileResolved]);
 
   const cachedUnread = peekCachedSupportUnread();
   const [adminUnreadCount, setAdminUnreadCount] = useState<number>(
@@ -991,8 +1002,10 @@ export function AppHeader({
           </div>
         </nav>
 
-        {/* 24h Pre-Expiry Warning Strip & Popup (lazy-loaded only for paid expiring plans!) */}
-        {profile?.planExpiresAt && <PlanExpiryModal profile={profile} />}
+        {/* 24h Pre-Expiry Warning Strip, Popup & Just-Expired Strip (lazy-loaded only for paid expiring plans, kept mounted across live 0s expiry!) */}
+        {(Boolean(profile?.planExpiresAt) || keepExpiryModalMounted) && (
+          <PlanExpiryModal profile={profile} />
+        )}
       </header>
 
       {/* In-place Issue Report Modal (lazy-loaded strictly when user opens it!) */}
