@@ -116,25 +116,26 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
 
   return (
     <tr className={`group ${rowBg}`}>
-      {/* Sticky Left Column: Checkbox + [1] Order ID (crisp border instead of per-cell blur shadow) */}
+      {/* Sticky Left Column: Checkbox + [1] Order ID (compact capped width on mobile so right-edge totals never clip) */}
       <td
-        className={`sticky left-0 z-10 min-w-[168px] border-r-2 border-slate-200/90 px-3 py-2.5 align-middle sm:min-w-[185px] ${stickyBg}`}
+        className={`sticky left-0 z-10 w-[132px] min-w-[132px] max-w-[132px] border-r-2 border-slate-200/90 px-2 py-2.5 align-middle sm:w-auto sm:min-w-[185px] sm:max-w-none sm:px-3 ${stickyBg}`}
       >
-        <div className="flex items-start gap-2.5">
+        <div className="flex items-start gap-1.5 sm:gap-2.5">
           <input
             type="checkbox"
             checked={isChecked}
             onChange={() => onToggleSelect(rowKey)}
             aria-label={`Chọn đơn ${order.orderId}`}
-            className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-slate-900 sm:h-4 sm:w-4"
           />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <button
               type="button"
               onClick={() => onSelectOrder?.(order)}
-              className="inline-flex items-center gap-1 whitespace-nowrap text-left font-mono text-xs font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400"
+              title={order.orderId}
+              className="inline-flex max-w-full items-center gap-1 whitespace-nowrap text-left font-mono text-[11px] font-bold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700 hover:decoration-indigo-400 sm:text-xs"
             >
-              <span>{order.orderId}</span>
+              <span className="truncate">{order.orderId}</span>
               {order.hasActionableFlag && (
                 <AlertTriangle className="h-3 w-3 shrink-0 text-rose-600" />
               )}
@@ -142,7 +143,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
               <span
                 title={order.productName || order.skuCode}
-                className="max-w-[132px] truncate font-medium sm:max-w-[155px]"
+                className="max-w-[96px] truncate font-medium sm:max-w-[155px]"
               >
                 {order.skuCode}
               </span>
@@ -307,7 +308,7 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
       })}
 
       {/* [20] Net Profit + Stacked % Margin */}
-      <td className="whitespace-nowrap border-r border-slate-100 px-3 py-2 text-right tabular-nums">
+      <td className="whitespace-nowrap border-r border-slate-100 px-2 py-2 text-right tabular-nums sm:px-3">
         <div
           className={`font-bold ${
             order.netProfit < 0 ? "text-rose-600" : "text-slate-900"
@@ -333,15 +334,15 @@ const LedgerOrderRow = React.memo(function LedgerOrderRow({
       </td>
 
       {/* [21] Two Stacked Status Pills */}
-      <td className="whitespace-nowrap px-3 py-2 text-center">
-        <div className="inline-flex min-w-[92px] flex-col items-center gap-1">
+      <td className="whitespace-nowrap px-2 py-2 text-center sm:px-3">
+        <div className="inline-flex min-w-[78px] flex-col items-center gap-1 sm:min-w-[92px]">
           <span
-            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-bold ${statusPill.cls}`}
+            className={`w-full whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold sm:px-2 ${statusPill.cls}`}
           >
             {statusPill.label}
           </span>
           <span
-            className={`w-full rounded-md px-2 py-0.5 text-[10px] font-semibold ${settledPill.cls}`}
+            className={`w-full whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 ${settledPill.cls}`}
           >
             {settledPill.label}
           </span>
@@ -959,18 +960,18 @@ export function AccountantLedgerTab({
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700">
                   <th
                     rowSpan={2}
-                    className="sticky left-0 z-20 border-r-2 border-slate-200/90 bg-slate-50 px-3 py-2.5 text-left align-middle"
+                    className="sticky left-0 z-20 w-[132px] min-w-[132px] max-w-[132px] border-r-2 border-slate-200/90 bg-slate-50 px-2 py-2.5 text-left align-middle sm:w-auto sm:min-w-[185px] sm:max-w-none sm:px-3"
                   >
-                    <div className="flex items-center gap-2.5 min-w-[144px] sm:min-w-[162px]">
+                    <div className="flex items-center gap-1.5 sm:gap-2.5">
                       <input
                         type="checkbox"
                         checked={allOnPageSelected}
                         onChange={toggleSelectPage}
                         aria-label="Chọn tất cả đơn trên trang này"
-                        className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-slate-900"
+                        className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-slate-900 sm:h-4 sm:w-4"
                       />
-                      <div>
-                        <div className="font-bold text-slate-800">
+                      <div className="min-w-0">
+                        <div className="truncate font-bold text-slate-800">
                           Mã đơn hàng
                         </div>
                         <div className="mt-0.5 font-mono text-[10px] font-extrabold text-slate-500">
@@ -1023,7 +1024,7 @@ export function AccountantLedgerTab({
                   })}
 
                   {/* [20] Profit + Margin */}
-                  <th className="whitespace-nowrap border-r border-slate-200/70 px-3 pt-2.5 pb-1 text-right align-bottom">
+                  <th className="whitespace-nowrap border-r border-slate-200/70 px-2 pt-2.5 pb-1 text-right align-bottom sm:px-3">
                     <div className="inline-flex items-center justify-end gap-1">
                       <span>Lợi nhuận</span>
                       <button
@@ -1049,7 +1050,7 @@ export function AccountantLedgerTab({
                   </th>
 
                   {/* [21] Platform Status */}
-                  <th className="whitespace-nowrap px-3 pt-2.5 pb-1 text-center align-bottom">
+                  <th className="whitespace-nowrap px-2 pt-2.5 pb-1 text-center align-bottom sm:px-3">
                     <div className="inline-flex items-center justify-center gap-1">
                       <span>Trạng thái sàn</span>
                       <button
@@ -1093,10 +1094,10 @@ export function AccountantLedgerTab({
                       {col.code}
                     </th>
                   ))}
-                  <th className="border-r border-slate-200/70 px-3 py-1.5 text-right">
+                  <th className="border-r border-slate-200/70 px-2 py-1.5 text-right sm:px-3">
                     [20]
                   </th>
-                  <th className="px-3 py-1.5 text-center">[21]</th>
+                  <th className="px-2 py-1.5 text-center sm:px-3">[21]</th>
                 </tr>
               </thead>
 
@@ -1117,9 +1118,12 @@ export function AccountantLedgerTab({
               {/* Summary Footer Row across ALL filtered orders */}
               <tfoot>
                 <tr className="border-t-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900">
-                  <td className="sticky left-0 z-10 border-r-2 border-slate-200/90 bg-slate-100 px-3 py-3 text-left">
-                    <div className="text-[11px] uppercase tracking-wide text-slate-800">
-                      TỔNG CỘNG ({filteredRows.length.toLocaleString("vi-VN")} dòng)
+                  <td className="sticky left-0 z-10 w-[132px] min-w-[132px] max-w-[132px] border-r-2 border-slate-200/90 bg-slate-100 px-2 py-2.5 text-left sm:w-auto sm:min-w-[185px] sm:max-w-none sm:px-3 sm:py-3">
+                    <div className="text-[11px] leading-tight uppercase tracking-wide text-slate-800">
+                      <span>TỔNG CỘNG</span>{" "}
+                      <span className="block text-[10px] font-bold normal-case text-slate-500 sm:inline sm:text-[11px] sm:font-extrabold sm:uppercase sm:text-slate-800">
+                        ({filteredRows.length.toLocaleString("vi-VN")} dòng)
+                      </span>
                     </div>
                   </td>
 
@@ -1174,7 +1178,7 @@ export function AccountantLedgerTab({
                     );
                   })}
 
-                  <td className="whitespace-nowrap border-r border-slate-200/70 px-3 py-2.5 text-right tabular-nums">
+                  <td className="whitespace-nowrap border-r border-slate-200/70 px-2 py-2.5 text-right tabular-nums sm:px-3">
                     <div
                       className={
                         totals.netProfit < 0
@@ -1193,7 +1197,7 @@ export function AccountantLedgerTab({
                     )}
                   </td>
 
-                  <td className="px-3 py-3 text-center text-[10px] font-semibold text-slate-500">
+                  <td className="whitespace-nowrap px-2 py-3 text-center text-[10px] font-semibold text-slate-500 sm:px-3">
                     ĐVT: VNĐ
                   </td>
                 </tr>
