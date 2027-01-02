@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   Mail,
   ShieldCheck,
+  FileText,
   BookOpen,
   Crown,
   Globe,
@@ -55,6 +56,14 @@ export function SiteFooter() {
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             Chính sách bảo mật
+          </Link>
+          <Link
+            href="/terms"
+            prefetch={false}
+            className="inline-flex items-center gap-1.5 py-2 font-semibold text-slate-600 transition hover:text-slate-900 sm:py-0"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Điều khoản
           </Link>
           <a
             href={FACEBOOK_FANPAGE_URL}

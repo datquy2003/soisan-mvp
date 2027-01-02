@@ -43,7 +43,7 @@ export default function PrivacyPolicyPage() {
               Chính sách Bảo mật &amp; Quyền riêng tư — SoiSàn
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              Cập nhật lần cuối: 22/12/2026 • Áp dụng cho website{" "}
+              Cập nhật lần cuối: 02/01/2027 • Áp dụng cho website{" "}
               <span className="font-semibold text-slate-700">
                 {siteUrl}
               </span>
@@ -110,17 +110,23 @@ export default function PrivacyPolicyPage() {
             </h2>
             <p>
               Nếu có thắc mắc về bảo mật dữ liệu, hỗ trợ kỹ thuật, thanh toán
-              gói cước hoặc yêu cầu xóa tài khoản vĩnh viễn, vui lòng gửi email
-              trực tiếp tới đội ngũ SoiSàn:
+              gói cước hoặc yêu cầu xóa tài khoản vĩnh viễn (xem thêm{" "}
+              <Link
+                href="/terms"
+                className="font-bold text-orange-700 hover:underline"
+              >
+                Điều khoản Sử dụng
+              </Link>
+              ), vui lòng gửi email trực tiếp tới đội ngũ SoiSàn:
             </p>
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3">
-              <Mail className="h-4 w-4 shrink-0 text-indigo-700" />
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
+              <Mail className="h-4 w-4 shrink-0 text-orange-700" />
               <span className="text-xs font-semibold text-slate-700">
                 Email hỗ trợ chính thức:
               </span>
               <a
                 href={SUPPORT_MAILTO}
-                className="text-xs font-extrabold text-indigo-700 underline-offset-2 hover:underline sm:text-sm"
+                className="text-xs font-extrabold text-orange-700 underline-offset-2 hover:underline sm:text-sm"
               >
                 {SUPPORT_EMAIL}
               </a>
