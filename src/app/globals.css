@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --font-sans: var(--font-be-vietnam-pro), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @layer base {
   html {
     scrollbar-gutter: stable;
@@ -9,10 +14,11 @@
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    font-family: var(--font-be-vietnam-pro), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
     background-color: #f8fafc;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   /* Prevent accidental double-tap-to-zoom on mobile interactive controls
@@ -392,7 +398,9 @@ html.dark .border-orange-300 {
 }
 html.dark .text-orange-600,
 html.dark .text-orange-700,
-html.dark .text-orange-800 {
+html.dark .text-orange-800,
+html.dark .hover\:text-orange-700:hover,
+html.dark .hover\:text-orange-800:hover {
   color: #fdba74;
 }
 html.dark .hover\:bg-orange-100:hover,
@@ -476,6 +484,7 @@ html.dark .bg-amber-700,
 html.dark .bg-rose-600,
 html.dark .bg-rose-700,
 html.dark .bg-orange-600,
+html.dark .bg-orange-700,
 html.dark .bg-indigo-600,
 html.dark .bg-indigo-700,
 html.dark .bg-sky-600,

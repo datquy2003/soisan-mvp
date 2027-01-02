@@ -22,7 +22,6 @@ import {
   Download,
   Lock,
   CheckCircle2,
-  Sparkles,
   Search,
   GitCompareArrows,
   ArrowLeftRight,
@@ -877,8 +876,8 @@ export function DashboardPageClient({
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-xs">
                 <Store className="h-7 w-7 text-amber-400" />
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-extrabold text-indigo-800">
-                <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-900">
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-700" />
                 Khu vực thành viên SoiSàn Cloud
               </span>
               <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
@@ -900,7 +899,7 @@ export function DashboardPageClient({
                   href="/login?mode=signup&next=%2Fdashboard"
                   className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 sm:text-sm"
                 >
-                  <UserPlus className="h-4 w-4 text-indigo-600" />
+                  <UserPlus className="h-4 w-4 text-orange-600" />
                   Đăng ký miễn phí
                 </Link>
               </div>
@@ -909,7 +908,7 @@ export function DashboardPageClient({
             <div className="mt-8 grid gap-3 border-t border-slate-100 pt-7 sm:grid-cols-3">
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-left">
                 <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold text-slate-900">
-                  <Store className="h-4 w-4 text-indigo-600" />
+                  <Store className="h-4 w-4 text-orange-600" />
                   Quản lý đa gian hàng
                 </div>
                 <p className="text-[11px] leading-relaxed text-slate-600">
@@ -1509,7 +1508,7 @@ export function DashboardPageClient({
           {newlyCreatedShop && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
               <div className="flex items-center gap-2 font-bold">
-                <Sparkles className="h-4 w-4 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
                   Đã tạo thành công gian hàng{" "}
                   <strong className="text-emerald-800">

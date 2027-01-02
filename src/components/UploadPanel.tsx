@@ -6,7 +6,6 @@ import {
   FileSpreadsheet,
   Upload,
   ShieldCheck,
-  Sparkles,
   Download,
   AlertTriangle,
   CheckCircle2,
@@ -26,30 +25,25 @@ import { ShopSelectorDropdown } from "@/components/ShopSelectorDropdown";
 import type { ShopRecord } from "@/lib/db/types";
 import type { Platform } from "@/lib/reconcile/types";
 
-const HOME_VALUE_PILLARS: ReadonlyArray<{ title: string; desc: string }> = [
+const HOME_VALUE_PILLARS: ReadonlyArray<{
+  step: string;
+  title: string;
+  desc: string;
+}> = [
   {
-    title: "7 Luật Cờ Đỏ & Giam tiền >15 ngày",
-    desc: "Bắt đơn lỗ, sàn trả thiếu, hoàn sót phí, lệch cước ship và đơn giao xong chưa về tiền.",
+    step: "01",
+    title: "Bắt 7 lỗi Cờ Đỏ & giam tiền >15 ngày",
+    desc: "Phát hiện đơn lỗ, hoàn sót phí, lệch cước ship, sàn trả thiếu và đơn giao lâu chưa về ví.",
   },
   {
-    title: "Đua hạn khiếu nại & Gom Ticket 1 chạm",
-    desc: "Đếm ngược hạn chót 7/14 ngày tránh mất trắng tiền đòi sàn, bóc tách từng đơn và copy mẫu Ticket.",
+    step: "02",
+    title: "Đua hạn 7/14 ngày & gom Ticket 1 chạm",
+    desc: "Đếm ngược hạn khiếu nại giờ VN, lọc đơn gấp, copy mẫu Ticket và cộng tổng tiền đòi về.",
   },
   {
-    title: "Sổ chi tiết 21 cột & Excel 4 Sheet",
-    desc: "Biểu đồ lãi/lỗ theo ngày, bảng kế toán chuẩn 21 cột ([1]–[21]) và tách riêng thuế sàn khấu trừ hộ.",
-  },
-  {
-    title: "Giá vốn SKU Cloud & Tính giá hòa vốn",
-    desc: "Lưu cố định giá vốn theo từng shop, tự cảnh báo mã bán lỗ và tính giá bán hòa vốn theo phí & thuế thật.",
-  },
-  {
-    title: "Gộp nhiều file & Đối soát đa gian hàng",
-    desc: "Gộp tới 12 file/shop thành 1 báo cáo, soi hàng loạt tới 15 shop và xuất Excel gộp gắn tên thương hiệu.",
-  },
-  {
-    title: "So sánh 2 kỳ & Theo dõi ROI đòi sàn",
-    desc: "Đối chiếu tăng/giảm doanh thu, phí sàn, lãi ròng giữa 2 kỳ và thống kê tổng tiền đã đòi lại từ sàn.",
+    step: "03",
+    title: "Lãi ròng SKU, Thuế NĐ 117 & Excel 4 Sheet",
+    desc: "Lưu giá vốn theo shop, tính giá hòa vốn, tách thuế sàn khấu trừ hộ và gộp tới 12 file / 15 shop.",
   },
 ];
 
@@ -191,7 +185,7 @@ export function UploadPanel({
         <div className="mb-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
             <ShieldCheck className="h-3.5 w-3.5" />
-            100% xử lý trên trình duyệt — Không lưu file Excel gốc
+            Xử lý trực tiếp trên trình duyệt · Không lưu file Excel gốc
           </span>
           <span className="hidden text-slate-300 sm:inline">•</span>
           <Link
@@ -204,14 +198,13 @@ export function UploadPanel({
         </div>
 
         <h1 className="text-balance text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-          SoiSàn — Đối soát Excel <span className="text-orange-600">Shopee</span>{" "}
+          SoiSàn: Đối soát Excel <span className="text-orange-600">Shopee</span>{" "}
           &amp; <span className="text-slate-950">TikTok Shop</span> trong 30 giây
         </h1>
         <p className="mx-auto mt-2.5 max-w-2xl text-pretty text-sm text-slate-500 sm:text-base">
           Công cụ <strong className="font-semibold text-slate-700">Soi Sàn</strong>{" "}
-          (soisan.io.vn) giúp đối soát doanh thu sàn thương mại điện tử: bắt ngay
-          đơn lỗ, đơn hoàn sót phí, đơn giam tiền &gt;15 ngày và xuất bảng kê
-          chuẩn kế toán.
+          giúp đối soát doanh thu sàn TMĐT: bắt ngay đơn lỗ, đơn hoàn sót phí,
+          đơn giam tiền &gt;15 ngày và xuất bảng kê chuẩn kế toán.
         </p>
       </div>
 
@@ -447,7 +440,7 @@ export function UploadPanel({
               <Link
                 href="/pricing"
                 onClick={(e) => e.stopPropagation()}
-                className="ml-1 font-semibold text-indigo-700 hover:underline"
+                className="ml-1 font-semibold text-orange-700 hover:underline"
               >
                 Mở không giới hạn →
               </Link>
@@ -537,10 +530,9 @@ export function UploadPanel({
             {showOrderExtra && (
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-500">
                 <p className="max-w-lg">
-                  Miễn phí mọi gói — đối chiếu chéo File Đơn hàng với File Quyết
-                  toán để biết tổng tiền đang chờ sàn trả &amp; bắt đơn giao
-                  xong quá 15 ngày chưa giải ngân. (Có thể kẹp sau khi xem kết
-                  quả).
+                  Miễn phí mọi gói. Đối chiếu chéo File Đơn hàng với File Quyết
+                  toán để biết tổng tiền đang chờ sàn trả và bắt đơn giao xong
+                  quá 15 ngày chưa giải ngân (có thể kẹp sau khi xem kết quả).
                 </p>
                 <button
                   type="button"
@@ -598,7 +590,7 @@ export function UploadPanel({
                     <strong className="text-slate-800">Giữ nguyên file gốc từ sàn:</strong>{" "}
                     hỗ trợ trực tiếp <strong>.xlsx, .xls, .csv</strong> (kể cả
                     file nhiều sheet, tối đa 25 MB / 100.000 dòng). Không cần
-                    xóa cột hay định dạng lại — nếu sàn đổi tên cột, web tự mở
+                    xóa cột hay định dạng lại; nếu sàn đổi tên cột, web tự mở
                     bảng <em>Sửa cột</em> trực quan.
                   </span>
                 </li>
@@ -625,7 +617,7 @@ export function UploadPanel({
               <div className="pt-0.5 text-right">
                 <Link
                   href="/guide"
-                  className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+                  className="inline-flex items-center gap-1 font-bold text-orange-700 hover:underline"
                 >
                   Xem hướng dẫn chi tiết cách xuất file từ Shopee &amp; TikTok →
                 </Link>
@@ -637,8 +629,7 @@ export function UploadPanel({
         {/* Lightweight Inline Demo & Sample Download Bar */}
         <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 text-xs text-slate-500 sm:items-center sm:gap-2.5">
           <div className="flex w-full flex-col items-center gap-2 sm:w-auto sm:flex-row sm:justify-center">
-            <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+            <span className="font-medium text-slate-600">
               Chưa có file? Chạy thử nhanh:
             </span>
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
@@ -713,19 +704,23 @@ export function UploadPanel({
         </div>
       )}
 
-      {/* Clean 6 Value Pillars (2x3 on Desktop, 3x2 on Tablet, 6x1 on Mobile) */}
-      <section aria-label="Tính năng nổi bật của SoiSàn" className="mt-6">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Minimalist 3-Point Value Strip (Option A — clean hairline, no boxy AI card grid) */}
+      <section
+        aria-label="Tính năng nổi bật của SoiSàn"
+        className="mt-8 border-t border-slate-200/80 pt-6"
+      >
+        <div className="grid gap-5 sm:grid-cols-3 sm:gap-6">
           {HOME_VALUE_PILLARS.map((item) => (
-            <div
-              key={item.title}
-              className="flex h-full flex-col rounded-xl border border-slate-200/80 bg-white/80 p-3.5"
-            >
-              <div className="mb-1 flex items-center gap-1.5 text-balance text-xs font-bold text-slate-900">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                <span>{item.title}</span>
+            <div key={item.step} className="space-y-1.5">
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-[11px] font-bold text-orange-600 tabular-nums">
+                  {item.step}
+                </span>
+                <h2 className="text-balance text-xs font-bold text-slate-900">
+                  {item.title}
+                </h2>
               </div>
-              <p className="text-pretty text-[11px] leading-relaxed text-slate-500">
+              <p className="text-pretty text-xs leading-relaxed text-slate-500">
                 {item.desc}
               </p>
             </div>

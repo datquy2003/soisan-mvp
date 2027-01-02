@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import React, { Suspense } from "react";
+import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { SessionLifecycleGuard } from "@/components/SessionLifecycleGuard";
 import { InitialHeaderProvider } from "@/components/InitialHeaderProvider";
@@ -22,6 +23,20 @@ import {
   verifyGateToken,
 } from "@/lib/security/auth-gates";
 import "./globals.css";
+
+const beVietnamPro = Be_Vietnam_Pro({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-be-vietnam-pro",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin", "vietnamese"],
+  weight: ["500", "600", "700"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 const SITE_URL = getSiteUrl();
 const STRUCTURED_DATA_JSON = serializeJsonLdSafe(
@@ -75,7 +90,11 @@ export default async function RootLayout({
   const avatarInitScript = buildAvatarInitScript(initialHeader?.a);
 
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html
+      lang="vi"
+      className={`${beVietnamPro.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{ __html: buildThemeInitScript() }}

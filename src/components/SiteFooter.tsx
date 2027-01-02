@@ -76,7 +76,7 @@ export function SiteFooter() {
           </a>
           <a
             href={SUPPORT_MAILTO}
-            className="inline-flex items-center gap-1.5 py-2 font-bold text-indigo-700 transition hover:text-indigo-800 hover:underline sm:py-0"
+            className="inline-flex items-center gap-1.5 py-2 font-bold text-orange-700 transition hover:text-orange-800 hover:underline sm:py-0"
           >
             <Mail className="h-3.5 w-3.5" />
             {SUPPORT_EMAIL}

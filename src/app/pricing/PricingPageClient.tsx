@@ -12,7 +12,6 @@ import {
   X,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Clock,
   Gift,
   LogIn,
@@ -302,16 +301,17 @@ export function PricingPageClient({
       <main className="mx-auto min-h-[760px] max-w-6xl px-4 pt-9 sm:px-6">
         {/* Hero */}
         <div className="mb-7 text-center">
-          <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1 text-xs font-bold text-amber-800">
-            <QrCode className="h-3.5 w-3.5" />
-            Thanh toán tự động 24/7 qua VietQR — Kích hoạt đúng từng giây
+          <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1 text-xs font-semibold text-amber-900">
+            <QrCode className="h-3.5 w-3.5 text-amber-700" />
+            Thanh toán VietQR tự động 24/7 · Kích hoạt tức thì
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
             Chọn gói &amp; Chu kỳ linh hoạt (1 / 3 / 6 / 12 tháng)
           </h1>
-          <p className="mx-auto mt-2 max-w-2xl text-xs sm:text-sm text-slate-600">
-            Trải nghiệm tháng đầu giảm ngay{" "}
-            <strong>{FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%</strong> (duy nhất lần đầu mỗi tài khoản), hoặc tiết kiệm cố định <strong>15% – 25%</strong> không giới hạn số lần khi đăng ký gói 3 / 6 / 12 tháng.
+          <p className="mx-auto mt-2 max-w-2xl text-balance text-xs text-slate-600 sm:text-sm">
+            Giảm{" "}
+            <strong>{FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}%</strong> tháng đầu cho lần đăng ký đầu tiên, hoặc tiết kiệm{" "}
+            <strong>15% – 25%</strong> khi chọn chu kỳ 3 / 6 / 12 tháng.
           </p>
         </div>
 
@@ -471,7 +471,7 @@ export function PricingPageClient({
 
               {selectedMonths === 1 && !eligibleFirstMonthPromo && (
                 <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
-                  Tài khoản của bạn đã sử dụng ưu đãi giảm {FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% cho lần đầu tiên — gói 1 tháng áp dụng giá gốc. Chọn <strong>3 / 6 / 12 tháng</strong> để luôn được giảm cố định <strong>15% – 25%</strong>!
+                  Tài khoản của bạn đã dùng ưu đãi giảm {FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% lần đầu nên gói 1 tháng áp dụng giá gốc. Chọn <strong>3 / 6 / 12 tháng</strong> để tiết kiệm <strong>15% – 25%</strong>.
                 </p>
               )}
             </div>
@@ -523,12 +523,12 @@ export function PricingPageClient({
                         >
                           {feat}
                           {isHeroFeature && (
-                            <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
+                            <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.25 text-[10px] font-extrabold text-rose-700">
                               HOT
                             </span>
                           )}
                           {isNewFeature && (
-                            <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                            <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.25 text-[10px] font-extrabold text-emerald-800">
                               MỚI
                             </span>
                           )}
@@ -582,14 +582,13 @@ export function PricingPageClient({
 
                     {quote.discountPct > 0 && (
                       <span
-                        className={`absolute -top-3 right-6 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold text-white ${
+                        className={`absolute -top-3 right-6 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
                           quote.isFirstMonthPromo ? "bg-rose-600" : "bg-emerald-600"
                         }`}
                       >
-                        <Sparkles className="h-3 w-3" />
                         {quote.isFirstMonthPromo
-                          ? `SALE -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% LẦN ĐẦU`
-                          : `GIẢM ${quote.discountPct}%`}
+                          ? `-${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% tháng đầu`
+                          : `Giảm ${quote.discountPct}%`}
                       </span>
                     )}
 
@@ -699,7 +698,7 @@ export function PricingPageClient({
                             <Check
                               className={`mt-0.5 h-4 w-4 shrink-0 ${
                                 isExclusiveFeature
-                                  ? "text-indigo-600"
+                                  ? "text-amber-600"
                                   : "text-emerald-600"
                               }`}
                             />
@@ -714,12 +713,12 @@ export function PricingPageClient({
                             >
                               {feat}
                               {isHeroFeature && (
-                                <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700">
+                                <span className="ml-1.5 inline-block rounded bg-rose-100 px-1.5 py-0.25 text-[10px] font-extrabold text-rose-700">
                                   HOT
                                 </span>
                               )}
                               {isNewFeature && (
-                                <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                                <span className="ml-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.25 text-[10px] font-extrabold text-emerald-800">
                                   MỚI
                                 </span>
                               )}
@@ -735,8 +734,8 @@ export function PricingPageClient({
                       onClick={() => void handleSelectPaidPlan(code)}
                       className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-55 ${
                         plan.highlighted
-                          ? "bg-slate-900 text-white hover:bg-slate-800"
-                          : "bg-indigo-600 text-white hover:bg-indigo-700"
+                          ? "bg-orange-600 text-white hover:bg-orange-700"
+                          : "bg-slate-900 text-white hover:bg-slate-800"
                       }`}
                     >
                       {isIncludedInHigherPlan ? (
@@ -766,7 +765,7 @@ export function PricingPageClient({
         <div className="mt-10 flex items-center justify-center gap-2 text-xs text-slate-500">
           <ShieldCheck className="h-4 w-4 text-emerald-600" />
           <span>
-            Mọi giao dịch đều ghi nhận giờ đăng ký – giờ hết hạn chính xác đến từng giây và cảnh báo tự động trước 24 giờ hết hạn.
+            Mọi giao dịch ghi nhận giờ đăng ký và hết hạn chính xác từng giây, tự động nhắc trước 24 giờ.
           </span>
         </div>
       </main>
@@ -837,13 +836,12 @@ export function PricingPageClient({
               {guestAuthPrompt.discountPct > 0 && (
                 <div className="mt-2 flex justify-end">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white ${
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
                       guestAuthPrompt.isFirstMonthPromo
                         ? "bg-rose-600"
                         : "bg-emerald-600"
                     }`}
                   >
-                    <Sparkles className="h-2.5 w-2.5" />
                     {guestAuthPrompt.isFirstMonthPromo
                       ? `Ưu đãi -${FIRST_TIME_ONE_MONTH_DISCOUNT_PCT}% tháng đầu cho tài khoản mới`
                       : `Tiết kiệm ${guestAuthPrompt.discountPct}% gói ${guestAuthPrompt.months} tháng`}

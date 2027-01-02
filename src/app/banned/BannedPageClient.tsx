@@ -25,7 +25,7 @@ export function BannedPageClient() {
           hỗ trợ qua email{" "}
           <a
             href={SUPPORT_MAILTO}
-            className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+            className="inline-flex items-center gap-1 font-bold text-orange-700 hover:underline"
           >
             <Mail className="h-3.5 w-3.5" />
             {SUPPORT_EMAIL}
