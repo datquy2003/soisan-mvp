@@ -764,7 +764,7 @@ export function AccountantLedgerTab({
               )}
               <span>Ẩn cột 0₫</span>
               {hideZeroColumns && hiddenZeroCount > 0 && (
-                <span className="rounded-full bg-emerald-200/80 px-1.5 py-0.2 text-[10px] font-extrabold text-emerald-900">
+                <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-200/80 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-900">
                   đang ẩn {hiddenZeroCount}
                 </span>
               )}

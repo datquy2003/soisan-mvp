@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   Lock,
   Clock,
-  Eye,
+  MousePointerClick,
   FileSpreadsheet,
   ListChecks,
   AlarmClock,
@@ -369,7 +369,7 @@ export function RedFlagsTab({
                     {overdueOrders.length} đơn —{" "}
                     {formatVnd(unsettledResult?.overdueHeldAmount ?? 0)})
                   </h3>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
                     TÍNH NĂNG MIỄN PHÍ
                   </span>
                 </div>
@@ -405,24 +405,24 @@ export function RedFlagsTab({
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-rose-200 bg-white">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[660px] text-left text-xs">
               <thead className="border-b border-rose-100 bg-rose-50/80 text-[11px] font-bold uppercase text-rose-900">
                 <tr>
-                  <th className="px-4 py-2.5">Mã đơn bị giam</th>
-                  <th className="px-4 py-2.5">SKU / Sản phẩm</th>
-                  <th className="px-4 py-2.5">Trạng thái</th>
-                  <th className="px-4 py-2.5">Ngày giao xong</th>
-                  <th className="px-4 py-2.5 text-right">Số ngày quá hạn</th>
-                  <th className="px-4 py-2.5 text-right">Giá trị đơn treo</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Mã đơn bị giam</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">SKU / Sản phẩm</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Trạng thái</th>
+                  <th className="whitespace-nowrap px-4 py-2.5">Ngày giao xong</th>
+                  <th className="whitespace-nowrap px-4 py-2.5 text-right">Số ngày quá hạn</th>
+                  <th className="whitespace-nowrap px-4 py-2.5 text-right">Giá trị đơn treo</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rose-100">
                 {pagedOverdueOrders.map((item) => (
                   <tr key={item.orderId} className="hover:bg-rose-50/40">
-                    <td className="px-4 py-2.5 font-mono font-bold text-slate-900">
+                    <td className="whitespace-nowrap px-4 py-2.5 font-mono font-bold text-slate-900">
                       {item.orderId}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="min-w-[180px] px-4 py-2.5">
                       <div className="font-semibold text-slate-800">
                         {item.skuCode}
                       </div>
@@ -430,20 +430,20 @@ export function RedFlagsTab({
                         {item.productName}
                       </div>
                     </td>
-                    <td className="px-4 py-2.5">
-                      <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      <span className="inline-flex items-center whitespace-nowrap rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
                         {item.orderStatus}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-600 tabular-nums">
                       {item.deliveredDate || item.orderDate || "N/A"}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <span className="rounded-full bg-rose-100 px-2.5 py-0.5 font-extrabold text-rose-700 tabular-nums">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                      <span className="inline-flex items-center whitespace-nowrap rounded-full bg-rose-100 px-2.5 py-0.5 font-extrabold text-rose-700 tabular-nums">
                         {item.daysSinceDelivered} ngày
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right font-extrabold text-rose-700 tabular-nums">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-extrabold text-rose-700 tabular-nums">
                       {formatVnd(item.estimatedAmount)}
                     </td>
                   </tr>
@@ -548,12 +548,12 @@ export function RedFlagsTab({
                     )}
                   </h3>
                   {deadlineSummary.urgentOrders.length > 0 && (
-                    <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
                       Khẩn ≤2 ngày: {deadlineSummary.urgentOrders.length} đơn
                     </span>
                   )}
                   {deadlineSummary.activeDeadlineOrders.length > 0 && (
-                    <span className="rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 tabular-nums">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700 tabular-nums">
                       Ước tính {formatVnd(deadlineSummary.activeAmount)}
                     </span>
                   )}
@@ -754,9 +754,9 @@ export function RedFlagsTab({
           </div>
 
           {onSelectOrder && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-              <Eye className="h-3.5 w-3.5 text-slate-400" />
-              Bấm vào dòng đơn bất kỳ để mở phiếu bóc tách chi tiết
+            <span className="inline-flex items-start gap-1.5 text-[11px] font-medium text-slate-500">
+              <MousePointerClick className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <span>Bấm vào dòng đơn bất kỳ để mở phiếu bóc tách chi tiết</span>
             </span>
           )}
         </div>

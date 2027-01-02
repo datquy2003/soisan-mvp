@@ -374,7 +374,7 @@ export function SkuTab({
                     Máy tính Điểm hòa vốn &amp; Định giá bán SKU
                   </h3>
                   {simSelectedSku && (
-                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
                       Đang nạp: {simSelectedSku.skuCode}
                     </span>
                   )}

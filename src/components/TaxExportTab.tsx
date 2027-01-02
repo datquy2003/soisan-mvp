@@ -9,7 +9,7 @@ import {
   Search,
   Landmark,
   Lock,
-  Eye,
+  MousePointerClick,
 } from "lucide-react";
 import { formatVnd } from "@/lib/reconcile/engine";
 import { formatPercentVi } from "@/lib/reconcile/formatters";
@@ -90,7 +90,7 @@ export function TaxExportTab({
               <strong>Bang_Ke_Thue_Chi_Tiet</strong> — gửi thẳng cho kế toán hoặc đối chiếu sao kê ngân hàng.
             </p>
           </div>
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <div className="flex w-full shrink-0 flex-col items-center gap-1.5 sm:w-auto">
             {canExportExcel ? (
               <>
                 <button
@@ -113,7 +113,7 @@ export function TaxExportTab({
                       })
                       .finally(() => setExporting(false));
                   }}
-                  className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+                  className="inline-flex min-h-[42px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 sm:w-auto"
                 >
                   {exportedFileName ? (
                     <>
@@ -132,35 +132,35 @@ export function TaxExportTab({
                 {exportedFileName && (
                   <span
                     role="status"
-                    className="max-w-xs truncate text-[11px] font-bold text-emerald-700"
+                    className="max-w-xs truncate text-center text-[11px] font-bold text-emerald-700"
                     title={exportedFileName}
                   >
                     Đã tải xuống: {exportedFileName}
                   </span>
                 )}
                 {whiteLabelBrand?.trim() ? (
-                  <span className="text-[11px] font-semibold text-purple-700">
+                  <span className="text-center text-[11px] font-semibold text-purple-700">
                     White-label Agency: in tên &ldquo;{whiteLabelBrand.trim()}&rdquo;
                   </span>
                 ) : canWhiteLabel ? (
                   <Link
                     href="/dashboard"
-                    className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 hover:underline"
+                    className="text-center text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 hover:underline"
                   >
                     Chưa cài đặt thương hiệu White-label — Thiết lập ngay →
                   </Link>
                 ) : null}
               </>
             ) : (
-              <div className="flex flex-col items-end gap-1.5">
+              <div className="flex w-full flex-col items-center gap-1.5 sm:w-auto">
                 <Link
                   href="/pricing"
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
+                  className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-xs font-bold text-white shadow-sm hover:bg-slate-800 sm:w-auto"
                 >
                   <Lock className="h-4 w-4 text-amber-400" />
                   Mở khóa gói Pro ({formatVnd(PLANS.pro.priceVnd)}) để tải Excel 4 Sheet
                 </Link>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-center text-[11px] text-slate-500">
                   Gói Free chỉ xem trước trên web — nâng cấp Pro để xuất file gửi kế toán
                 </span>
               </div>
@@ -218,8 +218,8 @@ export function TaxExportTab({
               <span>Chi tiết từng đơn hàng ({filteredOrders.length} đơn)</span>
             </div>
             {onSelectOrder && (
-              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                <Eye className="h-3 w-3 text-slate-400" />
+              <div className="mt-1 flex items-start gap-1.5 text-[11px] text-slate-500">
+                <MousePointerClick className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span>Bấm vào bất kỳ đơn nào để mở phiếu bóc tách doanh thu – phí – giá vốn</span>
               </div>
             )}
@@ -269,24 +269,24 @@ export function TaxExportTab({
                   <td className="whitespace-nowrap px-4 py-2.5 text-slate-500 tabular-nums">
                     {o.settlementDate || o.orderDate || "-"}
                   </td>
-                  <td className="px-4 py-2.5 text-slate-700">{o.skuCode}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">{o.skuCode}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
                     {formatVnd(o.gmv)}
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-orange-700">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-orange-700">
                     {formatVnd(o.totalPlatformFees)}
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-rose-600">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-rose-600">
                     {formatVnd(o.affiliateFee)}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
                     {formatVnd(o.taxWithheld)}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-slate-900">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-bold tabular-nums text-slate-900">
                     {formatVnd(o.netPayout)}
                   </td>
                   <td
-                    className={`px-4 py-2.5 text-right font-bold tabular-nums ${
+                    className={`whitespace-nowrap px-4 py-2.5 text-right font-bold tabular-nums ${
                       o.netProfit < 0 ? "text-rose-600" : "text-emerald-700"
                     }`}
                   >
